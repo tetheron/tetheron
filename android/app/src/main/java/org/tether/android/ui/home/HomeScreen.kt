@@ -1,0 +1,227 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package org.tether.android.ui.home
+
+import android.content.Intent
+import android.provider.Settings
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
+import org.tether.android.AppGraph
+import org.tether.android.core.TrustedDesktop
+import org.tether.android.service.TetherService
+import org.tether.android.transport.Session
+import org.tether.android.transport.SessionState
+import org.tether.android.ui.PlatformChecks
+import org.tether.android.ui.components.StatusBanner
+import org.tether.android.ui.rememberResumeTick
+
+@Composable
+fun HomeScreen(onAddPc: () -> Unit, onSettings: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val trusted by AppGraph.trust.desktops.collectAsStateWithLifecycle()
+    val sessions by AppGraph.engine.sessions.collectAsStateWithLifecycle()
+    val dialing by AppGraph.engine.dialing.collectAsStateWithLifecycle()
+    val running by AppGraph.engine.running.collectAsStateWithLifecycle()
+    val battery by AppGraph.battery.battery.collectAsStateWithLifecycle()
+    val settings by AppGraph.settings.state.collectAsStateWithLifecycle()
+    val listenerConnected by AppGraph.notifications.listenerConnected.collectAsStateWithLifecycle()
+    val tick = rememberResumeTick()
+    val listenerEnabled = remember(tick, listenerConnected) { PlatformChecks.notificationListenerEnabled(context) }
+    var unpairTarget by remember { mutableStateOf<TrustedDesktop?>(null) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Tether") },
+                actions = { IconButton(onClick = onSettings) { Icon(Icons.Filled.Settings, contentDescription = "Settings") } },
+            )
+        },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = onAddPc,
+                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+                text = { Text("Add PC") },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!listenerEnabled) {
+                item {
+                    StatusBanner(
+                        text = "Notification access is off. Notifications are not mirrored to your PC.",
+                        actionLabel = "Fix",
+                        onAction = {
+                            runCatching { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+                        },
+                    )
+                }
+            }
+            if (!running && trusted.isNotEmpty()) {
+                item {
+                    StatusBanner(
+                        text = "The background service is stopped.",
+                        actionLabel = "Start",
+                        onAction = { TetherService.start(context) },
+                        isError = false,
+                    )
+                }
+            }
+            item { Text("Paired PCs", style = MaterialTheme.typography.titleMedium) }
+            if (trusted.isEmpty()) {
+                item {
+                    Card(Modifier.fillMaxWidth()) {
+                        Text(
+                            "No PC paired yet. Tap \"Add PC\" to find your Linux PC on the network, scan its QR code, or enter its address.",
+                            modifier = Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                }
+            }
+            items(trusted, key = { it.id }) { d ->
+                DesktopCard(
+                    desktop = d,
+                    session = sessions[d.id],
+                    dialing = d.id in dialing,
+                    batteryText = battery?.let { "${it.level}%${if (it.charging) ", charging" else ""}" },
+                    onConnect = { AppGraph.engine.reconnect(d.id); TetherService.start(context) },
+                    onDisconnect = { AppGraph.engine.disconnect(d.id) },
+                    onUnpair = { unpairTarget = d },
+                )
+            }
+            item {
+                Spacer(Modifier.height(8.dp))
+                Text("Notifications", style = MaterialTheme.typography.titleMedium)
+            }
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Sync notifications", style = MaterialTheme.typography.bodyLarge)
+                            Text("Mirror this phone's notifications to paired PCs", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(
+                            checked = settings?.syncNotifications ?: true,
+                            onCheckedChange = { v -> scope.launch { AppGraph.settings.setSyncNotifications(v) } },
+                        )
+                    }
+                }
+            }
+            item { Text("Apps", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            appListItems(settings?.blockedPackages ?: emptySet(), settings?.recentPackages ?: emptySet()) { pkg, enabled ->
+                scope.launch { AppGraph.settings.setPackageEnabled(pkg, enabled) }
+            }
+        }
+    }
+
+    unpairTarget?.let { d ->
+        AlertDialog(
+            onDismissRequest = { unpairTarget = null },
+            title = { Text("Unpair ${d.name}?") },
+            text = { Text("The PC will be told to forget this phone and its key will be removed from this phone. You can pair again at any time.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    unpairTarget = null
+                    scope.launch { AppGraph.engine.unpair(d.id) }
+                }) { Text("Unpair") }
+            },
+            dismissButton = { TextButton(onClick = { unpairTarget = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun DesktopCard(
+    desktop: TrustedDesktop,
+    session: Session?,
+    dialing: Boolean,
+    batteryText: String?,
+    onConnect: () -> Unit,
+    onDisconnect: () -> Unit,
+    onUnpair: () -> Unit,
+) {
+    val state = session?.state?.collectAsStateWithLifecycle()?.value
+    val connected = state is SessionState.Paired
+    val lostTrust = state is SessionState.Unpaired
+    val statusText = when {
+        connected -> "Connected"
+        lostTrust -> "The PC no longer trusts this phone – unpair and pair again"
+        dialing -> "Connecting…"
+        else -> "Not connected"
+    }
+    val statusColor = when {
+        connected -> MaterialTheme.colorScheme.primary
+        lostTrust -> MaterialTheme.colorScheme.error
+        dialing -> MaterialTheme.colorScheme.tertiary
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Computer, contentDescription = null, tint = statusColor, modifier = Modifier.size(32.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(desktop.name, style = MaterialTheme.typography.titleMedium)
+                    Text(statusText, style = MaterialTheme.typography.bodyMedium, color = statusColor)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            val details = buildList {
+                if (connected && batteryText != null) add("Battery sent: $batteryText")
+                val seen = if (desktop.lastSeen > 0) DateUtils.getRelativeTimeSpanString(desktop.lastSeen).toString() else "never"
+                add(if (connected) "Online now" else "Last seen $seen")
+                desktop.lastAddresses.firstOrNull()?.let { add("Address $it") }
+            }
+            details.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (connected) OutlinedButton(onClick = onDisconnect) { Text("Disconnect") }
+                else OutlinedButton(onClick = onConnect, enabled = !dialing) { Text("Connect") }
+                TextButton(onClick = onUnpair) { Text("Unpair", color = MaterialTheme.colorScheme.error) }
+            }
+        }
+    }
+}

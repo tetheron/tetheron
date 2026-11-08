@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="app_name">Tether</string>
+    <string name="channel_status_name">Connection status</string>
+    <string name="channel_status_desc">Persistent notification showing whether Tether is connected to your PC</string>
+    <string name="channel_pairing_name">Pairing requests</string>
+    <string name="channel_pairing_desc">Shown when a PC asks to pair with this phone</string>
+    <string name="status_disconnected">Not connected to any PC</string>
+    <string name="status_connecting">Looking for your PC…</string>
+    <string name="status_connected_one">Connected to %1$s</string>
+    <string name="status_connected_many">Connected to %1$d PCs</string>
+    <string name="status_no_paired">Tap to pair with a PC</string>
+    <string name="action_stop">Stop</string>
+    <string name="pairing_request_title">Pairing request from %1$s</string>
+    <string name="pairing_request_text">Open Tether to compare the code and confirm</string>
+</resources>

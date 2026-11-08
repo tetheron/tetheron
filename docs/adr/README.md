@@ -1,0 +1,27 @@
+# Architecture Decision Records
+
+Tether records every decision that is expensive to reverse as an ADR in this
+directory, following the MADR-style template in
+[`0000-adr-template.md`](0000-adr-template.md). The decision table in
+[`../roadmap.md`](../roadmap.md) is the index of record; the files below are the
+full reasoning.
+
+Process: copy the template to `NNNN-short-title.md` (next free number), open a
+pull request with status `proposed`, discuss in the PR, merge as `accepted`.
+Superseding an ADR means writing a new one and changing the old one's status to
+`superseded by ADR-NNNN`; never edit an accepted decision in place beyond
+typo fixes and cross-links. See [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md).
+
+| ADR | Title | Status |
+|---|---|---|
+| [0001](0001-monorepo-and-stacks.md) | Monorepo, language stacks and shared protobuf schemas | accepted |
+| [0002](0002-wire-protocol.md) | Wire protocol: TLS 1.3 over TCP 7360, length-prefixed protobuf | accepted |
+| [0003](0003-identity-and-pairing.md) | Identity and pairing: P-256 self-signed certificates, pinning, SAS, QR | accepted |
+| [0004](0004-discovery.md) | Discovery: mDNS `_tether._tcp`, UDP beacon, manual address, QR | accepted |
+| [0005](0005-android-background-model.md) | Android background model: `connectedDevice` FGS and CompanionDeviceManager | accepted |
+| [0006](0006-linux-process-model.md) | Linux process model: `tetherd` + D-Bus + GTK app + CLI | accepted |
+| [0007](0007-privilege-tiers.md) | Privilege tiers: normal vs enhanced (adb shell helper) | accepted |
+| [0008](0008-distribution.md) | Distribution: sideload + own F-Droid repo; `.deb` first, Flatpak later | accepted |
+| [0009](0009-licence.md) | Licence: GPL-3.0-or-later | accepted |
+| [0010](0010-reachability.md) | Reachability: LAN first, path-agnostic transport, relay later | accepted |
+| [0011](0011-sms-non-default-app.md) | SMS: Tether is a non-default SMS app | accepted |

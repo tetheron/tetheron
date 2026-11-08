@@ -1,0 +1,256 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! StatusNotifierItem tray icon via `ksni` (cargo feature `tray`).
+//!
+//! The tray object lives on the tokio runtime; the GTK side pushes state in
+//! with [`TrayHandle::update`] and receives [`TrayCommand`]s over a channel.
+//! Without a `StatusNotifierWatcher` on the bus (GNOME without the
+//! AppIndicator extension) [`spawn`] fails and the caller degrades silently.
+
+use ksni::menu::{MenuItem, StandardItem};
+use ksni::{Icon, ToolTip, Tray, TrayMethods};
+use tracing::debug;
+
+use crate::config::APP_ID;
+use crate::util;
+
+/// What the GTK side wants to know about a device.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayDevice {
+    pub id: String,
+    pub name: String,
+    pub connected: bool,
+    pub paired: bool,
+    pub battery_level: i32,
+    pub battery_charging: bool,
+}
+
+/// Actions triggered from the tray menu / icon click.
+#[derive(Debug, Clone)]
+pub enum TrayCommand {
+    Open,
+    OpenDevice(String),
+    ShowQr,
+    Quit,
+}
+
+pub struct TetherTray {
+    cmd: async_channel::Sender<TrayCommand>,
+    devices: Vec<TrayDevice>,
+    daemon_available: bool,
+    pixmaps: Vec<Icon>,
+}
+
+impl TetherTray {
+    fn send(&self, cmd: TrayCommand) {
+        if let Err(e) = self.cmd.send_blocking(cmd) {
+            debug!("tray command dropped: {e}");
+        }
+    }
+
+    fn device_label(d: &TrayDevice) -> String {
+        let mut s = d.name.clone();
+        if d.connected {
+            let pct = util::battery_percent(d.battery_level);
+            if !pct.is_empty() {
+                s.push_str(" — ");
+                s.push_str(&pct);
+                if d.battery_charging {
+                    s.push_str(" ⚡");
+                }
+            }
+        } else if d.paired {
+            s.push_str(" — offline");
+        } else {
+            s.push_str(" — not paired");
+        }
+        s
+    }
+}
+
+impl Tray for TetherTray {
+    fn id(&self) -> String {
+        APP_ID.to_owned()
+    }
+
+    fn title(&self) -> String {
+        "Tether".to_owned()
+    }
+
+    fn icon_name(&self) -> String {
+        if self.pixmaps.is_empty() {
+            "phone-symbolic".to_owned()
+        } else {
+            String::new()
+        }
+    }
+
+    fn icon_pixmap(&self) -> Vec<Icon> {
+        self.pixmaps.clone()
+    }
+
+    fn tool_tip(&self) -> ToolTip {
+        let description = if !self.daemon_available {
+            "Tether service is not running".to_owned()
+        } else {
+            let connected: Vec<String> = self
+                .devices
+                .iter()
+                .filter(|d| d.connected)
+                .map(Self::device_label)
+                .collect();
+            if connected.is_empty() {
+                if self.devices.iter().any(|d| d.paired) {
+                    "No phone connected".to_owned()
+                } else {
+                    "No phone paired yet".to_owned()
+                }
+            } else {
+                connected.join("\n")
+            }
+        };
+        ToolTip {
+            icon_name: String::new(),
+            icon_pixmap: Vec::new(),
+            title: "Tether".to_owned(),
+            description,
+        }
+    }
+
+    fn activate(&mut self, _x: i32, _y: i32) {
+        self.send(TrayCommand::Open);
+    }
+
+    fn menu(&self) -> Vec<MenuItem<Self>> {
+        let mut items: Vec<MenuItem<Self>> = vec![StandardItem {
+            label: "Open Tether".into(),
+            icon_name: "window-new-symbolic".into(),
+            activate: Box::new(|t: &mut Self| t.send(TrayCommand::Open)),
+            ..Default::default()
+        }
+        .into()];
+        if !self.devices.is_empty() {
+            items.push(MenuItem::Separator);
+            for d in &self.devices {
+                let id = d.id.clone();
+                items.push(
+                    StandardItem {
+                        label: Self::device_label(d),
+                        icon_name: util::battery_icon_name(d.battery_level, d.battery_charging)
+                            .to_owned(),
+                        activate: Box::new(move |t: &mut Self| {
+                            t.send(TrayCommand::OpenDevice(id.clone()))
+                        }),
+                        ..Default::default()
+                    }
+                    .into(),
+                );
+            }
+        }
+        items.push(MenuItem::Separator);
+        items.push(
+            StandardItem {
+                label: "Pairing QR…".into(),
+                icon_name: "qr-code-symbolic".into(),
+                enabled: self.daemon_available,
+                activate: Box::new(|t: &mut Self| t.send(TrayCommand::ShowQr)),
+                ..Default::default()
+            }
+            .into(),
+        );
+        items.push(MenuItem::Separator);
+        items.push(
+            StandardItem {
+                label: "Quit".into(),
+                icon_name: "application-exit-symbolic".into(),
+                activate: Box::new(|t: &mut Self| t.send(TrayCommand::Quit)),
+                ..Default::default()
+            }
+            .into(),
+        );
+        items
+    }
+}
+
+/// Clonable handle the application keeps.
+#[derive(Clone)]
+pub struct TrayHandle {
+    inner: ksni::Handle<TetherTray>,
+}
+
+impl TrayHandle {
+    /// Push new state; the SNI properties are re-announced by ksni.
+    pub fn update(&self, daemon_available: bool, devices: Vec<TrayDevice>) {
+        let handle = self.inner.clone();
+        tokio::spawn(async move {
+            handle
+                .update(move |t| {
+                    t.daemon_available = daemon_available;
+                    t.devices = devices;
+                })
+                .await;
+        });
+    }
+
+    pub fn shutdown(&self) {
+        let handle = self.inner.clone();
+        tokio::spawn(async move {
+            handle.shutdown().await;
+        });
+    }
+}
+
+/// Render the bundled app icon into ARGB32 pixmaps for hosts that cannot
+/// resolve our icon name from the theme.
+fn load_pixmaps() -> Vec<Icon> {
+    use gtk::gdk_pixbuf::Pixbuf;
+    let mut out = Vec::new();
+    for size in [16, 22, 24, 32, 48] {
+        let Ok(pb) = Pixbuf::from_resource_at_scale(
+            "/org/tether/Tether/icons/scalable/apps/org.tether.Tether.svg",
+            size,
+            size,
+            true,
+        ) else {
+            continue;
+        };
+        let pb = pb.apply_embedded_orientation().unwrap_or(pb);
+        let (w, h) = (pb.width(), pb.height());
+        let n = pb.n_channels() as usize;
+        let stride = pb.rowstride() as usize;
+        let has_alpha = pb.has_alpha();
+        let Some(bytes) = pb.pixel_bytes() else {
+            continue;
+        };
+        let src = bytes.as_ref();
+        let mut data = Vec::with_capacity((w * h * 4) as usize);
+        for y in 0..h as usize {
+            for x in 0..w as usize {
+                let p = y * stride + x * n;
+                if p + 2 >= src.len() {
+                    continue;
+                }
+                let a = if has_alpha && n >= 4 { src[p + 3] } else { 255 };
+                // ARGB32 in network byte order.
+                data.extend_from_slice(&[a, src[p], src[p + 1], src[p + 2]]);
+            }
+        }
+        out.push(Icon {
+            width: w,
+            height: h,
+            data,
+        });
+    }
+    out
+}
+
+/// Register the tray. Fails when no StatusNotifierWatcher is available.
+pub async fn spawn(cmd: async_channel::Sender<TrayCommand>) -> Result<TrayHandle, ksni::Error> {
+    let tray = TetherTray {
+        cmd,
+        devices: Vec::new(),
+        daemon_available: false,
+        pixmaps: load_pixmaps(),
+    };
+    let inner = tray.spawn().await?;
+    Ok(TrayHandle { inner })
+}

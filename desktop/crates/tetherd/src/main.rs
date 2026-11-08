@@ -1,1 +1,102 @@
-fn main() {}
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! `tetherd` — the Tether daemon. Owns the phone connection and exposes
+//! `org.tether.Daemon` on the session bus. See README.md for usage.
+
+#![forbid(unsafe_code)]
+
+mod battery;
+mod config;
+mod dbus;
+mod notify;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::Context;
+use tether_core::{Core, CoreConfig, Paths};
+use tokio::signal::unix::{signal, SignalKind};
+use tracing::{info, warn};
+use tracing_subscriber::EnvFilter;
+
+use config::ConfigStore;
+use dbus::{Bridge, Registry, BUS_NAME, DAEMON_PATH};
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
+        )
+        .with_writer(std::io::stderr)
+        .init();
+
+    if std::env::args().any(|a| a == "--version" || a == "-V") {
+        println!("tetherd {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+
+    let paths = Paths::from_env();
+    let config = Arc::new(ConfigStore::load(&paths.config_file()).context("loading config")?);
+    let cfg = config.get();
+    info!(
+        "tetherd {} starting as {:?} (config {})",
+        env!("CARGO_PKG_VERSION"),
+        cfg.name,
+        paths.config_file().display()
+    );
+
+    let mut core_cfg = CoreConfig::new(paths.clone(), cfg.name.clone());
+    core_cfg.port = cfg.port;
+    core_cfg.beacon_port = Some(cfg.port);
+    core_cfg.discoverable = cfg.discoverable;
+    core_cfg.manual_addresses = cfg.manual_addresses.clone();
+    let core = Core::start(core_cfg).await.context("starting core")?;
+
+    let registry = Arc::new(Registry::default());
+    let packages: dbus::KnownPackages = Default::default();
+    let conn = zbus::connection::Builder::session()
+        .context("session bus")?
+        .name(BUS_NAME)
+        .context("bus name")?
+        .serve_at(
+            DAEMON_PATH,
+            dbus::daemon::DaemonIface::new(core.clone(), config.clone(), registry.clone()),
+        )
+        .context("exporting daemon object")?
+        .build()
+        .await
+        .context("connecting to the session bus (is another tetherd running?)")?;
+    info!("D-Bus: owning {BUS_NAME}");
+
+    let mirror = match notify::NotificationMirror::new(conn.clone(), core.clone()).await {
+        Ok(m) => Some(m),
+        Err(e) => {
+            warn!("desktop notifications unavailable: {e}");
+            None
+        }
+    };
+
+    let bridge = Bridge::new(
+        conn.clone(),
+        core.clone(),
+        config,
+        registry,
+        packages,
+        mirror,
+    );
+    let bridge_task = tokio::spawn(bridge.run());
+
+    let mut sigterm = signal(SignalKind::terminate()).context("SIGTERM handler")?;
+    let mut sigint = signal(SignalKind::interrupt()).context("SIGINT handler")?;
+    tokio::select! {
+        _ = sigterm.recv() => info!("SIGTERM received"),
+        _ = sigint.recv() => info!("SIGINT received"),
+    }
+
+    info!("shutting down");
+    core.shutdown();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    bridge_task.abort();
+    drop(conn);
+    Ok(())
+}

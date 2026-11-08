@@ -1,0 +1,31 @@
+#!/bin/sh
+# postrm for the `tether` Debian package (cargo-deb maintainer script).
+# Cleans up state files recorded by deb-systemd-helper and refreshes caches.
+# Best-effort only: never fails removal or purge.
+set -e
+
+case "$1" in
+    purge)
+        if [ -x /usr/bin/deb-systemd-helper ]; then
+            deb-systemd-helper --user purge tetherd.service >/dev/null 2>&1 || true
+            deb-systemd-helper --user unmask tetherd.service >/dev/null 2>&1 || true
+        fi
+        ;;
+    remove)
+        if [ -x /usr/bin/deb-systemd-helper ]; then
+            deb-systemd-helper --user unmask tetherd.service >/dev/null 2>&1 || true
+        fi
+        ;;
+    *)
+        ;;
+esac
+
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1 \
+    && [ -f /usr/share/icons/hicolor/index.theme ]; then
+    gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+fi
+
+exit 0

@@ -1,0 +1,457 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Main window: `AdwNavigationSplitView` with the device sidebar on the left
+//! and one [`DevicePage`] per device on the right, plus the "service not
+//! running" status page and pairing prompts.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use gtk::{gio, glib};
+use tracing::warn;
+
+use crate::application::TetherApplication;
+use crate::backend::PairState;
+use crate::models::DeviceObject;
+use crate::widgets::{DevicePage, DeviceRow};
+
+const PAGE_UNAVAILABLE: &str = "unavailable";
+const PAGE_SPLIT: &str = "split";
+const CONTENT_EMPTY: &str = "empty";
+
+mod imp {
+    use super::*;
+
+    #[derive(Default)]
+    pub struct TetherWindow {
+        pub toast_overlay: adw::ToastOverlay,
+        pub main_stack: gtk::Stack,
+        pub unavailable_page: adw::StatusPage,
+        pub retry_button: gtk::Button,
+        pub retry_spinner: gtk::Spinner,
+        pub split: adw::NavigationSplitView,
+        pub device_list: gtk::ListBox,
+        pub content_page: adw::NavigationPage,
+        pub content_stack: gtk::Stack,
+        pub add_button: gtk::MenuButton,
+        pub pages: RefCell<HashMap<String, DevicePage>>,
+        /// Open "Pair with …?" prompts keyed by device id, with the SAS they show.
+        pub pair_prompts: RefCell<HashMap<String, (String, adw::AlertDialog)>>,
+        pub selected: RefCell<Option<String>>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for TetherWindow {
+        const NAME: &'static str = "TetherWindow";
+        type Type = super::TetherWindow;
+        type ParentType = adw::ApplicationWindow;
+    }
+
+    impl ObjectImpl for TetherWindow {
+        fn constructed(&self) {
+            self.parent_constructed();
+            self.obj().build_ui();
+        }
+    }
+    impl WidgetImpl for TetherWindow {}
+    impl WindowImpl for TetherWindow {}
+    impl ApplicationWindowImpl for TetherWindow {}
+    impl AdwApplicationWindowImpl for TetherWindow {}
+}
+
+glib::wrapper! {
+    pub struct TetherWindow(ObjectSubclass<imp::TetherWindow>)
+        @extends adw::ApplicationWindow, gtk::ApplicationWindow, gtk::Window, gtk::Widget,
+        @implements gio::ActionGroup, gio::ActionMap, gtk::Accessible, gtk::Buildable,
+                    gtk::ConstraintTarget, gtk::Native, gtk::Root, gtk::ShortcutManager;
+}
+
+impl TetherWindow {
+    pub fn new(app: &TetherApplication) -> Self {
+        glib::Object::builder()
+            .property("application", app)
+            .property("title", "Tether")
+            .property("icon-name", crate::config::APP_ID)
+            .build()
+    }
+
+    fn app(&self) -> TetherApplication {
+        TetherApplication::default()
+    }
+
+    fn build_ui(&self) {
+        let imp = self.imp();
+        self.set_width_request(360);
+        self.set_height_request(400);
+
+        // --- Sidebar -------------------------------------------------------
+        let add_menu = gio::Menu::new();
+        add_menu.append(Some("Show pairing QR…"), Some("app.pairing-qr"));
+        add_menu.append(Some("Add device by address…"), Some("app.add-address"));
+        imp.add_button.set_icon_name("list-add-symbolic");
+        imp.add_button.set_tooltip_text(Some("Add device"));
+        imp.add_button.set_menu_model(Some(&add_menu));
+
+        let primary_menu = gio::Menu::new();
+        let section = gio::Menu::new();
+        section.append(Some("_Preferences"), Some("app.preferences"));
+        section.append(Some("_About Tether"), Some("app.about"));
+        primary_menu.append_section(None, &section);
+        let quit_section = gio::Menu::new();
+        quit_section.append(Some("_Quit"), Some("app.quit"));
+        primary_menu.append_section(None, &quit_section);
+        let primary_button = gtk::MenuButton::builder()
+            .icon_name("open-menu-symbolic")
+            .tooltip_text("Main menu")
+            .menu_model(&primary_menu)
+            .primary(true)
+            .build();
+
+        let sidebar_header = adw::HeaderBar::new();
+        sidebar_header.pack_end(&primary_button);
+        sidebar_header.pack_end(&imp.add_button);
+
+        imp.device_list.add_css_class("navigation-sidebar");
+        imp.device_list
+            .set_selection_mode(gtk::SelectionMode::Single);
+        imp.device_list.set_vexpand(true);
+        let app = self.app();
+        imp.device_list.bind_model(Some(app.devices()), |item| {
+            let dev = item
+                .downcast_ref::<DeviceObject>()
+                .expect("device list holds DeviceObject");
+            DeviceRow::build(dev).upcast()
+        });
+        let placeholder = adw::StatusPage::builder()
+            .icon_name("phone-symbolic")
+            .title("No devices yet")
+            .description("Install Tether on your phone and scan the pairing QR, or wait for a phone on this network to appear here.")
+            .build();
+        placeholder.add_css_class("compact");
+        let qr_button = gtk::Button::builder()
+            .label("Show pairing QR…")
+            .action_name("app.pairing-qr")
+            .halign(gtk::Align::Center)
+            .build();
+        qr_button.add_css_class("pill");
+        qr_button.add_css_class("suggested-action");
+        placeholder.set_child(Some(&qr_button));
+        imp.device_list.set_placeholder(Some(&placeholder));
+
+        let scroller = gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .child(&imp.device_list)
+            .vexpand(true)
+            .build();
+        let sidebar_view = adw::ToolbarView::new();
+        sidebar_view.add_top_bar(&sidebar_header);
+        sidebar_view.set_content(Some(&scroller));
+        let sidebar_page = adw::NavigationPage::builder()
+            .title("Tether")
+            .child(&sidebar_view)
+            .build();
+
+        // --- Content -------------------------------------------------------
+        let content_header = adw::HeaderBar::new();
+        let empty = adw::StatusPage::builder()
+            .icon_name("org.tether.Tether-symbolic")
+            .title("Select a device")
+            .description(
+                "Pick a phone or tablet in the sidebar to see its battery and notifications.",
+            )
+            .build();
+        imp.content_stack.add_named(&empty, Some(CONTENT_EMPTY));
+        imp.content_stack
+            .set_transition_type(gtk::StackTransitionType::Crossfade);
+        imp.content_stack.set_vexpand(true);
+        let content_view = adw::ToolbarView::new();
+        content_view.add_top_bar(&content_header);
+        content_view.set_content(Some(&imp.content_stack));
+        imp.content_page.set_title("Tether");
+        imp.content_page.set_child(Some(&content_view));
+
+        imp.split.set_sidebar(Some(&sidebar_page));
+        imp.split.set_content(Some(&imp.content_page));
+        imp.split.set_min_sidebar_width(220.0);
+        imp.split.set_max_sidebar_width(320.0);
+        imp.split.set_sidebar_width_fraction(0.3);
+
+        // --- Service unavailable page --------------------------------------
+        imp.unavailable_page
+            .set_icon_name(Some("network-offline-symbolic"));
+        imp.unavailable_page
+            .set_title("Tether service is not running");
+        imp.unavailable_page.set_description(Some(
+            "The background service (tetherd) keeps the connection to your phone. \
+             Start it to see your devices.",
+        ));
+        let retry_content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        retry_content.set_halign(gtk::Align::Center);
+        imp.retry_spinner.set_visible(false);
+        retry_content.append(&imp.retry_spinner);
+        retry_content.append(&gtk::Label::new(Some("Start service")));
+        imp.retry_button.set_child(Some(&retry_content));
+        imp.retry_button.set_action_name(Some("app.retry-service"));
+        imp.retry_button.set_halign(gtk::Align::Center);
+        imp.retry_button.add_css_class("pill");
+        imp.retry_button.add_css_class("suggested-action");
+        let unavailable_box = gtk::Box::new(gtk::Orientation::Vertical, 12);
+        unavailable_box.set_halign(gtk::Align::Center);
+        unavailable_box.append(&imp.retry_button);
+        let hint = gtk::Label::new(Some("Runs: systemctl --user start tetherd"));
+        hint.add_css_class("dim-label");
+        hint.add_css_class("caption");
+        unavailable_box.append(&hint);
+        imp.unavailable_page.set_child(Some(&unavailable_box));
+        let unavailable_header = adw::HeaderBar::new();
+        let unavailable_menu = gtk::MenuButton::builder()
+            .icon_name("open-menu-symbolic")
+            .menu_model(&primary_menu)
+            .primary(true)
+            .build();
+        unavailable_header.pack_end(&unavailable_menu);
+        let unavailable_view = adw::ToolbarView::new();
+        unavailable_view.add_top_bar(&unavailable_header);
+        unavailable_view.set_content(Some(&imp.unavailable_page));
+
+        imp.main_stack
+            .add_named(&unavailable_view, Some(PAGE_UNAVAILABLE));
+        imp.main_stack.add_named(&imp.split, Some(PAGE_SPLIT));
+        imp.main_stack
+            .set_transition_type(gtk::StackTransitionType::Crossfade);
+        imp.toast_overlay.set_child(Some(&imp.main_stack));
+        self.set_content(Some(&imp.toast_overlay));
+
+        // Collapse the split view below 640 px.
+        let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            640.0,
+            adw::LengthUnit::Px,
+        ));
+        bp.add_setter(&imp.split, "collapsed", Some(&true.to_value()));
+        self.add_breakpoint(bp);
+
+        // --- Behaviour -----------------------------------------------------
+        let win = self.clone();
+        imp.device_list.connect_row_selected(move |_, row| {
+            let Some(row) = row else { return };
+            let app = win.app();
+            let Some(dev) = app
+                .devices()
+                .item(row.index() as u32)
+                .and_downcast::<DeviceObject>()
+            else {
+                return;
+            };
+            win.show_device(&dev);
+            win.imp().split.set_show_content(true);
+        });
+
+        let win = self.clone();
+        app.devices().connect_items_changed(move |store, _, _, _| {
+            let imp = win.imp();
+            let selected = imp.selected.borrow().clone();
+            let still_there = selected
+                .as_ref()
+                .is_some_and(|id| win.app().device_by_id(id).is_some());
+            if !still_there {
+                imp.selected.borrow_mut().take();
+                imp.content_stack.set_visible_child_name(CONTENT_EMPTY);
+                imp.content_page.set_title("Tether");
+                if !imp.split.is_collapsed() {
+                    if let Some(first) = store.item(0).and_downcast::<DeviceObject>() {
+                        win.select_device(&first);
+                    }
+                }
+            }
+        });
+    }
+
+    /// Switch between the "service not running" page and the device UI.
+    pub fn set_daemon_available(&self, available: bool) {
+        let imp = self.imp();
+        imp.main_stack.set_visible_child_name(if available {
+            PAGE_SPLIT
+        } else {
+            PAGE_UNAVAILABLE
+        });
+        imp.add_button.set_sensitive(available);
+        if !available {
+            for (_, (_, dialog)) in imp.pair_prompts.borrow_mut().drain() {
+                dialog.close();
+            }
+        } else if imp.selected.borrow().is_none() && !imp.split.is_collapsed() {
+            if let Some(first) = self.app().devices().item(0).and_downcast::<DeviceObject>() {
+                self.select_device(&first);
+            }
+        }
+    }
+
+    pub fn set_retrying(&self, retrying: bool) {
+        let imp = self.imp();
+        imp.retry_spinner.set_visible(retrying);
+        imp.retry_spinner.set_spinning(retrying);
+        imp.retry_button.set_sensitive(!retrying);
+    }
+
+    /// Called once the backend object exists.
+    pub fn backend_ready(&self) {
+        self.imp()
+            .add_button
+            .set_sensitive(self.app().daemon_available());
+    }
+
+    pub fn toast(&self, text: &str) {
+        let toast = adw::Toast::builder().title(text).timeout(4).build();
+        self.imp().toast_overlay.add_toast(toast);
+    }
+
+    fn page_for(&self, dev: &DeviceObject) -> DevicePage {
+        let imp = self.imp();
+        let id = dev.id();
+        if let Some(p) = imp.pages.borrow().get(&id) {
+            return p.clone();
+        }
+        let page = DevicePage::new(dev);
+        imp.content_stack.add_named(&page, Some(&id));
+        imp.pages.borrow_mut().insert(id, page.clone());
+        page
+    }
+
+    fn show_device(&self, dev: &DeviceObject) {
+        let imp = self.imp();
+        let page = self.page_for(dev);
+        imp.content_stack.set_visible_child(&page);
+        imp.content_page.set_title(&dev.name());
+        *imp.selected.borrow_mut() = Some(dev.id());
+    }
+
+    /// Select a device in the sidebar (and show its page).
+    pub fn select_device(&self, dev: &DeviceObject) {
+        let imp = self.imp();
+        let app = self.app();
+        let store = app.devices();
+        let Some(index) = (0..store.n_items()).find(|i| {
+            store
+                .item(*i)
+                .and_downcast::<DeviceObject>()
+                .is_some_and(|d| d.id() == dev.id())
+        }) else {
+            return;
+        };
+        if let Some(row) = imp.device_list.row_at_index(index as i32) {
+            if row.is_selected() {
+                self.show_device(dev);
+                imp.split.set_show_content(true);
+            } else {
+                imp.device_list.select_row(Some(&row));
+            }
+        }
+    }
+
+    /// Bring up the reply box for a notification (from `ReplyRequested` or the tray).
+    pub fn focus_reply(&self, dev: &DeviceObject, key: &str) {
+        self.select_device(dev);
+        let page = self.page_for(dev);
+        let key = key.to_owned();
+        // The row may not be realised yet; defer one main-loop iteration.
+        glib::idle_add_local_once(move || {
+            if !page.focus_reply(&key) {
+                warn!(key, "ReplyRequested for a notification that is not listed");
+            }
+        });
+    }
+
+    /// Re-evaluate pairing prompts and the header title for a device.
+    pub fn device_changed(&self, dev: &DeviceObject) {
+        let imp = self.imp();
+        if imp.selected.borrow().as_deref() == Some(dev.id().as_str()) {
+            imp.content_page.set_title(&dev.name());
+        }
+        let state = dev.pair_state_enum();
+        let sas = dev.pairing_sas();
+        let id = dev.id();
+        let open = imp.pair_prompts.borrow().get(&id).map(|(s, _)| s.clone());
+        match (state, open) {
+            (PairState::RequestedByPeer, Some(shown)) if shown == sas => {}
+            (PairState::RequestedByPeer, _) if !sas.is_empty() => {
+                if let Some((_, old)) = imp.pair_prompts.borrow_mut().remove(&id) {
+                    old.close();
+                }
+                self.show_pair_prompt(dev, &sas);
+            }
+            (_, Some(_)) => {
+                if let Some((_, old)) = imp.pair_prompts.borrow_mut().remove(&id) {
+                    old.close();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub fn device_removed(&self, id: &str) {
+        let imp = self.imp();
+        if let Some((_, d)) = imp.pair_prompts.borrow_mut().remove(id) {
+            d.close();
+        }
+        if let Some(page) = imp.pages.borrow_mut().remove(id) {
+            imp.content_stack.remove(&page);
+        }
+    }
+
+    fn show_pair_prompt(&self, dev: &DeviceObject, sas: &str) {
+        let name = dev.name();
+        let dialog = adw::AlertDialog::builder()
+            .heading(format!("Pair with {name}?"))
+            .body(format!(
+                "Confirm that the code below matches the one shown on {name}. \
+                 If the codes differ, reject the request."
+            ))
+            .close_response("cancel")
+            .default_response("confirm")
+            .build();
+        let code = gtk::Label::new(Some(sas));
+        code.add_css_class("sas-code");
+        code.set_selectable(true);
+        code.set_halign(gtk::Align::Center);
+        dialog.set_extra_child(Some(&code));
+        dialog.add_response("cancel", "Later");
+        dialog.add_response("reject", "Reject");
+        dialog.add_response("confirm", "Codes match");
+        dialog.set_response_appearance("reject", adw::ResponseAppearance::Destructive);
+        dialog.set_response_appearance("confirm", adw::ResponseAppearance::Suggested);
+
+        let app = self.app();
+        let device_id = dev.id();
+        let win = self.clone();
+        dialog.connect_response(None, move |_, response| {
+            let backend = app.backend();
+            let id = device_id.clone();
+            let win = win.clone();
+            win.imp().pair_prompts.borrow_mut().remove(&id);
+            match response {
+                "confirm" => {
+                    glib::spawn_future_local(async move {
+                        if let Err(e) = backend.confirm_pair(&id).await {
+                            win.toast(&format!("Could not confirm pairing: {e}"));
+                        }
+                    });
+                }
+                "reject" => {
+                    glib::spawn_future_local(async move {
+                        if let Err(e) = backend.reject_pair(&id).await {
+                            win.toast(&format!("Could not reject pairing: {e}"));
+                        }
+                    });
+                }
+                _ => {}
+            }
+        });
+        self.imp()
+            .pair_prompts
+            .borrow_mut()
+            .insert(dev.id(), (sas.to_owned(), dialog.clone()));
+        dialog.present(Some(self));
+    }
+}

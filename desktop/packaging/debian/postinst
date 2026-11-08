@@ -1,0 +1,51 @@
+#!/bin/sh
+# postinst for the `tether` Debian package (cargo-deb maintainer script).
+# Enables the tetherd systemd *user* unit for all users and refreshes the ufw
+# application profile. Every step is best-effort: a missing tool or a failure
+# must never fail the package installation.
+set -e
+
+enable_user_unit() {
+    # deb-systemd-helper (init-system-helpers) understands user units since
+    # debhelper 13 and records the enable state for clean removal.
+    if [ -x /usr/bin/deb-systemd-helper ]; then
+        deb-systemd-helper --user enable tetherd.service >/dev/null 2>&1 || true
+    elif command -v systemctl >/dev/null 2>&1; then
+        systemctl --global enable tetherd.service >/dev/null 2>&1 || true
+    fi
+}
+
+update_ufw_profile() {
+    if command -v ufw >/dev/null 2>&1; then
+        # Only touches rules that already reference the profile; harmless otherwise.
+        ufw app update Tether >/dev/null 2>&1 || true
+    fi
+}
+
+refresh_desktop_caches() {
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q /usr/share/applications >/dev/null 2>&1 || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1 \
+        && [ -f /usr/share/icons/hicolor/index.theme ]; then
+        gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
+    fi
+}
+
+case "$1" in
+    configure)
+        enable_user_unit
+        update_ufw_profile
+        refresh_desktop_caches
+        # Running user sessions do not see the new unit until their manager
+        # reloads; D-Bus activation will still start the daemon on first use.
+        echo "tether: run 'systemctl --user daemon-reload && systemctl --user start tetherd.service'"
+        echo "tether: (or log out and back in). Firewall: 'sudo ufw allow Tether' if ufw is enabled."
+        ;;
+    abort-upgrade|abort-remove|abort-deconfigure)
+        ;;
+    *)
+        ;;
+esac
+
+exit 0

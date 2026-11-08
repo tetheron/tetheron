@@ -1,7 +1,67 @@
 [package]
 name = "tetherd"
+description = "Phone link for Linux: Android notifications, battery and more on your desktop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tether-core.workspace = true
+tether-proto.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+zbus.workspace = true
+serde.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+futures.workspace = true
+hostname.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+# ---------------------------------------------------------------------------
+# Debian packaging (cargo-deb). ONE package `tether` is built from this crate and
+# carries all three binaries plus the systemd/D-Bus/ufw/desktop integration
+# files. Build: desktop/packaging/build-deb.sh  (= cargo build --release
+# --workspace && cargo deb -p tetherd --no-build). Paths are relative to this
+# crate directory except `target/release/`, which cargo-deb resolves itself.
+# See desktop/packaging/README.md and docs/adr/0008-distribution.md.
+# ---------------------------------------------------------------------------
+[package.metadata.deb]
+name = "tether"
+maintainer = "Tether contributors <Manas-salian@users.noreply.github.com>"
+copyright = "2026 Tether contributors"
+license-file = "../../../LICENSE"
+section = "net"
+priority = "optional"
+depends = "$auto, libgtk-4-1, libadwaita-1-0, avahi-daemon, adb"
+recommends = "ufw"
+maintainer-scripts = "../../packaging/debian"
+extended-description = """\
+Tether links an Android phone to a Linux desktop over the local network, in the
+spirit of Microsoft Phone Link: phone notifications with actions and inline
+replies, dismiss sync, battery status in the tray, and in later releases
+SMS/MMS, calls over Bluetooth, photos, files, media controls, screen mirroring
+and app streaming (via adb). No account and no cloud: devices pair with a short
+code or QR and pin each other's certificates; all traffic is TLS 1.3.
+.
+This package contains the tetherd daemon (systemd user service, D-Bus name
+org.tether.Daemon), the tether GTK4/libadwaita desktop app, the tether-cli
+command-line client, and a ufw application profile for port 7360."""
+assets = [
+    # binaries (tether = GTK app from crate tether-gtk; tether-cli from crate tether-cli)
+    ["target/release/tetherd", "usr/bin/", "755"],
+    ["target/release/tether", "usr/bin/", "755"],
+    ["target/release/tether-cli", "usr/bin/", "755"],
+    # system integration
+    ["../../packaging/systemd/tetherd.service", "usr/lib/systemd/user/", "644"],
+    ["../../packaging/dbus/org.tether.Daemon.service", "usr/share/dbus-1/services/", "644"],
+    ["../../packaging/ufw/tether", "etc/ufw/applications.d/", "644"],
+    # desktop entry, icon and AppStream metainfo from the GTK crate
+    ["../tether-gtk/data/org.tether.Tether.desktop", "usr/share/applications/", "644"],
+    ["../tether-gtk/data/icons/hicolor/scalable/apps/org.tether.Tether.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
+    ["../tether-gtk/data/org.tether.Tether.metainfo.xml", "usr/share/metainfo/", "644"],
+]

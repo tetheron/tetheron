@@ -1,0 +1,22 @@
+# Tether daemon: systemd *user* unit. Installed to /usr/lib/systemd/user/ by the
+# `tether` package and enabled globally (default.target) by its postinst.
+# Also D-Bus activatable: see ../dbus/org.tether.Daemon.service.
+[Unit]
+Description=Tether daemon (phone link)
+Documentation=https://github.com/Manas-salian/tether
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.tether.Daemon
+ExecStart=/usr/bin/tetherd
+Restart=on-failure
+RestartSec=2
+Environment=RUST_LOG=info
+NoNewPrivileges=yes
+# Identity, trusted devices and caches live under $XDG_DATA_HOME/$XDG_CACHE_HOME;
+# the daemon never needs to write anywhere else.
+
+[Install]
+WantedBy=default.target

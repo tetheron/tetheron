@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- Tether symbolic icon: phone outline with a link ring. Original artwork. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <path fill="#2e3436" d="M 5 0 C 3.895 0 3 0.895 3 2 L 3 14 C 3 15.105 3.895 16 5 16 L 8 16 L 8 14 L 5 14 L 5 2 L 11 2 L 11 7 L 13 7 L 13 2 C 13 0.895 12.105 0 11 0 Z M 7 1 L 9 1 L 9 2 L 7 2 Z"/>
+  <path fill="#2e3436" d="M 11.5 9 A 3.5 3.5 0 0 0 8 12.5 A 3.5 3.5 0 0 0 11.5 16 A 3.5 3.5 0 0 0 15 12.5 A 3.5 3.5 0 0 0 11.5 9 Z M 11.5 11 A 1.5 1.5 0 0 1 13 12.5 A 1.5 1.5 0 0 1 11.5 14 A 1.5 1.5 0 0 1 10 12.5 A 1.5 1.5 0 0 1 11.5 11 Z"/>
+</svg>

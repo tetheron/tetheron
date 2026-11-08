@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* 6-digit pairing code shown on both devices */
+.sas-code {
+  font-family: monospace;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.35em;
+  padding: 6px 0 6px 0.35em; /* compensate trailing letter-spacing */
+}
+
+.pairing-card {
+  padding: 16px;
+}
+
+.device-icon {
+  color: alpha(currentColor, 0.75);
+}
+
+.battery-bar trough {
+  min-height: 6px;
+}
+.battery-bar block {
+  min-height: 6px;
+}
+
+.notification-row .notification-icon {
+  border-radius: 8px;
+}
+
+.small-pill {
+  padding-top: 2px;
+  padding-bottom: 2px;
+  min-height: 24px;
+}
+
+/* QR must stay black-on-white regardless of theme for scanners */
+.qr-frame {
+  background-color: white;
+  border-radius: 12px;
+  padding: 12px;
+}

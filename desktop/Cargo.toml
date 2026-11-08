@@ -47,6 +47,21 @@ futures = "0.3"
 url = "2"
 qrcode = { version = "0.14", default-features = false }
 uuid = { version = "1", features = ["v4"] }
+socket2 = { version = "0.5", features = ["all"] }
+if-addrs = "0.13"
+percent-encoding = "2"
+hostname = "0.4"
+tokio-util = { version = "0.7", features = ["rt"] }
+time = "0.3"
+tempfile = "3"
+rustls-pki-types = { version = "1", features = ["std"] }
+tokio-stream = "0.1"
+gtk4 = { version = "0.9", features = ["v4_14"] }
+libadwaita = { version = "0.7", features = ["v1_5"] }
+glib-build-tools = "0.20"
+async-trait = "0.1"
+async-channel = "2"
+ksni = "0.3"
 
 [profile.release]
 lto = "thin"

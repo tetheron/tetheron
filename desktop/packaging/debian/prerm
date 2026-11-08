@@ -1,0 +1,23 @@
+#!/bin/sh
+# prerm for the `tether` Debian package (cargo-deb maintainer script).
+# Disables the global enablement of the tetherd user unit on removal.
+# Best-effort only: never fails the removal.
+set -e
+
+case "$1" in
+    remove|deconfigure)
+        if [ -x /usr/bin/deb-systemd-helper ]; then
+            deb-systemd-helper --user disable tetherd.service >/dev/null 2>&1 || true
+        elif command -v systemctl >/dev/null 2>&1; then
+            systemctl --global disable tetherd.service >/dev/null 2>&1 || true
+        fi
+        # Running instances belong to user sessions; they exit on their own when
+        # the binary disappears and the unit is restarted, or at logout.
+        ;;
+    upgrade|failed-upgrade)
+        ;;
+    *)
+        ;;
+esac
+
+exit 0

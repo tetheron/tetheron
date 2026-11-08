@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Tether
+GenericName=Phone companion
+Comment=Notifications, replies and battery from your Android phone on this desktop
+Exec=tether
+Icon=org.tether.Tether
+Terminal=false
+Categories=Utility;Network;GTK;GNOME;
+Keywords=phone;android;notifications;sync;link;battery;
+StartupNotify=true
+DBusActivatable=false
+X-GNOME-UsesNotifications=true
+Actions=pairing-qr;background;
+
+[Desktop Action pairing-qr]
+Name=Show pairing QR
+Exec=tether --gapplication-app-id org.tether.Tether
+
+[Desktop Action background]
+Name=Start in background
+Exec=tether --background

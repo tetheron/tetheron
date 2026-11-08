@@ -1,0 +1,13 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+# Local SDK location (machine specific)
+local.properties
+# IDE
+.idea/
+*.iml
+.DS_Store
+# Build outputs that are not the debug APK we publish
+app/release/
+captures/

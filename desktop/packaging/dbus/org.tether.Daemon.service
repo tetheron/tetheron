@@ -1,0 +1,8 @@
+# Session D-Bus activation file for tetherd. Installed to /usr/share/dbus-1/services/.
+# SystemdService= makes dbus-daemon/dbus-broker ask the user systemd instance to
+# start tetherd.service instead of forking Exec= itself, so there is exactly one
+# instance whether it is started at login or on first D-Bus use.
+[D-BUS Service]
+Name=org.tether.Daemon
+Exec=/usr/bin/tetherd
+SystemdService=tetherd.service

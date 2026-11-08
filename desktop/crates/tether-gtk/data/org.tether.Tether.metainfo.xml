@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<component type="desktop-application">
+  <id>org.tether.Tether</id>
+  <name>Tether</name>
+  <summary>Your Android phone on your Linux desktop</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <developer id="org.tether">
+    <name>Tether contributors</name>
+  </developer>
+  <description>
+    <p>
+      Tether pairs your Android phone with your Linux desktop over your own
+      network. Phone notifications show up on the desktop with working actions,
+      inline replies and two-way dismissal, and the phone's battery level is one
+      glance away in the sidebar and the tray.
+    </p>
+    <p>
+      Pair by scanning a QR code or by confirming a six-digit code shown on both
+      devices. All traffic is end-to-end encrypted with mutual TLS; nothing goes
+      through a cloud service.
+    </p>
+    <ul>
+      <li>Mirror notifications with icons, actions, replies and dismiss sync</li>
+      <li>Battery level and charging state in the app and in the tray</li>
+      <li>Pair by QR code or by matching codes, over LAN</li>
+      <li>Choose which apps may send notifications per device</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">org.tether.Tether.desktop</launchable>
+  <provides>
+    <binary>tether</binary>
+  </provides>
+  <url type="homepage">https://github.com/Manas-salian/tether</url>
+  <url type="bugtracker">https://github.com/Manas-salian/tether/issues</url>
+  <url type="vcs-browser">https://github.com/Manas-salian/tether</url>
+  <content_rating type="oars-1.1"/>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <branding>
+    <color type="primary" scheme_preference="light">#62a0ea</color>
+    <color type="primary" scheme_preference="dark">#1c71d8</color>
+  </branding>
+  <categories>
+    <category>Utility</category>
+    <category>Network</category>
+  </categories>
+  <releases>
+    <release version="0.1.0" date="2026-11-08">
+      <description>
+        <p>First milestone: pairing (QR and code), notifications with replies, battery.</p>
+      </description>
+    </release>
+  </releases>
+</component>

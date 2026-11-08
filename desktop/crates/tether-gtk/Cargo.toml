@@ -1,7 +1,44 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 [package]
 name = "tether-gtk"
+description = "Tether desktop app: GTK4/libadwaita front-end for the tetherd daemon"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "tether"
+path = "src/main.rs"
+
+[features]
+default = ["tray"]
+# StatusNotifierItem tray icon via ksni (needs a StatusNotifierWatcher on the bus;
+# on GNOME that means an AppIndicator extension; degrades silently without one).
+tray = ["dep:ksni"]
+# In-process fake daemon for UI development: `tether --mock`.
+mock = []
 
 [dependencies]
+gtk = { package = "gtk4", version = "0.9", features = ["v4_14"] }
+adw = { package = "libadwaita", version = "0.7", features = ["v1_5"] }
+zbus.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+toml.workspace = true
+directories.workspace = true
+qrcode.workspace = true
+futures.workspace = true
+async-trait.workspace = true
+async-channel.workspace = true
+ksni = { workspace = true, optional = true }
+
+[build-dependencies]
+glib-build-tools.workspace = true

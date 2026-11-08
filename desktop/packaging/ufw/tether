@@ -1,0 +1,4 @@
+[Tether]
+title=Tether
+description=Tether phone link: TLS control connection and discovery beacon. mDNS (5353/udp) is covered by the Avahi/mDNS profile.
+ports=7360/tcp|7360/udp

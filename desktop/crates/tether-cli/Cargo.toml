@@ -1,7 +1,18 @@
 [package]
 name = "tether-cli"
+description = "Command-line client for the Tether daemon"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "tether-cli"
+path = "src/main.rs"
+
 [dependencies]
+tokio.workspace = true
+zbus.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+futures.workspace = true
+qrcode.workspace = true

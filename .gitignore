@@ -1,2 +1,46 @@
+# --- Rust (desktop/) ---
 target/
-target-gtk/
+target-*/
+desktop/target/
+desktop/target-gtk/
+**/*.rs.bk
+*.pdb
+# cargo-deb output lives under target/debian; keep stray .deb files out too
+*.deb
+
+# --- Gradle / Android (android/) ---
+.gradle/
+build/
+!**/src/**/build/
+local.properties
+captures/
+.cxx/
+.externalNativeBuild/
+*.apk
+*.aab
+!releases/*.apk
+*.ap_
+*.dex
+*.class
+.kotlin/
+# signing material must never be committed
+*.jks
+*.keystore
+keystore.properties
+
+# --- IDEs / editors ---
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Local tooling ---
+.env
+.env.*
+node_modules/

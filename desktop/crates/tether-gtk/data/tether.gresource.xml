@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<gresources>
+  <gresource prefix="/org/tether/Tether">
+    <file compressed="true">style.css</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/apps/org.tether.Tether.svg">icons/hicolor/scalable/apps/org.tether.Tether.svg</file>
+    <file preprocess="xml-stripblanks" alias="icons/scalable/apps/org.tether.Tether-symbolic.svg">icons/hicolor/symbolic/apps/org.tether.Tether-symbolic.svg</file>
+  </gresource>
+</gresources>
