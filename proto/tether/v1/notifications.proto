@@ -1,0 +1,64 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+message NotificationAction {
+  uint32 index = 1;          // position in the platform action array
+  string title = 2;
+  bool remote_input = 3;     // true if the action accepts free-form text
+  string result_key = 4;     // RemoteInput result key (informational)
+  string placeholder = 5;    // RemoteInput label / hint
+}
+
+message NotificationMessage {
+  string sender = 1;
+  string text = 2;
+  uint64 ts_ms = 3;
+  bool from_self = 4;
+}
+
+// Posted or updated notification. `update` is true when the key was already
+// visible on the sender; receivers should replace the existing notification.
+message NotificationPosted {
+  string key = 1;
+  string package = 2;
+  string app_name = 3;
+  string title = 4;
+  string text = 5;
+  string big_text = 6;
+  string sub_text = 7;
+  uint64 when_ms = 8;
+  string category = 9;         // android Notification.category, may be empty
+  bool ongoing = 10;
+  bool clearable = 11;
+  bool silent = 12;
+  bool conversation = 13;      // MessagingStyle / conversation notification
+  string icon_hash = 14;       // SHA-256 hex of a PNG, fetch via BlobRequest; empty if none
+  string app_icon_hash = 15;   // SHA-256 hex of the app's launcher icon PNG
+  repeated NotificationAction actions = 16;
+  repeated NotificationMessage messages = 17;
+  bool has_content_intent = 18; // "Open on phone" possible
+  bool update = 19;
+  string group_key = 20;
+  string conversation_title = 21;
+}
+
+message NotificationRemoved {
+  string key = 1;
+  uint32 reason = 2;  // android REASON_* value, 0 if unknown
+}
+
+// Desktop -> phone: trigger an action. index == -1 fires the content intent.
+message NotificationActionRequest {
+  string key = 1;
+  int32 index = 2;
+  string reply_text = 3; // used when the action has remote_input
+}
+
+// Desktop -> phone: dismiss (cancel) the notification on the phone.
+message NotificationDismiss {
+  string key = 1;
+}

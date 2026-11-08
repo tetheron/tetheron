@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Content-addressed small binary objects (icons, avatars, thumbnails).
+// Inline blobs are limited to 256 KiB; larger objects use StreamOpen(BLOB).
+message BlobRequest {
+  string hash = 1;   // SHA-256 hex of the bytes
+}
+
+message Blob {
+  string hash = 1;
+  string mime = 2;   // "image/png"
+  bytes data = 3;
+  bool not_found = 4;
+}

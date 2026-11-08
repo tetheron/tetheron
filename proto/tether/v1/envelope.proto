@@ -1,0 +1,43 @@
+syntax = "proto3";
+
+package tether.v1;
+
+import "tether/v1/common.proto";
+import "tether/v1/pairing.proto";
+import "tether/v1/device.proto";
+import "tether/v1/notifications.proto";
+import "tether/v1/blobs.proto";
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Every frame on the control connection is one Envelope, encoded as
+// u32 big-endian length prefix (max 4 MiB) followed by the protobuf bytes.
+message Envelope {
+  uint64 seq = 1;   // monotonically increasing per sender, starts at 1
+
+  oneof msg {
+    Hello hello = 10;
+    Ping ping = 11;
+    Pong pong = 12;
+
+    PairRequest pair_request = 20;
+    PairResponse pair_response = 21;
+    PairConfirm pair_confirm = 22;
+    PairReject pair_reject = 23;
+    Unpair unpair = 24;
+
+    DeviceInfo device_info = 30;
+    Battery battery = 31;
+
+    NotificationPosted notification_posted = 40;
+    NotificationRemoved notification_removed = 41;
+    NotificationActionRequest notification_action = 42;
+    NotificationDismiss notification_dismiss = 43;
+
+    BlobRequest blob_request = 50;
+    Blob blob = 51;
+
+    StreamOpen stream_open = 60;
+  }
+}

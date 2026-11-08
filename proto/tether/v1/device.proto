@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+message Battery {
+  uint32 level = 1;     // 0..100
+  bool charging = 2;
+  bool low = 3;         // platform low-battery flag
+}
+
+message DeviceInfo {
+  string model = 1;
+  string manufacturer = 2;
+  string os_version = 3;    // e.g. "Android 14"
+  uint32 sdk_int = 4;
+  string phone_number = 5;  // may be empty
+}

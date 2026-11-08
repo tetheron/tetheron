@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Kind of device presenting itself on the wire.
+enum DeviceKind {
+  DEVICE_KIND_UNSPECIFIED = 0;
+  DEVICE_KIND_DESKTOP = 1;
+  DEVICE_KIND_PHONE = 2;
+  DEVICE_KIND_TABLET = 3;
+}
+
+// First message on every connection, sent by both sides immediately after the
+// TLS handshake. device_id MUST equal the SHA-256 hex of the sender's TLS
+// certificate SubjectPublicKeyInfo; the receiver closes the connection otherwise.
+message Hello {
+  string device_id = 1;          // 64 lowercase hex chars
+  string name = 2;               // user-visible device name
+  DeviceKind kind = 3;
+  uint32 protocol_version = 4;   // 1
+  repeated string capabilities = 5; // e.g. "battery", "deviceinfo", "notifications", "notifications.reply", "blobs"
+  string app_version = 6;        // informational, e.g. "0.1.0"
+}
+
+message Ping { uint64 ts_ms = 1; }
+message Pong { uint64 ts_ms = 1; }
+
+// UDP datagram broadcast to port 7360 while a device is discoverable.
+message Beacon {
+  string device_id = 1;
+  string name = 2;
+  DeviceKind kind = 3;
+  uint32 tcp_port = 4;
+  uint32 protocol_version = 5;
+}
+
+enum StreamPurpose {
+  STREAM_PURPOSE_UNSPECIFIED = 0;
+  STREAM_PURPOSE_FILE = 1;
+  STREAM_PURPOSE_ATTACHMENT = 2;
+  STREAM_PURPOSE_VIDEO = 3;
+  STREAM_PURPOSE_AUDIO = 4;
+  STREAM_PURPOSE_BLOB = 5;
+}
+
+// Sent as the first frame on a secondary TLS connection (same certificates,
+// same verification rules) to bind it to a logical transfer.
+message StreamOpen {
+  StreamPurpose purpose = 1;
+  string ref_id = 2;   // transfer / request id this stream belongs to
+  uint32 index = 3;    // index within the transfer (file n of m)
+  uint64 size = 4;     // total bytes to follow, 0 if unknown
+}

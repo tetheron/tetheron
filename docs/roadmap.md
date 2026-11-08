@@ -1,0 +1,178 @@
+# Tether — a clean-room Phone Link for Linux
+
+Status: **plan ready for approval; Milestone 1 to be built this session**
+
+## Context
+
+Goal: a fully functional, clean-room analogue of Microsoft Phone Link (Windows) + Link to Windows (Android) for consumer Debian/Ubuntu-family desktops, with the highest achievable feature parity. Two products: **Tether for Android** (Kotlin/Compose) and **Tether for Linux** (Rust daemon + GTK4/libadwaita app + CLI). Clean room = reproduce publicly observable behaviour only; no reverse engineering of Microsoft binaries/protocols. Open-source components are reused where licence-compatible (GPL-3.0-or-later project).
+
+Research (three parallel agents, Nov 2026) and the Q&A below fixed the strategy. Summary of what the research established:
+
+- Phone Link's "best" tier (app streaming, mirroring, clipboard, drag-drop, hotspot) exists only where Link to Windows is a privileged OEM system app. The only route to that tier for us is **shell uid via adb** (scrcpy model). Everything else (notifications, SMS/MMS, BT calls, photos, files, media) is reachable from a normal app.
+- Call audio is only possible over **Bluetooth HFP** with the PC as hands-free unit; PipeWire ≥1.0 handles audio, call control goes over our own channel via `TelecomManager`.
+- KDE Connect's protocol is a poor transport to inherit (LAN-only, 50 ports, UDP broadcast, TOFU TLS, 2025 CVEs); its plugin schemas are a good reference. Prior Linux attempts (Sefirah, Vortex, Linksy) validate the daemon + Kotlin shape but none is polished.
+- CompanionDeviceManager association is required day one: it exempts our notification listener from Android 15 OTP redaction and grants background-run eligibility.
+
+## Decisions (ADRs to be written in `docs/adr/`)
+
+| # | Decision | Choice |
+|---|---|---|
+| 0001 | Repo & stacks | Monorepo. Android: Kotlin 2.x + Jetpack Compose, minSdk **34**, targetSdk 35. Linux: Rust (tokio, rustls, prost, zbus, gtk4-rs/libadwaita). Shared `.proto` schemas. |
+| 0002 | Wire protocol | Greenfield. TLS 1.3 over TCP, fixed port **7360**; u32-BE length-prefixed protobuf `Envelope`; control connection + on-demand secondary TLS connections for bulk streams (icons, files, later video/audio). Relay-agnostic: a connection is any byte stream carrying the same TLS session. QUIC deferred. |
+| 0003 | Identity & pairing | Self-signed ECDSA P-256 certs (Android: AndroidKeyStore hardware-backed; Linux: rcgen key file 0600). Device id = SHA-256(SPKI) hex. Pinning after pairing. Pairing = nonce exchange + 6-digit SAS from SHA-256(fpA‖fpB‖nonceA‖nonceB), confirmed on both sides; or QR (desktop shows `tether://pair?...` with address + one-time secret, phone proves HMAC). |
+| 0004 | Discovery | mDNS `_tether._tcp` (Linux via Avahi D-Bus, Android via NsdManager) + UDP beacon on 7360 fallback + manual IP + QR. Both sides listen; connection dedupe by lower device id. |
+| 0005 | Android background | Foreground service type `connectedDevice` (prerequisite `CHANGE_WIFI_MULTICAST_STATE`), self-managed CDM association after pairing, battery-optimisation exemption requested in onboarding, Samsung "never sleeping apps" guidance. No wake locks except during transfers. |
+| 0006 | Linux process model | `tetherd` (systemd user service, owns transport, exposes D-Bus `org.tether.Daemon`), `tether` (GTK4/libadwaita app, D-Bus client), `tether-cli`. Desktop notifications via `org.freedesktop.Notifications`; tray via StatusNotifierItem. |
+| 0007 | Privilege tiers | Normal tier (no adb) and Enhanced tier (shell helper launched by desktop over adb; our APK's dex doubles as the `app_process` server). Enhanced unlocks mirroring, app streaming, clipboard read, permission auto-grants, OTP notifications, phone audio. Every feature declares its tier. |
+| 0008 | Distribution | Android: sideload (GitHub releases + own F-Droid repo), never Play. Linux: `.deb` via apt repo/PPA first, Flatpak later. |
+| 0009 | Licence | GPL-3.0-or-later for everything. |
+| 0010 | Reachability | LAN first; transport path-agnostic; self-hostable relay in a later milestone. |
+| 0011 | SMS | Non-default SMS app (read/send/receive; no mark-read/delete), like Phone Link. |
+
+User answers that drove these: greenfield protocol; adb-only mirroring; LAN-first relay-ready; full calls in v1; sideload-only; Rust+GTK4; .deb; GPL-3; Samsung One UI test phone (Xiaomi later); Cinnamon X11 now, GNOME Wayland preferred going forward; Milestone 1 = pairing + notifications + battery; name **Tether**; opportunistic shell helper; minSdk 34; solo, aggressive full-time pace, heavy parallel subagents, ADRs, finish M1 this session.
+
+## Local environment (verified)
+
+Linux Mint 22.2 (Ubuntu 24.04 base), X11 Cinnamon, GNOME Wayland session available. Installed: adb 35 (`adb pair` capable), kdeconnectd running (different ports, no clash), PipeWire 1.0.5 with bluez5 SPA + mSBC/LC3 codecs, BlueZ 5.72, avahi active, GTK 4.14.5, libadwaita 1.5 dev available via apt, GStreamer 1.24 (gtk4paintablesink **not** packaged: use the `gst-plugin-gtk4` Rust crate statically), Rust 1.93, OpenJDK 21, Node 24. Missing: Android SDK/cmdline-tools, Gradle (wrapper will fetch), `protobuf-compiler`, `libgtk-4-dev`/`libadwaita-1-dev` headers, `pkg-config`-visible libei (not needed for M1). No phone attached yet.
+
+Samsung caveat (from research): Wireless Debugging toggle resets after reboot and One UI 6+ "Auto Blocker" blocks adb; both must be covered by Enhanced-tier onboarding (M4), not M1.
+
+## Repository layout
+
+```
+linux-phonelink/                  (git init here; name "Tether")
+  LICENSE (GPL-3.0-or-later)  README.md  CONTRIBUTING.md
+  docs/adr/0001-...0011-*.md   docs/protocol.md   docs/feature-parity.md
+  proto/tether/v1/*.proto         # single source of truth
+  desktop/                        # Cargo workspace
+    Cargo.toml
+    crates/tether-proto           # prost codegen from ../../proto
+    crates/tether-core            # identity, tls, framing, pairing, discovery, session, capability registry, plugin trait
+    crates/tetherd                # daemon: D-Bus service, config, plugins (battery, notifications, deviceinfo, ping)
+    crates/tether-gtk             # libadwaita app
+    crates/tether-cli
+    packaging/debian/             # control, rules, tetherd.service (user), ufw profile, desktop file, icons
+    packaging/systemd/tetherd.service
+  android/                        # Gradle (Kotlin DSL), single :app module for M1
+    app/src/main/java/org/tether/android/{core,transport,pairing,discovery,service,features/{battery,notifications},ui,onboarding}
+    app/src/main/proto -> ../../../../proto (Wire codegen)
+  .github/workflows/{desktop.yml,android.yml}
+```
+
+## Protocol v1 (M1 subset, `proto/tether/v1/`)
+
+- `Envelope { uint64 seq; oneof msg { Hello, Ping, Pong, PairRequest, PairResponse, PairConfirm, PairReject, DeviceInfo, Battery, NotificationPosted, NotificationRemoved, NotificationAction, NotificationDismiss, IconRequest, IconBlob, StreamOpen } }`
+- `Hello { device_id, name, kind(DESKTOP|PHONE), protocol_version=1, capabilities[] }` sent by both right after TLS. Unpaired peers may only exchange Hello/Pair*/Ping.
+- `PairRequest { nonce(32B), qr_proof? }` → `PairResponse { nonce }` → both compute SAS → user confirms → `PairConfirm` / `PairReject`. 60 s timeout.
+- `Battery { level, charging, low }`, `DeviceInfo { model, manufacturer, os_version, phone_number? }`.
+- `NotificationPosted { key, package, app_name, title, text, big_text, sub_text, when_ms, category, ongoing, clearable, silent, conversation, icon_hash, actions[ {index, title, remote_input, result_key} ], messages[ {sender, text, ts} ] }`; `NotificationRemoved { key, reason }`; `NotificationAction { key, index, reply_text? }` (index −1 = content intent "open on phone"); `NotificationDismiss { key }`; icons by hash (`IconRequest`→`IconBlob{hash, png}`), LRU cache on desktop.
+- UDP beacon `Beacon { device_id, name, kind, tcp_port, protocol_version }` broadcast every 5 s while discoverable.
+- mDNS TXT: `id`, `name`, `kind`, `pv`.
+
+## Milestone 1 (this session): pairing + notifications + battery, end to end
+
+Deliverable: install the .deb on this Mint box, sideload the APK on the Samsung, discover, pair by QR or SAS, phone notifications appear as desktop notifications with working actions/replies/dismiss sync, battery shown in app + tray, survives phone screen-off/Doze and Wi-Fi reconnect.
+
+Work streams run in parallel by subagents after I lay down the proto + skeletons:
+
+**Stream A — Rust core + daemon (`tether-core`, `tetherd`, `tether-cli`)**
+1. Identity: rcgen P-256 self-signed cert, id = SHA-256(SPKI); store under `$XDG_DATA_HOME/tether/`.
+2. TLS: rustls 0.23 server+client with custom verifier (accept any self-signed → record fp; enforce pinned fp for paired ids). Framing codec (length-prefixed prost). Session state machine: Connecting → Hello → Unpaired/Paired → Ready; ping every 15 s, drop at 45 s; exponential reconnect.
+3. Discovery: Avahi D-Bus publish+browse via zbus proxies (`org.freedesktop.Avahi.Server`, `EntryGroup`, `ServiceBrowser`, `ResolveService`); UDP beacon send/listen; manual address list in config.
+4. Pairing handler (SAS + QR secret), trusted-device store (TOML), D-Bus signals for UI.
+5. Plugins: `battery` (state + low-battery desktop notification), `notifications` (map to `org.freedesktop.Notifications` with `replaces_id`, actions, icon files from blob cache; desktop dismiss → `NotificationDismiss`; action click → `NotificationAction`; reply actions surface as "Reply" that asks UI to open reply box), `deviceinfo`.
+6. D-Bus API `org.tether.Daemon` at `/org/tether/Daemon`: `Devices`, `StartDiscovery`, `AddManualAddress`, `RequestPair(id)`, `ConfirmPair(id, accept)`, `GetPairingSas(id)`, `GeneratePairingQr()`; per-device object `/org/tether/Devices/<id>`: props `Name, Kind, Paired, Connected, Battery(level, charging)`, `Unpair()`, `SendNotificationAction`, `DismissNotification`, signals `NotificationPosted/Removed`.
+7. `tether-cli`: `devices`, `pair <id>`, `qr`, `unpair`, `notify-test`, `log`.
+8. Tests: codec round-trip, pairing SAS vectors (shared with Android test vectors), in-process two-endpoint handshake + pairing + notification flow.
+
+**Stream B — Android app**
+1. Gradle project, Wire protobuf codegen from `proto/`, Compose Material3, Hilt or manual DI (manual; avoid overengineering), kotlinx-coroutines, CameraX + ZXing for QR.
+2. Identity in AndroidKeyStore (EC P-256, self-signed), `SSLContext` with KeyStore KeyManager + pinning TrustManager (same rules as desktop). Framing codec + session state machine mirroring Stream A. Shared SAS test vectors.
+3. Discovery: `NsdManager` discover `_tether._tcp` + register own service; UDP beacon listen/send with multicast lock; manual IP entry; QR scan.
+4. `TetherService` foreground service (`connectedDevice`), persistent low-priority notification, `BOOT_COMPLETED` restart, `ConnectivityManager.NetworkCallback` for reconnect, `START_STICKY`.
+5. Features: `BatteryReporter` (ACTION_BATTERY_CHANGED), `NotificationListener` (NotificationListenerService: posted/removed, filter ongoing/group-summary/media/own, per-app blacklist, icon PNG + hash cache, MessagingStyle extraction, actions + RemoteInput reply via PendingIntent, `cancelNotification` on desktop dismiss, content intent open).
+6. Onboarding (Compose): welcome → POST_NOTIFICATIONS → notification access (detect restricted-settings state, explain "Allow restricted settings") → battery optimisation exemption → Samsung sleeping-apps tip → find PC (list/QR/manual) → SAS confirm → CDM self-managed `associate()` → done. Main screen: PC card (connected/paired, battery sent), notification sync toggle, per-app filter list, disconnect/unpair.
+7. Unit tests for codec/pairing; instrumentation smoke test optional.
+
+**Stream C — GTK app, packaging, docs**
+1. `tether-gtk`: libadwaita `AdwApplicationWindow` with sidebar of devices; device page shows battery, connection, notification list (with inline reply entry, dismiss, open-on-phone); pairing dialog shows QR (`qrcode` crate → cairo) + SAS; manual-address dialog; preferences (per-app notification toggles, notification display on/off). Tray via `ksni` StatusNotifierItem (battery % + menu).
+2. Packaging: `cargo-deb` metadata, `tetherd.service` user unit (enabled via `systemctl --user` in postinst via `deb-systemd-helper`), ufw application profile for 7360/tcp+udp, `.desktop` + icon, apt repo scripts stub.
+3. ADRs 0001–0011, `docs/protocol.md`, `docs/feature-parity.md` (Phone Link feature × Tether status × tier), README with install/onboarding.
+4. CI workflows (cargo fmt/clippy/test; gradle assembleDebug).
+
+**Integration (me, after streams):** build .deb, install, build APK, `adb install` once phone is on USB or wireless, run through onboarding on the Samsung, fix issues, tag `v0.1.0`.
+
+Environment setup required at execution start (network downloads): `sudo apt install libgtk-4-dev libadwaita-1-dev protobuf-compiler libdbus-1-dev pkg-config build-essential`, `cargo install cargo-deb`, Android cmdline-tools + platforms;android-35 + build-tools into `~/Android/Sdk`, Gradle wrapper fetch, Rust crates fetch. Confirm with user before `sudo apt install`.
+
+## Cross-session continuity
+
+This plan file is the canonical roadmap. At the start of execution it is copied into the repo as `docs/roadmap.md` and kept in sync; each milestone closes with a roadmap update and an ADR for any decision that changed. Future sessions read `docs/roadmap.md`, `docs/adr/`, and `docs/feature-parity.md` first. Every feature in the parity matrix records: Phone Link behaviour, Tether status (planned/partial/done), tier (normal/enhanced), milestone.
+
+## Milestone 2 — Messages & everyday sync (normal tier)
+
+Deliverable: desktop Messages app at Phone Link parity (threads, SMS/MMS send/receive with attachments, contact names/photos, emoji/GIF-free but image attach), media controls, DND, find-my-phone, signal, clipboard, file send both ways, Photos gallery. No cap at 30 days / 2000 photos (configurable).
+
+Protocol additions (`proto/tether/v1/messages.proto`, `contacts.proto`, `media.proto`, `files.proto`, `photos.proto`, `misc.proto`):
+- Conversations: `ConversationsRequest{since_ms}` → `ConversationList{threads[{thread_id, addresses[], snippet, date_ms, unread, message_count, archived}]}`; `MessagesRequest{thread_id, before_ms, limit}` → `Messages{thread_id, messages[]}`; `MessageEvent{message}` pushed on ContentObserver change; `Message{id, thread_id, addresses[], body, date_ms, type INBOX|SENT|DRAFT|OUTBOX|FAILED|QUEUED, read, sub_id, attachments[{part_id, mime, size, thumb_hash}]}`; `SendMessage{request_id, addresses[], body, sub_id, attachments[{name, mime, size}]}` followed by one `StreamOpen{purpose=ATTACHMENT, request_id, index}` per attachment; `SendMessageResult{request_id, ok, error, message_id}`; `AttachmentRequest{part_id}` → stream.
+- Contacts: `ContactsRequest{known[{uid, version_ts}]}` → `ContactsDelta{upserts[{uid, version_ts, vcard}], deleted[]}`; photos as blobs by hash via existing `IconRequest/IconBlob` generalised to `BlobRequest/Blob`.
+- Media: `MediaSessions{sessions[{id, package, app_name, title, artist, album, art_hash, playing, position_ms, duration_ms, can_seek, can_next, can_prev}]}`, `MediaCommand{session_id, PLAY|PAUSE|TOGGLE|NEXT|PREV|STOP|SEEK{pos_ms}}`, `PhoneVolume{stream MUSIC|RING|CALL, level, max}`, `SetPhoneVolume`.
+- Misc: `DndState{filter ALL|PRIORITY|ALARMS|NONE}`, `SetDnd`; `RingPhone{start}`; `Connectivity{sims[{sub_id, carrier, network_type, level_0_4}], wifi_ssid, wifi_level}`; `Clipboard{text | image_hash}` both directions.
+- Files: `FileOffer{transfer_id, files[{name, size, mime, mtime_ms}]}` → `FileAccept{transfer_id, accepted, save_dir_hint}` → per file `StreamOpen{purpose=FILE, transfer_id, index}`; `TransferProgress{transfer_id, bytes}`; `TransferCancel`; `ShareText{text|url, open}`.
+- Photos: `MediaQuery{kind IMAGE|VIDEO|SCREENSHOT|ALL, limit, before_ms, album}` → `MediaItems{items[{id, name, mime, date_ms, size, w, h, duration_ms, thumb_hash, album}]}`; `ThumbnailRequest{id, max_px}` → `Blob`; `MediaFetch{id}` → stream; `MediaDelete{ids[]}` → `MediaDeleteResult` (Android 14: `MediaStore.createDeleteRequest` needs on-phone confirm unless `MANAGE_EXTERNAL_STORAGE`, which we hold as sideload).
+
+Android work: permissions `READ_SMS, SEND_SMS, RECEIVE_SMS, RECEIVE_MMS, RECEIVE_WAP_PUSH, READ_CONTACTS, READ_PHONE_STATE, READ_MEDIA_IMAGES, READ_MEDIA_VIDEO, MANAGE_EXTERNAL_STORAGE (opt-in step), ACCESS_NOTIFICATION_POLICY (DND, settings deep-link)`. `SmsRepository` over `Telephony.Sms/Mms/Threads` + `ContentObserver`; `SmsManager.sendMultipartTextMessage`, MMS via Klinker `android-smsmms` (Apache-2.0) or own PDU encoder + `sendMultimediaMessage`; sent/delivered PendingIntents → results. `ContactsRepository` (vCard export via `ContactsContract` + photo). `MediaSessionManager.getActiveSessions` (listener component). `NotificationManager.setInterruptionFilter`. `RingPhone`: play alarm-stream ringtone at max volume + vibrate, full-screen activity to stop. `Connectivity` via `TelephonyManager` per SIM + `WifiManager`. Clipboard: receive → `ClipboardManager.setPrimaryClip`; send → Quick Settings tile + share-sheet target + "Send clipboard" notification action. Share-sheet target activity (`ACTION_SEND`, `ACTION_SEND_MULTIPLE`) → `FileOffer` to chosen PC. `MediaStore` queries with thumbnails via `ContentResolver.loadThumbnail`. Received files → `Downloads/Tether/`.
+
+Desktop work: SQLite cache (`rusqlite`) per device for threads/messages/contacts/media index; Messages view (thread list with avatars, conversation bubbles, attachment previews, composer with contact autocomplete, GTK `EmojiChooser`, attach files/recent phone photos, send progress/failure); Contacts cache + search; media widget on device page + MPRIS player `org.mpris.MediaPlayer2.tether_<id>` so desktop media keys and applets control phone playback; DND switch, Ring phone button, signal/SIM display in header; Photos grid (thumbnails lazy, infinite scroll, drag-out via `GtkDragSource` with on-demand fetch to temp, open with default app, save, delete with confirm, screenshots tab); Send files (file chooser, drop target on device page and tray menu), receive to `~/Downloads/Tether/` with notification + "Open folder"; clipboard sync (GTK clipboard watch when app/daemon has focus on Wayland, X11 via XFixes selection events in daemon) with per-direction toggles; D-Bus API extensions; Cinnamon/GNOME tray parity (AppIndicator fallback note in docs).
+
+Verification: send/receive SMS and MMS with image both ways with real carrier; thread list matches phone's Messages app; contact names + photos resolve; play/pause Spotify from desktop and via media keys; DND toggle reflects on phone; Ring phone rings even when silent; drag a photo from Photos grid to Nemo; delete a photo from desktop; send 3 files PC→phone via drop and phone→PC via share sheet; clipboard text PC→phone instant, phone→PC via tile.
+
+## Milestone 3 — Calls (normal tier + Bluetooth)
+
+Deliverable: incoming-call banner with answer/decline, dialer with contact search, 90-day+ call log, in-call window (mute, hangup, transfer to phone), audio over Bluetooth HFP with PC as hands-free unit, media auto-pause, ringtone on PC.
+
+Protocol: `CallState{calls[{id, number, display_name, photo_hash, state RINGING|DIALING|ACTIVE|HOLDING|ENDED, direction, start_ms}]}`; `CallCommand{ANSWER|REJECT|HANGUP|DIAL{number}|MUTE{on}|ROUTE{BT|PHONE}}`; `CallLogRequest{since_ms}` → `CallLog{entries[{id, number, name, type INCOMING|OUTGOING|MISSED|REJECTED, date_ms, duration_s}]}`; `BtIdentity{mac, name}` both ways for pairing automation.
+
+Android: `TelephonyCallback.CallStateListener` + `READ_CALL_LOG` broadcast extras for number; `TelecomManager.acceptRingingCall()`/`endCall()` (`ANSWER_PHONE_CALLS`); dial via `TelecomManager.placeCall` (`CALL_PHONE`); mute via `AudioManager.setMicrophoneMute`; route via `AudioManager.setCommunicationDevice(BT device)` (API 31+) with fallback to automatic HFP routing; DTMF impossible for non-dialer apps → in-call keypad marked Enhanced-tier/unsupported (documented gap, Phone Link also lacks `*`/`#` on Samsung); CallLog provider reads; contact photo lookup.
+
+Desktop: BlueZ D-Bus (`org.bluez.Adapter1/Device1/Agent1`): guided pairing flow from protocol-exchanged MAC (start discovery, pair with passkey confirm shown on both, trust, connect HFP), auto-reconnect HFP when phone connects over Wi-Fi; PipeWire: detect HFP source/sink nodes (`pw-dump`/`libpipewire` or `wpctl`-equivalent via pipewire-rs), switch default sink/source during call, restore after; ringtone via GStreamer `playbin` on PC speakers; incoming-call banner (GTK window always-on-top + freedesktop notification with Answer/Decline actions); in-call window with timer, mute, hangup, transfer-to-phone (ROUTE PHONE + disconnect SCO); dialer with contact search/history; call log view; pause MPRIS players on RINGING, resume after; optional use of `org.pipewire.Telephony` when PipeWire ≥1.4 is detected (future distros).
+
+Risks: HFP role negotiation (ensure PipeWire takes HF role, phone AG; disable `hfp_ag` role in WirePlumber config if conflicting), SCO/mSBC quality on specific adapters, Samsung audio routing to BT only when BT is "active for calls" (user guidance). Verification: call from another phone → banner within 1 s → answer on PC → two-way audio through PC → hangup on PC; outgoing dial from desktop; missed call appears in log and as notification; transfer to phone mid-call.
+
+## Milestone 4 — Enhanced tier via adb (mirroring, app streaming, audio, grants)
+
+Deliverable: one-time "Enhanced setup" on phone (Developer options → Wireless Debugging; Samsung Auto Blocker off) + desktop-driven `adb pair`; thereafter desktop launches our shell helper whenever the phone is reachable and unlocks: whole-screen mirroring with input, per-app streaming windows, phone audio to PC, clipboard phone→PC, auto-grants (notification access, `RECEIVE_SENSITIVE_NOTIFICATIONS`, battery whitelist, `MANAGE_EXTERNAL_STORAGE`), screen-off-while-mirroring, phone as webcam.
+
+Shell helper: new entry point `org.tether.shell.Main` inside the same APK, started with `adb shell CLASSPATH=$(pm path org.tether.android) app_process / org.tether.shell.Main --token …`; connects back to the daemon (via `adb reverse` or LAN TLS with one-time token) and speaks a `Shell*` message family. Uses reflection/AIDL stubs for `IInputManager.injectInputEvent`, `DisplayManager`/`SurfaceControl` virtual displays (trusted flags), `MediaCodec` surface encoding (H.264 default, H.265/AV1 option), `AudioRecord` with `REMOTE_SUBMIX`/playback capture + Opus, `IClipboard` read (shell package), `appops`/`pm grant`/`cmd notification allow_listener`/`settings put`/`dumpsys deviceidle whitelist`. Desktop restarts the helper on drop; detects Wireless Debugging reset after reboot and prompts; USB fallback (`adb` over cable) always available. Samsung Knox: document `app_process` quirks (configuration controller fix as in scrcpy).
+
+Protocol: `ShellHello{abilities[]}`; `MirrorStart{target MAIN|NEW_DISPLAY{w,h,dpi}, codec, bitrate, max_fps, max_size, screen_off, show_touches}` → `StreamOpen{purpose=VIDEO, mirror_id}` carrying codec-config + framed access units with PTS; `MirrorStop`; `InputEvent{touch{action, pointer_id, x, y, pressure} | key{action, keycode, meta} | scroll{x, y, hscroll, vscroll} | text{utf8}}` targeted by `display_id`; `AppListRequest` → `AppList{apps[{package, label, icon_hash, launchable}]}`; `StartApp{package, display_id}`; `AudioStart{source OUTPUT|PLAYBACK_DUP, codec OPUS}` → stream; `ClipboardRead` → `Clipboard`; `GrantRequest{items[]}` → `GrantResult`; `CameraStart{facing, size, fps}` → video stream for webcam.
+
+Desktop: adb integration (require distro `adb` ≥34; locate binary; `adb mdns services` or Avahi browse `_adb-tls-pairing._tcp`/`_adb-tls-connect._tcp`; pairing wizard where user types the 6-digit code shown by phone); mirror window with GStreamer pipeline `appsrc ! h264parse ! (vah264dec|avdec_h264) ! gtk4paintablesink` (statically linked `gst-plugin-gtk4`), input mapping (left=tap, right=back, middle=home, scroll, long-press, keyboard incl. text commit, clipboard paste), window resize → `--flex`-style display resize; App Streaming: launcher grid from `AppList`, one `NEW_DISPLAY` per app in its own GTK window, "Pin to desktop" writes `.desktop` launching `tether app <pkg>`; Phone audio toggle (GStreamer `opusdec ! pipewiresink`); Webcam: `CameraStart` → decode → `v4l2sink` to `v4l2loopback` device with module/DKMS detection and install guidance; Enhanced setup wizard in app + CLI `tether enhance`.
+
+Verification: pair wirelessly once; reboot phone → desktop detects helper missing and guides; mirror at ≤100 ms perceived latency on LAN; type into a phone app from PC keyboard; open WhatsApp in a separate window via app streaming while phone screen stays off; phone audio plays through PC; OTP SMS notification visible on desktop on Android 15 after grant; clipboard copied on phone appears on PC without any phone interaction; webcam appears in a video call app.
+
+## Milestone 5 — Files, phone-side controls, resume, relay, Flatpak, iOS spike
+
+- **Files in file manager**: `FileOps` protocol (`ListDir, Stat, Read{off,len}, Write, Mkdir, Rename, Delete, Trash`), phone side over `java.io.File` with `MANAGE_EXTERNAL_STORAGE` (SAF fallback if denied), desktop FUSE filesystem via `fuser` mounted at `~/Tether/<phone>` with Nemo/Nautilus sidebar bookmark, 30-day trash folder semantics like Phone Link, thumbnails via `ThumbnailRequest`.
+- **Phone-side PC controls**: `PcState{battery, network, locked}` to phone; `PcCommand{LOCK | SEND_CLIPBOARD | OPEN_URL}` (lock via `org.freedesktop.ScreenSaver`/`loginctl lock-session`); phone UI gets PC card, send files, clipboard history, start mirroring from phone.
+- **Cross-device resume**: phone "Continue on PC" share target + browser URL hand-off → desktop opens URL/app mapping (Spotify URI → spotify, WhatsApp → web.whatsapp.com); desktop → phone "Open on phone" for URLs. Documented as partial parity (no OEM task-continuity API).
+- **Instant hotspot**: spike only. Normal apps cannot start tethering; shell `cmd wifi start-softap`/`svc` paths tested on Samsung; if impossible, fall back to "turn on hotspot" deep link + saved Wi-Fi credentials push to PC via NetworkManager. Decision recorded in ADR.
+- **Relay (reachability phase 2)**: `tether-relay` crate: devices authenticate with their identity key, rendezvous by paired-id, relay forwards opaque TLS bytes (end-to-end encryption preserved, relay cannot read); phone keeps the FGS socket to the relay with adaptive keepalive (no FCM, no Play dependency); desktop always connected; UDP hole-punch optional later; Docker image + docs for self-hosting; optional hosted default configurable in both apps; same `Envelope` protocol, zero plugin changes.
+- **Flatpak**: manifest with `--share=network --socket=wayland --socket=fallback-x11 --socket=pulseaudio --allow=bluetooth --system-talk-name=org.bluez --talk-name=org.freedesktop.Notifications --talk-name=org.freedesktop.Avahi --device=all`, bundled `adb`; document features degraded in sandbox.
+- **Wayland/GNOME polish**: GNOME Shell extension (indicator + quick settings toggle) consuming the daemon D-Bus API; KDE Plasma applet optional; portal RemoteDesktop for phone→PC remote input (reverse mousepad) optional.
+- **iOS spike**: BlueZ ANCS (GATT client), obexd MAP/PBAP clients, HFP via PipeWire → decide whether "Tether for iPhone (basic)" ships; no iOS app.
+
+## Milestone 6 — Release hardening
+
+Localization (gettext + Android string resources), accessibility (GTK a11y labels, TalkBack), opt-in diagnostics/log export, crash-free soak test (48 h connected), apt repo + F-Droid repo automation with signing, docs site, parity matrix complete, `v1.0.0`.
+
+## Verification (M1)
+
+1. `cargo test` in `desktop/` (codec, pairing vectors, in-process handshake). `./gradlew test` in `android/`.
+2. Install .deb: `systemctl --user status tetherd` active; `tether-cli devices` lists nothing; `tether-cli qr` prints QR URI.
+3. Sideload APK on Samsung (USB `adb install` or copy). Onboarding grants notification access + battery exemption; CDM dialog appears and association is created.
+4. Discovery: phone lists this PC within 5 s on same Wi-Fi; PC lists phone. Manual IP path tested with mDNS disabled.
+5. Pair via QR; unpair; pair via SAS (digits identical on both screens; mismatch test by rejecting).
+6. Notifications: send a Telegram/SMS/WhatsApp message to phone → desktop notification with icon within 1 s; click "Reply", type, send → message delivered from phone; dismiss on desktop → gone on phone; dismiss on phone → desktop notification closes; "Open on phone" launches app on phone.
+7. Battery: unplug/plug charger → tray and app update; drop below 15 % → desktop low-battery alert.
+8. Resilience: phone screen off 15 min → still connected or reconnects within 10 s of screen-on; toggle phone Wi-Fi → reconnects; restart `tetherd` → phone reconnects; reboot phone → service auto-starts and reconnects.
+9. GNOME Wayland session: log in, confirm notifications, tray fallback behaviour, app renders.
