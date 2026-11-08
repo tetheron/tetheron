@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Media session mirroring and phone volume (Milestone 2).
+
+message MediaSession {
+  string id = 1;           // stable token per MediaController (package + session hash)
+  string package = 2;
+  string app_name = 3;
+  string title = 4;
+  string artist = 5;
+  string album = 6;
+  string art_hash = 7;     // SHA-256 hex of the album art (JPEG/PNG), fetch via BlobRequest; empty if none
+  bool playing = 8;
+  uint64 position_ms = 9;  // position at `position_ts_ms`
+  uint64 position_ts_ms = 10; // phone wall clock when position_ms was sampled
+  uint64 duration_ms = 11; // 0 if unknown
+  bool can_seek = 12;
+  bool can_next = 13;
+  bool can_prev = 14;
+  bool can_pause = 15;
+  bool can_play = 16;
+  float playback_speed = 17; // 1.0 normally
+}
+
+// Phone -> desktop on connect and on every change (throttled to ~2/s). The
+// first session is the active/most recent one.
+message MediaSessions {
+  repeated MediaSession sessions = 1;
+}
+
+enum MediaAction {
+  MEDIA_ACTION_UNSPECIFIED = 0;
+  MEDIA_ACTION_PLAY = 1;
+  MEDIA_ACTION_PAUSE = 2;
+  MEDIA_ACTION_TOGGLE = 3;
+  MEDIA_ACTION_NEXT = 4;
+  MEDIA_ACTION_PREV = 5;
+  MEDIA_ACTION_STOP = 6;
+  MEDIA_ACTION_SEEK = 7;   // uses position_ms
+}
+
+// Desktop -> phone.
+message MediaCommand {
+  string session_id = 1;
+  MediaAction action = 2;
+  uint64 position_ms = 3;
+}
+
+enum VolumeStream {
+  VOLUME_STREAM_UNSPECIFIED = 0;
+  VOLUME_STREAM_MUSIC = 1;
+  VOLUME_STREAM_RING = 2;
+  VOLUME_STREAM_CALL = 3;
+  VOLUME_STREAM_NOTIFICATION = 4;
+  VOLUME_STREAM_ALARM = 5;
+}
+
+message VolumeLevel {
+  VolumeStream stream = 1;
+  uint32 level = 2;
+  uint32 max = 3;
+  bool muted = 4;
+}
+
+// Phone -> desktop on connect and on change.
+message PhoneVolume {
+  repeated VolumeLevel streams = 1;
+}
+
+// Desktop -> phone.
+message SetPhoneVolume {
+  VolumeStream stream = 1;
+  uint32 level = 2;
+}

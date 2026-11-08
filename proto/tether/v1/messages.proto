@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// SMS/MMS sync (Milestone 2). The phone is a non-default SMS app (ADR-0011): it
+// reads the Telephony providers and sends with SmsManager, but never writes read
+// state or deletes on the phone. The desktop keeps its own read state.
+//
+// Flow: desktop -> ConversationsRequest, phone -> ConversationList; desktop pages
+// each thread with MessagesRequest/Messages; the phone pushes MessageEvent for
+// every new or changed message afterwards (ContentObserver). Attachments are
+// fetched on demand over a secondary stream (AttachmentRequest).
+
+message Attachment {
+  string part_id = 1;   // Telephony.Mms.Part _id as string; stable per phone
+  string mime = 2;      // "image/jpeg", "video/mp4", "text/x-vCard", ...
+  uint64 size = 3;      // bytes, 0 if unknown
+  string name = 4;      // file name if known
+  uint32 width = 5;     // images/videos, 0 if unknown
+  uint32 height = 6;
+}
+
+enum MessageType {
+  MESSAGE_TYPE_UNSPECIFIED = 0;
+  MESSAGE_TYPE_INBOX = 1;
+  MESSAGE_TYPE_SENT = 2;
+  MESSAGE_TYPE_DRAFT = 3;
+  MESSAGE_TYPE_OUTBOX = 4;
+  MESSAGE_TYPE_FAILED = 5;
+  MESSAGE_TYPE_QUEUED = 6;
+}
+
+message Message {
+  string id = 1;              // "sms:<_id>" or "mms:<_id>", unique per phone
+  string thread_id = 2;       // Telephony thread id as string
+  // INBOX: the sender. SENT/OUTBOX/...: the recipients. Group MMS lists all parties.
+  repeated string addresses = 3;
+  string body = 4;            // text; for MMS the concatenated text parts
+  uint64 date_ms = 5;
+  MessageType type = 6;
+  bool read = 7;              // phone-side read flag (informational)
+  int32 sub_id = 8;           // SIM subscription id, -1 if unknown
+  repeated Attachment attachments = 9;
+  bool mms = 10;
+  string subject = 11;        // MMS subject, usually empty
+}
+
+message Conversation {
+  string thread_id = 1;
+  repeated string addresses = 2;  // normalised recipient addresses
+  string snippet = 3;
+  uint64 date_ms = 4;             // date of the latest message
+  uint32 unread_count = 5;        // phone-side unread (informational)
+  uint32 message_count = 6;
+  bool archived = 7;
+  string last_message_id = 8;
+}
+
+// Desktop -> phone. since_ms = 0 requests every thread; otherwise only threads
+// whose latest message is newer than since_ms.
+message ConversationsRequest {
+  uint64 since_ms = 1;
+}
+
+// Phone -> desktop. Full answer (no paging; threads are few hundred at most).
+message ConversationList {
+  repeated Conversation threads = 1;
+  bool complete = 2;   // false if the phone truncated the list (then since_ms paging applies)
+}
+
+// Desktop -> phone. Either page one thread (thread_id set, before_ms = 0 for the
+// newest page) or catch up across all threads (thread_id empty, since_ms set).
+// Results are newest first, at most `limit` (phone caps at 200).
+message MessagesRequest {
+  string request_id = 1;
+  string thread_id = 2;
+  uint64 before_ms = 3;   // exclusive upper bound on date_ms, 0 = now
+  uint64 since_ms = 4;    // inclusive lower bound on date_ms, 0 = none
+  uint32 limit = 5;
+}
+
+message Messages {
+  string request_id = 1;
+  string thread_id = 2;
+  repeated Message messages = 3;
+  bool more = 4;          // older messages exist before the last one returned
+}
+
+// Phone -> desktop push on provider change.
+message MessageEvent {
+  Message message = 1;
+  bool deleted = 2;       // the message disappeared from the provider
+}
+
+message OutgoingAttachment {
+  string name = 1;
+  string mime = 2;
+  uint64 size = 3;
+}
+
+// Desktop -> phone. The desktop then opens one secondary stream
+// StreamOpen{ATTACHMENT, ref_id = request_id, index = n, size} per attachment.
+// Text only + one recipient => SMS (multipart). Attachments or several
+// recipients => MMS.
+message SendMessage {
+  string request_id = 1;
+  repeated string addresses = 2;
+  string body = 3;
+  int32 sub_id = 4;      // -1 = default SIM
+  repeated OutgoingAttachment attachments = 5;
+}
+
+// Phone -> desktop, after the platform reported the send result.
+message SendMessageResult {
+  string request_id = 1;
+  bool ok = 2;
+  string error = 3;       // human readable, empty on success
+  string message_id = 4;  // provider id of the stored message if known
+}
+
+// Desktop -> phone. The phone answers with StreamOpen{ATTACHMENT, ref_id =
+// request_id, index = 0, size} on a secondary connection, or TransferCancel.
+message AttachmentRequest {
+  string request_id = 1;
+  string part_id = 2;
+}

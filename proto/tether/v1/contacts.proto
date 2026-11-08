@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Contact sync as vCard 3.0 deltas (Milestone 2). uid is the phone's
+// ContactsContract lookup key; version is CONTACT_LAST_UPDATED_TIMESTAMP.
+// Photos travel inline in the vCard (PHOTO;ENCODING=b;TYPE=JPEG), scaled to
+// at most 256 px by the phone.
+
+message KnownContact {
+  string uid = 1;
+  uint64 version = 2;
+}
+
+// Desktop -> phone. `known` is what the desktop already has; the phone answers
+// with everything that is new, changed or gone.
+message ContactsRequest {
+  repeated KnownContact known = 1;
+}
+
+message ContactUpsert {
+  string uid = 1;
+  uint64 version = 2;
+  string vcard = 3;
+}
+
+// Phone -> desktop. May be split in several frames (each <= 2 MiB); the last one
+// has complete = true and carries the deletions.
+message ContactsDelta {
+  repeated ContactUpsert upserts = 1;
+  repeated string deleted = 2;
+  bool complete = 3;
+}
+
+// Phone -> desktop hint: the contacts provider changed; send ContactsRequest.
+message ContactsChanged {}

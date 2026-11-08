@@ -1,0 +1,84 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Photo/video gallery over MediaStore (Milestone 2).
+
+enum MediaKind {
+  MEDIA_KIND_UNSPECIFIED = 0;
+  MEDIA_KIND_ALL = 1;
+  MEDIA_KIND_IMAGE = 2;
+  MEDIA_KIND_VIDEO = 3;
+  MEDIA_KIND_SCREENSHOT = 4;
+}
+
+message MediaItem {
+  string id = 1;           // MediaStore _id as string
+  string name = 2;         // display name
+  string mime = 3;
+  uint64 date_ms = 4;      // DATE_TAKEN or DATE_ADDED*1000
+  uint64 size = 5;
+  uint32 width = 6;
+  uint32 height = 7;
+  uint64 duration_ms = 8;  // videos
+  string album = 9;        // BUCKET_DISPLAY_NAME
+  MediaKind kind = 10;     // IMAGE / VIDEO / SCREENSHOT
+  uint32 orientation = 11; // degrees
+}
+
+// Desktop -> phone. Newest first, paged by before_ms.
+message MediaQuery {
+  string request_id = 1;
+  MediaKind kind = 2;
+  uint32 limit = 3;        // phone caps at 500
+  uint64 before_ms = 4;    // exclusive, 0 = now
+  string album = 5;        // "" = all
+}
+
+message MediaItems {
+  string request_id = 1;
+  repeated MediaItem items = 2;
+  bool more = 3;
+}
+
+// Desktop -> phone. Answered with Thumbnail (inline, <= 256 KiB JPEG).
+message ThumbnailRequest {
+  string id = 1;
+  uint32 max_px = 2;       // longest edge, phone clamps to 64..1024
+}
+
+message Thumbnail {
+  string id = 1;
+  uint32 max_px = 2;
+  string mime = 3;
+  bytes data = 4;
+  bool not_found = 5;
+}
+
+// Desktop -> phone. Phone answers with StreamOpen{MEDIA, ref_id = request_id,
+// index = 0, size} on a secondary connection, or TransferCancel.
+message MediaFetch {
+  string request_id = 1;
+  string id = 2;
+}
+
+// Desktop -> phone.
+message MediaDelete {
+  string request_id = 1;
+  repeated string ids = 2;
+}
+
+message MediaDeleteResult {
+  string request_id = 1;
+  repeated string deleted = 2;
+  repeated string failed = 3;
+  // Android asked the user to confirm on the phone (MediaStore.createDeleteRequest);
+  // deleted/failed are final once the user answered.
+  bool needs_confirmation = 4;
+}
+
+// Phone -> desktop hint: MediaStore changed; re-query if the gallery is open.
+message MediaChanged {}

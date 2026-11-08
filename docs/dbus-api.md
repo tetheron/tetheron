@@ -100,3 +100,153 @@ Signals
 - Trusted devices: `$XDG_DATA_HOME/tether/trusted.toml` — `[[device]] id, name, kind, cert_pem, paired_at`.
 - Icon cache: `$XDG_CACHE_HOME/tether/blobs/<sha256>.png`.
 - Logs: journald via `tracing`; `RUST_LOG` honoured.
+
+## Milestone 2 additions
+
+Everything below is additive. `org.tether.Device1` gains properties, methods and
+signals per feature; the daemon advertises what the *peer* supports through the
+existing `Capabilities` property, and clients hide UI for missing capabilities.
+Dicts (`a{sv}`) are described after the tables. Paths returned by methods are
+absolute and owned by the daemon's cache; clients copy rather than move them.
+
+### `org.tether.Daemon1` additions
+
+Properties
+| Name | Type | Access | Meaning |
+|---|---|---|---|
+| `DownloadDir` | `s` | read/write | where received files land, default `~/Downloads/Tether` |
+| `AutoAcceptFiles` | `b` | read/write | accept `FileOffer`s from paired devices without asking (default true) |
+| `ClipboardSync` | `s` | read/write | `off` / `to_phone` / `from_phone` / `both` (default `both`) |
+| `MessageNotifications` | `b` | read/write | post a desktop notification for new incoming messages (default true) |
+
+Signals
+- `FileOffered(o device, s transfer_id, a(sts) files)` — only when `AutoAcceptFiles` is false; `files` = `(name, size, mime)`.
+
+Methods
+- `AcceptFileOffer(o device, s transfer_id, b accept)`
+
+### `org.tether.Device1` — connection
+
+Properties
+| Name | Type | Meaning |
+|---|---|---|
+| `Held` | `b` | auto-reconnect paused after a Disconnect (either side); `Connect()` clears it |
+
+Method semantics change: `Disconnect()` now sends `Disconnect{hold_seconds = 0}`
+and holds; `Connect()` clears the hold and dials.
+
+### `org.tether.Device1` — messages (`messages`, `messages.mms`)
+
+Methods
+- `GetConversations(u limit, u offset) -> (aa{sv})` — newest first; `limit = 0` = all.
+- `GetMessages(s thread_id, t before_ms, u limit) -> (aa{sv})` — newest first, `before_ms = 0` = newest page.
+- `GetMessage(s message_id) -> (a{sv})`
+- `SendMessage(as addresses, s body, i sub_id, as attachment_paths) -> (s request_id)` — result arrives as `MessageSendResult`.
+- `MarkThreadRead(s thread_id)` — desktop-local read state.
+- `RequestAttachment(s part_id) -> (s path)` — returns the cached path if present, else `""` and later `AttachmentReady`.
+- `RefreshMessages()` — force a `ConversationsRequest` now.
+- `SearchMessages(s query, u limit) -> (aa{sv})`
+
+Signals
+- `ConversationsChanged()` — thread list order/snippets changed; clients re-fetch.
+- `MessageAdded(a{sv} message)` — new or updated message (incoming or sent).
+- `MessageRemoved(s message_id)`
+- `MessageSendResult(s request_id, b ok, s error, s message_id)`
+- `AttachmentReady(s part_id, s path)` — `path` empty on failure.
+
+Conversation dict: `thread_id s`, `addresses as`, `display_name s` (contact names joined, falls back to numbers), `snippet s`, `date_ms t`, `unread_count u` (desktop-local), `message_count u`, `archived b`, `photo_path s` (first contact's photo or `""`).
+
+Message dict: `id s`, `thread_id s`, `addresses as`, `body s`, `date_ms t`, `type s` (`inbox|sent|draft|outbox|failed|queued`), `read b` (desktop-local), `sub_id i`, `mms b`, `subject s`, `attachments aa{sv}` (`part_id s`, `mime s`, `size t`, `name s`, `width u`, `height u`, `path s` cached file or `""`), `sender_name s` (resolved contact or `""`), `pending b` (sent from this desktop, no result yet).
+
+### `org.tether.Device1` — contacts (`contacts`)
+
+Methods
+- `GetContacts() -> (aa{sv})` — all cached contacts, sorted by display name.
+- `LookupContact(s address) -> (a{sv})` — by phone number (normalised comparison) or email; empty dict if none.
+- `RefreshContacts()`
+
+Signals
+- `ContactsChanged()`
+
+Contact dict: `uid s`, `display_name s`, `phones a(ss)` (`(type, number)`), `emails a(ss)`, `photo_path s`, `starred b`.
+
+### `org.tether.Device1` — media and volume (`media`, `volume`)
+
+Methods
+- `GetMediaSessions() -> (aa{sv})` — first entry is the active session.
+- `MediaCommand(s session_id, s action, t position_ms)` — `action` ∈ `play|pause|toggle|next|prev|stop|seek`.
+- `GetVolumes() -> (a(suub))` — `(stream, level, max, muted)`, `stream` ∈ `music|ring|call|notification|alarm`.
+- `SetVolume(s stream, u level)`
+
+Signals
+- `MediaSessionsChanged(aa{sv} sessions)`
+- `VolumesChanged(a(suub) volumes)`
+
+Media session dict: `id s`, `package s`, `app_name s`, `title s`, `artist s`, `album s`, `art_path s`, `playing b`, `position_ms t`, `position_ts_ms t`, `duration_ms t`, `can_seek b`, `can_next b`, `can_prev b`, `can_pause b`, `can_play b`, `playback_speed d`.
+
+The daemon additionally exports an MPRIS player per connected phone that has an
+active session: bus name `org.mpris.MediaPlayer2.tether_<first 8 hex of id>`,
+`Identity = "<phone name>"`, `DesktopEntry = "org.tether.Tether"`, with
+`PlaybackStatus`, `Metadata` (`mpris:artUrl` from `art_path`, `xesam:title`,
+`xesam:artist`, `xesam:album`, `mpris:length`), `Position`, `Play/Pause/
+PlayPause/Next/Previous/Stop/Seek/SetPosition`, `CanControl` and the `Can*`
+flags, and `Volume` mapped to the `music` stream.
+
+### `org.tether.Device1` — status and controls (`dnd`, `ring`, `connectivity`, `clipboard`)
+
+Properties
+| Name | Type | Meaning |
+|---|---|---|
+| `DndFilter` | `s` | `all` (off) / `priority` / `alarms` / `none` / `unknown` |
+| `DndCanChange` | `b` | phone has notification-policy access |
+| `Sims` | `a(issub)` | `(sub_id, carrier, network_type, level_0_4, data_active)` |
+| `WifiSsid` | `s` | `""` if not on Wi-Fi |
+| `WifiLevel` | `i` | 0..4, -1 unknown |
+| `AirplaneMode` | `b` | |
+| `Ringing` | `b` | find-my-phone in progress |
+| `LastClipboard` | `s` | last text received from the phone (`""` if none) |
+
+Methods
+- `SetDnd(s filter)`
+- `RingPhone(b start)`
+- `SendClipboard(s text)`
+
+Signals
+- `ClipboardReceived(s text)` — the GTK app sets the desktop clipboard (ADR-0013).
+- `ShareReceived(s text, s url, b open)`
+
+### `org.tether.Device1` — files (`files`)
+
+Methods
+- `SendFiles(as paths) -> (s transfer_id)`
+- `CancelTransfer(s transfer_id)`
+- `GetTransfers() -> (aa{sv})` — active and recently finished (last 20).
+
+Signals
+- `TransferUpdated(a{sv} transfer)`
+- `FileReceived(s path)` — one per completed incoming file.
+
+Transfer dict: `transfer_id s`, `direction s` (`in|out`), `files aa{sv}` (`name s`, `size t`, `mime s`, `bytes_done t`, `path s`, `state s`), `bytes_done t`, `bytes_total t`, `state s` (`offered|accepted|running|done|failed|cancelled|rejected`), `error s`, `started_ms t`.
+
+### `org.tether.Device1` — photos (`photos`)
+
+Methods
+- `GetMediaItems(s kind, u limit, t before_ms, s album) -> (aa{sv}, b more)` — `kind` ∈ `all|image|video|screenshot`; served from the daemon's index, which it fills from the phone on demand (first call triggers a `MediaQuery`, result arrives via `MediaItemsChanged`).
+- `RequestThumbnail(s id, u max_px) -> (s path)` — cached path or `""` + later `ThumbnailReady`.
+- `FetchMedia(s id) -> (s request_id)` — downloads the original into the daemon cache; `MediaFetched` carries the path. Clients copy it where the user wants (drag-out, Save as).
+- `DeleteMedia(as ids) -> (s request_id)`
+- `GetAlbums() -> (as)`
+
+Signals
+- `MediaItemsChanged()` — index refreshed; clients re-query.
+- `ThumbnailReady(s id, s path)`
+- `MediaFetched(s request_id, s id, s path)` — `path` empty on failure.
+- `MediaDeleted(s request_id, as deleted, as failed, b needs_confirmation)`
+
+Media item dict: `id s`, `name s`, `mime s`, `date_ms t`, `size t`, `width u`, `height u`, `duration_ms t`, `album s`, `kind s`, `orientation u`, `thumb_path s` (cached or `""`).
+
+### Files (M2)
+
+- Per-device cache: `$XDG_DATA_HOME/tether/devices/<id>/cache.db` (SQLite: threads, messages, attachments index, contacts, media index, transfers) and `$XDG_CACHE_HOME/tether/devices/<id>/{attachments,thumbs,media,contacts}/`.
+- Received files: `DownloadDir` (default `~/Downloads/Tether/`).
+- Config additions in `config.toml`: `download_dir`, `auto_accept_files`, `clipboard_sync`, `message_notifications`, per-device `sync_messages`, `sync_contacts`, `sync_photos` (all default true).

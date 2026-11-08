@@ -9,6 +9,12 @@ fn main() {
         "device.proto",
         "notifications.proto",
         "blobs.proto",
+        "messages.proto",
+        "contacts.proto",
+        "media.proto",
+        "misc.proto",
+        "files.proto",
+        "photos.proto",
         "envelope.proto",
     ]
     .iter()

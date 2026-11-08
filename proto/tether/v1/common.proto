@@ -28,6 +28,15 @@ message Hello {
 message Ping { uint64 ts_ms = 1; }
 message Pong { uint64 ts_ms = 1; }
 
+// Sent by a paired device right before it closes the connection on purpose
+// (user pressed Disconnect). The receiver MUST NOT auto-reconnect to the sender
+// for hold_seconds (0 = until the user acts on either side or the sender dials
+// again). Discovery hints do not bypass a hold. See ADR-0012.
+message Disconnect {
+  uint32 hold_seconds = 1;
+  string reason = 2;   // "user", "shutdown", "battery"
+}
+
 // UDP datagram broadcast to port 7360 while a device is discoverable.
 message Beacon {
   string device_id = 1;
@@ -44,13 +53,18 @@ enum StreamPurpose {
   STREAM_PURPOSE_VIDEO = 3;
   STREAM_PURPOSE_AUDIO = 4;
   STREAM_PURPOSE_BLOB = 5;
+  STREAM_PURPOSE_MEDIA = 6;   // MediaFetch answer (photo/video bytes)
 }
 
-// Sent as the first frame on a secondary TLS connection (same certificates,
-// same verification rules) to bind it to a logical transfer.
+// Sent as the first and only frame on a secondary TLS connection (same
+// certificates, same verification rules; the peer must be paired) to bind it
+// to a logical transfer. Exactly `size` raw bytes follow the frame, then the
+// sender half-closes. See docs/protocol.md "Secondary streams".
 message StreamOpen {
   StreamPurpose purpose = 1;
   string ref_id = 2;   // transfer / request id this stream belongs to
   uint32 index = 3;    // index within the transfer (file n of m)
-  uint64 size = 4;     // total bytes to follow, 0 if unknown
+  uint64 size = 4;     // exact number of bytes that follow
+  string name = 5;     // file name hint (FILE/MEDIA/ATTACHMENT), may be empty
+  string mime = 6;     // content type hint, may be empty
 }

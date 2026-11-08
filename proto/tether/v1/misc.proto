@@ -1,0 +1,65 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Do-not-disturb, find-my-phone, connectivity, clipboard (Milestone 2).
+
+enum DndFilter {
+  DND_FILTER_UNSPECIFIED = 0;
+  DND_FILTER_ALL = 1;        // DND off
+  DND_FILTER_PRIORITY = 2;
+  DND_FILTER_ALARMS = 3;
+  DND_FILTER_NONE = 4;       // total silence
+}
+
+// Phone -> desktop on connect and on change.
+message DndState {
+  DndFilter filter = 1;
+  bool can_change = 2;       // false until ACCESS_NOTIFICATION_POLICY is granted
+}
+
+// Desktop -> phone.
+message SetDnd {
+  DndFilter filter = 1;
+}
+
+// Desktop -> phone. start = true plays the alarm ringtone at full volume with
+// vibration and shows a full-screen stop activity; start = false stops it.
+message RingPhone {
+  bool start = 1;
+}
+
+message SimInfo {
+  int32 sub_id = 1;
+  string carrier = 2;
+  string network_type = 3;   // "LTE", "NR", "HSPA", ... or ""
+  uint32 level = 4;          // 0..4 signal bars
+  bool data_active = 5;      // this SIM carries mobile data
+  string display_name = 6;   // user label of the SIM, may equal carrier
+}
+
+// Phone -> desktop on connect and on change (throttled to one per 10 s).
+message Connectivity {
+  repeated SimInfo sims = 1;
+  string wifi_ssid = 2;      // "" if not on Wi-Fi or not permitted
+  int32 wifi_level = 3;      // 0..4, -1 unknown
+  bool airplane_mode = 4;
+}
+
+// Either direction. The receiver sets its clipboard. Text only in M2.
+message Clipboard {
+  string text = 1;
+  uint64 ts_ms = 2;
+}
+
+// Phone -> desktop. Text or URL shared to Tether through the share sheet.
+// open = true asks the desktop to open the URL in the default browser,
+// otherwise it is copied to the clipboard and shown as a notification.
+message ShareText {
+  string text = 1;
+  string url = 2;
+  bool open = 3;
+}

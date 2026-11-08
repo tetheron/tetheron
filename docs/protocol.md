@@ -1,7 +1,9 @@
 # Tether wire protocol v1
 
-Status: normative for Milestone 1. Changes require an ADR and a bump of
-`protocol_version` only when incompatible.
+Status: normative for Milestones 1 and 2. Changes require an ADR and a bump of
+`protocol_version` only when incompatible. Milestone 2 additions are purely
+additive (new `Envelope` fields 13 and 70–127, new capabilities); a v1 peer
+that lacks a capability never receives the corresponding frames.
 
 ## Transport
 
@@ -121,7 +123,185 @@ notifications (`CATEGORY_TRANSPORT`, handled by the media feature later),
 notifications from packages in the user's blocklist. Everything else is sent,
 including silent ones (flagged `silent`).
 
-## Capabilities (M1)
+## Capabilities
 
-`battery`, `deviceinfo`, `notifications`, `notifications.reply`, `blobs`.
 A feature is active only when both sides list the required capability.
+
+| Capability | Since | Frames it enables |
+|---|---|---|
+| `battery` | M1 | `Battery` |
+| `deviceinfo` | M1 | `DeviceInfo` |
+| `notifications` | M1 | `NotificationPosted/Removed`, `NotificationActionRequest`, `NotificationDismiss` |
+| `notifications.reply` | M1 | remote-input actions |
+| `blobs` | M1 | `BlobRequest`/`Blob` (icons, album art) |
+| `disconnect` | M2 | `Disconnect` (hold semantics, see below) |
+| `streams` | M2 | secondary stream connections (`StreamOpen`), `TransferProgress`, `TransferCancel` |
+| `messages` | M2 | conversations/messages sync, `SendMessage` (SMS) |
+| `messages.mms` | M2 | attachments in `Message`, `AttachmentRequest`, MMS send |
+| `contacts` | M2 | `ContactsRequest/Delta/Changed` |
+| `media` | M2 | `MediaSessions`, `MediaCommand` |
+| `volume` | M2 | `PhoneVolume`, `SetPhoneVolume` |
+| `dnd` | M2 | `DndState`, `SetDnd` |
+| `ring` | M2 | `RingPhone` |
+| `connectivity` | M2 | `Connectivity` |
+| `clipboard` | M2 | `Clipboard`, `ShareText` |
+| `files` | M2 | `FileOffer`, `FileAccept` (requires `streams`) |
+| `photos` | M2 | `MediaQuery/Items`, `ThumbnailRequest/Thumbnail`, `MediaFetch`, `MediaDelete`, `MediaChanged` |
+
+The phone advertises a capability only when it holds the permission the feature
+needs (e.g. `messages` requires `READ_SMS`); it re-sends nothing when a
+permission is granted later — the next connection carries the new list, and the
+desktop treats `Hello.capabilities` as the source of truth per session.
+
+## Intentional disconnect and hold (M2, ADR-0012)
+
+A user-initiated "Disconnect" on either side sends `Disconnect{hold_seconds,
+reason}` on the control connection and then closes it. Rules:
+
+- The sender stops auto-reconnecting to that peer (holds) for `hold_seconds`;
+  `0` means until the local user presses Connect, pairs again, or the peer dials
+  in. The sender still accepts inbound connections from the peer.
+- The receiver, on `Disconnect`, also holds for the same duration: it MUST NOT
+  dial the peer (reconnect loop and discovery hints both pause) until the hold
+  expires, the local user acts, or the peer dials in. A held device remains
+  paired; nothing is persisted — a process restart clears the hold.
+- `Disconnect` is a restricted frame (paired sessions only). A peer that does not
+  announce `disconnect` is simply closed; the other side then applies the
+  pre-M2 behaviour (60 s backoff).
+- `reason = "shutdown"` is sent by a daemon or app that is exiting; receivers
+  SHOULD treat it as `hold_seconds = 0` but resume dialling as soon as discovery
+  sees the peer again (shutdown is not a user intent to stay apart).
+
+## Secondary streams (M2, ADR-0014)
+
+Bulk bytes never travel on the control connection. The side that **has the
+bytes** dials a new TLS connection to the peer (same certificates, same
+verification; the peer MUST be paired, otherwise the connection is closed at
+once) and sends exactly one framed `Envelope{StreamOpen{purpose, ref_id, index,
+size, name, mime}}` — no `Hello`. Then it writes exactly `size` raw bytes and
+half-closes (`shutdown(SHUT_WR)`). The receiver reads `size` bytes, closes, and
+reports completion on the control connection where the feature defines it.
+
+- `ref_id` ties the stream to a control-connection request: a `transfer_id`
+  (`FileOffer`), or a `request_id` (`SendMessage`, `AttachmentRequest`,
+  `MediaFetch`). Ids are random strings (UUID v4 recommended) chosen by the side
+  that created the request. The receiver maps `(peer, ref_id, index)` to a
+  pending transfer.
+- Ordering: the control frame and the stream travel on different TCP
+  connections and may arrive in either order. A receiver MUST hold a stream
+  whose `ref_id` is unknown for up to **10 s** waiting for the control frame,
+  then close it. Receivers MUST reject a stream whose `size` exceeds the size
+  announced in the control frame.
+- At most **4** concurrent streams per peer; senders queue beyond that.
+- Flow control and completion are TCP's; `TransferProgress{ref_id, index,
+  bytes}` is sent by the receiver at most every 500 ms per stream for UI only.
+- Cancellation: either side closes the stream connection and SHOULD send
+  `TransferCancel{ref_id, index, reason}` on the control connection; `index =
+  0xFFFFFFFF` cancels the whole transfer. A side that cannot provide a requested
+  stream (file vanished, permission missing) sends `TransferCancel` with
+  `reason = "not_found"` or `"error:<text>"` instead of opening a stream.
+- Received files are written to a temporary name in the destination directory
+  and renamed on completion; partial files are deleted on cancel. Names from the
+  wire are sanitised to a base name (no path separators, no leading dot, no
+  control characters) and made unique (`name (2).ext`).
+- The stream dialler uses the peer's control-connection address; the desktop
+  listens on 7360, the phone listens on 7360 while its service runs.
+
+Purposes: `FILE` (file transfer), `ATTACHMENT` (MMS part), `MEDIA` (gallery
+item), `BLOB` (reserved for > 256 KiB blobs, unused), `VIDEO`/`AUDIO` (M4).
+
+## Feature flows (M2)
+
+All requests below are desktop → phone unless stated. Pushes are phone →
+desktop and happen on connect (snapshot) and on change.
+
+### Messages (`messages`, `messages.mms`)
+
+1. On connect the desktop sends `ConversationsRequest{since_ms}` with the newest
+   `date_ms` in its cache (0 on first sync). The phone answers one
+   `ConversationList{threads, complete}`.
+2. The desktop pages threads it does not have with
+   `MessagesRequest{request_id, thread_id, before_ms, limit ≤ 200}` →
+   `Messages{request_id, thread_id, messages (newest first), more}`. To catch up
+   after being offline it sends `MessagesRequest{thread_id = "", since_ms}`.
+3. The phone pushes `MessageEvent{message, deleted}` on every provider change
+   (new inbox/sent message, status change, deletion). Pushes are
+   best-effort; the desktop reconciles with step 1 on the next connect.
+4. Sending: `SendMessage{request_id, addresses, body, sub_id, attachments}`.
+   Without attachments and with one address the phone sends a (multipart) SMS;
+   otherwise an MMS. For each attachment the desktop opens
+   `StreamOpen{ATTACHMENT, ref_id = request_id, index = n, size}`. The phone
+   answers `SendMessageResult{request_id, ok, error, message_id}` once the
+   platform reported the result (sent PendingIntent), or `ok = false` with a
+   reason on failure or 60 s timeout.
+5. `AttachmentRequest{request_id, part_id}` → the phone opens
+   `StreamOpen{ATTACHMENT, ref_id = request_id, index = 0, size, name, mime}`
+   or sends `TransferCancel{reason = "not_found"}`.
+6. Read state and deletion are desktop-local (ADR-0011).
+
+### Contacts (`contacts`)
+
+`ContactsRequest{known[{uid, version}]}` → one or more
+`ContactsDelta{upserts[{uid, version, vcard}], deleted[], complete}` frames (≤ 2
+MiB each; `deleted` and `complete = true` on the last). The phone pushes
+`ContactsChanged{}` (throttled to one per 5 s) when the provider changes; the
+desktop re-requests. vCard 3.0 with `FN`, `N`, `TEL;TYPE=…`, `EMAIL`,
+`PHOTO;ENCODING=b;TYPE=JPEG` (≤ 256 px), `X-TETHER-STARRED:1` for favourites.
+
+### Media sessions and volume (`media`, `volume`)
+
+Phone pushes `MediaSessions{sessions}` (first = active) on connect and on
+change, throttled to 2/s; position is `position_ms` at phone time
+`position_ts_ms` and the desktop extrapolates with `playback_speed`. Album art
+is fetched by `BlobRequest{art_hash}` (JPEG or PNG, `Blob.mime` says which).
+`MediaCommand{session_id, action, position_ms}`; `SEEK` uses `position_ms`.
+`PhoneVolume{streams}` pushed on connect/change; `SetPhoneVolume{stream, level}`.
+
+### DND, ring, connectivity (`dnd`, `ring`, `connectivity`)
+
+`DndState{filter, can_change}` pushed on connect/change; `SetDnd{filter}` is
+ignored (and the phone re-pushes the current state) while `can_change` is false.
+`RingPhone{start}`: the phone rings at maximum alarm volume with vibration and
+shows a full-screen activity with a Stop button regardless of silent mode or
+DND; the phone stops after 60 s or on `RingPhone{start = false}`.
+`Connectivity{sims, wifi_ssid, wifi_level, airplane_mode}` pushed on connect
+and on change (throttled to one per 10 s).
+
+### Clipboard and share (`clipboard`)
+
+`Clipboard{text, ts_ms}` in either direction; the receiver replaces its
+clipboard and MUST NOT echo it back. Text is capped at 1 MiB. `ShareText{text,
+url, open}` phone → desktop from the Android share sheet.
+
+### Files (`files`)
+
+`FileOffer{transfer_id, files}` → `FileAccept{transfer_id, accepted, reason}`.
+Receivers auto-accept offers from paired devices unless the user disabled it
+(then the UI asks). After acceptance the sender opens one `FILE` stream per
+file, `index` = position in `files`. The receiver stores into its downloads
+directory (`~/Downloads/Tether/` on Linux, `Downloads/Tether/` via MediaStore
+on Android) and the sender's UI tracks `TransferProgress`. An offer that is not
+answered within 60 s is cancelled by the sender.
+
+### Photos (`photos`)
+
+`MediaQuery{request_id, kind, limit ≤ 500, before_ms, album}` →
+`MediaItems{request_id, items (newest first), more}`.
+`ThumbnailRequest{id, max_px}` → `Thumbnail{id, max_px, mime, data ≤ 256 KiB}`;
+the desktop caches thumbnails per device and id. `MediaFetch{request_id, id}` →
+`StreamOpen{MEDIA, ref_id = request_id, size, name, mime}` or `TransferCancel`.
+`MediaDelete{request_id, ids}` → `MediaDeleteResult{request_id, deleted,
+failed, needs_confirmation}`; when Android requires on-phone confirmation the
+phone sends a first result with `needs_confirmation = true` and a final one when
+the user answered. `MediaChanged{}` pushed (throttled to one per 5 s) when
+MediaStore changes.
+
+## Test vectors (M2)
+
+```
+StreamOpen frame for a 5-byte FILE stream, ref_id "t1", index 0, name "a.txt":
+  envelope seq=1 → protobuf bytes:
+  08 01 e2 03 0f 08 01 12 02 74 31 20 05 2a 05 61 2e 74 78 74
+  framed: 00 00 00 14 followed by the 20 bytes above, then the 5 raw bytes.
+```
+

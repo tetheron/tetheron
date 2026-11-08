@@ -7,6 +7,12 @@ import "tether/v1/pairing.proto";
 import "tether/v1/device.proto";
 import "tether/v1/notifications.proto";
 import "tether/v1/blobs.proto";
+import "tether/v1/messages.proto";
+import "tether/v1/contacts.proto";
+import "tether/v1/media.proto";
+import "tether/v1/misc.proto";
+import "tether/v1/files.proto";
+import "tether/v1/photos.proto";
 
 option java_package = "org.tether.proto.v1";
 option java_multiple_files = true;
@@ -20,6 +26,7 @@ message Envelope {
     Hello hello = 10;
     Ping ping = 11;
     Pong pong = 12;
+    Disconnect disconnect = 13;
 
     PairRequest pair_request = 20;
     PairResponse pair_response = 21;
@@ -39,5 +46,50 @@ message Envelope {
     Blob blob = 51;
 
     StreamOpen stream_open = 60;
+
+    // Milestone 2 — messages
+    ConversationsRequest conversations_request = 70;
+    ConversationList conversation_list = 71;
+    MessagesRequest messages_request = 72;
+    Messages messages = 73;
+    MessageEvent message_event = 74;
+    SendMessage send_message = 75;
+    SendMessageResult send_message_result = 76;
+    AttachmentRequest attachment_request = 77;
+
+    // Milestone 2 — contacts
+    ContactsRequest contacts_request = 80;
+    ContactsDelta contacts_delta = 81;
+    ContactsChanged contacts_changed = 82;
+
+    // Milestone 2 — media sessions and volume
+    MediaSessions media_sessions = 90;
+    MediaCommand media_command = 91;
+    PhoneVolume phone_volume = 92;
+    SetPhoneVolume set_phone_volume = 93;
+
+    // Milestone 2 — misc
+    DndState dnd_state = 100;
+    SetDnd set_dnd = 101;
+    RingPhone ring_phone = 102;
+    Connectivity connectivity = 103;
+    Clipboard clipboard = 104;
+    ShareText share_text = 105;
+
+    // Milestone 2 — files
+    FileOffer file_offer = 110;
+    FileAccept file_accept = 111;
+    TransferProgress transfer_progress = 112;
+    TransferCancel transfer_cancel = 113;
+
+    // Milestone 2 — photos
+    MediaQuery media_query = 120;
+    MediaItems media_items = 121;
+    ThumbnailRequest thumbnail_request = 122;
+    Thumbnail thumbnail = 123;
+    MediaFetch media_fetch = 124;
+    MediaDelete media_delete = 125;
+    MediaDeleteResult media_delete_result = 126;
+    MediaChanged media_changed = 127;
   }
 }

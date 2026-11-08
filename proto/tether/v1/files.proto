@@ -1,0 +1,46 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// File transfer in both directions (Milestone 2). See docs/protocol.md
+// "Secondary streams" for how bytes move after the offer is accepted.
+
+message FileMeta {
+  string name = 1;     // base name only; receivers sanitise
+  uint64 size = 2;
+  string mime = 3;
+  uint64 mtime_ms = 4;
+}
+
+// Sender -> receiver. transfer_id is random and unique per sender.
+message FileOffer {
+  string transfer_id = 1;
+  repeated FileMeta files = 2;
+}
+
+// Receiver -> sender. After accepted = true the sender opens one secondary
+// stream StreamOpen{FILE, ref_id = transfer_id, index = n, size} per file.
+message FileAccept {
+  string transfer_id = 1;
+  bool accepted = 2;
+  string reason = 3;        // "user", "busy", "no_space", "disabled"
+}
+
+// Receiver -> sender, informational, at most every 500 ms per stream.
+message TransferProgress {
+  string ref_id = 1;
+  uint32 index = 2;
+  uint64 bytes = 3;
+}
+
+// Either side, for any ref_id (file transfer, attachment or media fetch).
+// Closing the stream connection has the same effect on the bytes; this frame
+// carries the reason.
+message TransferCancel {
+  string ref_id = 1;
+  uint32 index = 2;         // 0xFFFFFFFF = whole transfer
+  string reason = 3;        // "user", "error:<text>", "not_found"
+}
