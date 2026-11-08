@@ -28,7 +28,7 @@ object Protocol {
     fun isAllowedUnpaired(env: Envelope): Boolean =
         env.hello != null || env.ping != null || env.pong != null ||
             env.pair_request != null || env.pair_response != null ||
-            env.pair_confirm != null || env.pair_reject != null
+            env.pair_confirm != null || env.pair_reject != null || env.unpair != null
 
     fun kindLabel(kind: DeviceKind): String = when (kind) {
         DeviceKind.DEVICE_KIND_DESKTOP -> "desktop"

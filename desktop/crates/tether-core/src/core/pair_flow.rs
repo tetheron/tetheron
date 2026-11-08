@@ -383,6 +383,8 @@ impl Inner {
             s.send(Msg::Unpair(Unpair {}));
             s.set_paired(false);
             s.close_after_flush();
+        } else {
+            st.pending_unpair.insert(id.to_string());
         }
         st.pairings.remove(id);
         if let Some(rec) = st.devices.record_mut(id) {
@@ -405,8 +407,13 @@ impl Inner {
                 warn!("failed to update trust store: {e}");
             }
         }
+        // Only tear the session down if it was carrying paired traffic; an already
+        // unpaired session is kept so the user can re-pair over it.
+        let was_paired = s.is_paired();
         s.set_paired(false);
-        s.close();
+        if was_paired {
+            s.close();
+        }
         st.pairings.remove(&id);
         if let Some(rec) = st.devices.record_mut(&id) {
             rec.device.paired = false;

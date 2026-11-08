@@ -277,26 +277,38 @@ async fn sas_pairing_and_notification_roundtrip() {
 }
 
 #[tokio::test]
-async fn unpaired_data_frame_closes_session() {
+async fn unpaired_data_frame_is_ignored_and_answered_with_unpair() {
+    // docs/protocol.md "Stale trust": a restricted frame on an unpaired session is
+    // ignored, answered with a single Unpair, and the connection stays open.
     let tmp = tempfile::tempdir().unwrap();
     let desk = start_core(tmp.path(), "Desk", DeviceKind::Desktop).await;
     let phone = start_core(tmp.path(), "Phone", DeviceKind::Phone).await;
     connect(&desk, &phone).await;
-    phone
-        .send(
-            desk.self_id(),
-            Msg::Battery(pb::Battery {
-                level: 1,
-                charging: false,
-                low: true,
-            }),
-        )
-        .unwrap();
-    wait_until(&desk, "session dropped", |c| {
-        c.device(phone.self_id()).is_some_and(|d| !d.connected)
-    })
-    .await;
-    assert!(desk.device(phone.self_id()).unwrap().battery.is_none());
+    for _ in 0..3 {
+        phone
+            .send(
+                desk.self_id(),
+                Msg::Battery(pb::Battery {
+                    level: 1,
+                    charging: false,
+                    low: true,
+                }),
+            )
+            .unwrap();
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    let seen_by_desk = desk.device(phone.self_id()).unwrap();
+    assert!(seen_by_desk.connected, "desk must keep the session open");
+    assert!(
+        seen_by_desk.battery.is_none(),
+        "restricted frame must be ignored"
+    );
+    let seen_by_phone = phone.device(desk.self_id()).unwrap();
+    assert!(
+        seen_by_phone.connected,
+        "Unpair reply must not drop the session either"
+    );
+    assert!(!seen_by_phone.paired);
     desk.shutdown();
     phone.shutdown();
 }

@@ -16,7 +16,8 @@ Status: normative for Milestone 1. Changes require an ADR and a bump of
   2. If any trusted device record has `id == fp` → session is **paired** with that device.
   3. Else accept the connection as **unpaired** (TOFU). Unpaired sessions may only
      exchange `Hello`, `Ping`/`Pong`, `PairRequest`, `PairResponse`, `PairConfirm`,
-     `PairReject`. Anything else closes the connection.
+     `PairReject`, `Unpair`. Anything else is ignored and answered with one `Unpair`
+     (see "Stale trust" below).
   4. The `Hello.device_id` MUST equal `fp`; otherwise close.
 - If two connections to the same peer exist, the one dialled by the device with
   the lexicographically **smaller** device id is kept; the other is closed quietly
@@ -61,6 +62,19 @@ tapped first; both flows are symmetric after the first message.
 5. The devices are paired when a side has both sent and received `PairConfirm`.
    It then persists `{device_id, name, kind, certificate DER}` as trusted.
 6. `Unpair` from either side removes the record; the receiver removes its record too.
+
+### Stale trust
+
+Trust can become asymmetric (one side unpaired while the other was offline). Rules:
+
+- A side that receives a restricted frame (anything other than `Hello`, `Ping`,
+  `Pong`, `Pair*`) on an **unpaired** session MUST reply with `Unpair` once and MUST
+  ignore further restricted frames on that session. It SHOULD keep the connection
+  open so the user can re-pair over it.
+- A device that removes a pairing while the peer is unreachable MUST send `Unpair`
+  on the next session with that peer.
+- A device whose session dies right after `Hello` MUST apply reconnect backoff
+  (1 s → 60 s); discovery hints do not bypass that backoff.
 
 ### QR fast path
 

@@ -19,6 +19,7 @@ import org.tether.proto.v1.Envelope
 import org.tether.proto.v1.Hello
 import org.tether.proto.v1.Ping
 import org.tether.proto.v1.Pong
+import org.tether.proto.v1.Unpair
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -78,6 +79,7 @@ class Session(
 
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val closing = AtomicBoolean(false)
+    private val unpairNotified = AtomicBoolean(false)
     private var quiet = false
 
     fun start(): Job = scope.launch { run() }
@@ -169,7 +171,13 @@ class Session(
             env.hello != null -> throw ProtocolViolation("duplicate Hello")
             else -> {
                 if (!isPaired && !Protocol.isAllowedUnpaired(env)) {
-                    throw ProtocolViolation("unpaired peer sent a restricted message")
+                    // The peer still believes we are paired (it kept its record while we were
+                    // offline). Tell it once and ignore the frame instead of closing and churning.
+                    if (unpairNotified.compareAndSet(false, true)) {
+                        TLog.i(TAG, "unpaired peer ${peer?.name} sent a restricted message; replying Unpair")
+                        send { seq -> Envelope(seq = seq, unpair = Unpair()) }
+                    }
+                    return
                 }
                 handler.onMessage(this, env)
             }

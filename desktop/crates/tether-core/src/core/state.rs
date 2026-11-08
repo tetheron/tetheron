@@ -47,6 +47,8 @@ pub(crate) struct State {
     /// (device, key) → blob hashes still outstanding.
     pub pending_notifs: HashMap<(String, String), HashSet<String>>,
     pub manual_addrs: Vec<SocketAddr>,
+    /// Peers we unpaired while they were offline; they get an `Unpair` on next contact.
+    pub pending_unpair: HashSet<String>,
     pub shutting_down: bool,
 }
 
@@ -65,6 +67,7 @@ impl State {
             pending_icons: HashMap::new(),
             pending_notifs: HashMap::new(),
             manual_addrs: Vec::new(),
+            pending_unpair: HashSet::new(),
             shutting_down: false,
         }
     }

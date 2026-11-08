@@ -73,11 +73,17 @@ pub struct SessionHandle {
     /// When the `Hello` exchange completed.
     pub established: Instant,
     paired: AtomicBool,
+    unpair_notified: AtomicBool,
     tx: mpsc::UnboundedSender<Outbound>,
     cancel: CancellationToken,
 }
 
 impl SessionHandle {
+    /// Returns true the first time it is called for this session. Used to send a
+    /// single `Unpair` to a peer that still believes it is paired with us.
+    pub fn notify_unpaired_once(&self) -> bool {
+        !self.unpair_notified.swap(true, Ordering::SeqCst)
+    }
     /// Queue a frame. Returns false if the session is closing.
     pub fn send(&self, msg: Msg) -> bool {
         self.tx.send(Outbound::Frame(Box::new(msg))).is_ok()
@@ -115,6 +121,7 @@ pub fn is_allowed_unpaired(msg: &Msg) -> bool {
             | Msg::PairResponse(_)
             | Msg::PairConfirm(_)
             | Msg::PairReject(_)
+            | Msg::Unpair(_)
     )
 }
 
@@ -192,6 +199,7 @@ pub(crate) async fn handshake(
         remote,
         established: Instant::now(),
         paired: AtomicBool::new(false),
+        unpair_notified: AtomicBool::new(false),
         tx,
         cancel: CancellationToken::new(),
     });

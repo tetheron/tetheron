@@ -180,8 +180,10 @@ class TetherEngine(
             envelope.unpair != null -> {
                 val id = session.peer?.deviceId ?: return
                 TLog.i(TAG, "peer ${session.peer?.name} unpaired us")
+                val wasPaired = session.isPaired
                 trust.remove(id)
-                session.close("unpaired by peer")
+                // Keep an already-unpaired session open so the user can re-pair over it.
+                if (wasPaired) session.close("unpaired by peer")
             }
             envelope.stream_open != null -> session.close("secondary streams are not supported in M1")
             else -> {
@@ -213,8 +215,8 @@ class TetherEngine(
                 if (_sessions.value[id] === session) _sessions.update { it - id }
             }
             if (reason != "superseded") {
+                // No kick here: dialLoop already observes the Closed state and applies backoff.
                 TLog.i(TAG, "session with ${session.peer?.name} closed: $reason")
-                kick.tryEmit(Unit)
             }
         }
         pairing.onSessionClosed(session)
@@ -371,7 +373,8 @@ class TetherEngine(
                     continue
                 }
                 // Died right after Hello (peer refusing us?): back off instead of hammering.
-                withTimeoutOrNull(backoff) { kick.first() }
+                // A plain delay on purpose: discovery kicks must not bypass this backoff.
+                delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(Protocol.RECONNECT_MAX_MS)
                 continue
             }

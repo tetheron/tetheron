@@ -551,6 +551,10 @@ impl Inner {
                 }
             }
         }
+        if !handle.is_paired() && st.pending_unpair.remove(&peer) {
+            info!("delivering pending Unpair to {}", &peer[..8]);
+            handle.send(Msg::Unpair(pb::Unpair {}));
+        }
         info!(
             "session {} up: {} ({}) {:?} {} paired={}",
             handle.id,
@@ -754,12 +758,17 @@ impl Inner {
 impl FrameHandler for Arc<Inner> {
     fn on_frame(&self, session: &Arc<SessionHandle>, msg: Msg) {
         if !session.is_paired() && !crate::session::is_allowed_unpaired(&msg) {
-            warn!(
-                "unpaired peer {} sent {}; closing",
-                &session.peer.device_id[..8],
-                crate::session::msg_name(Some(&msg))
-            );
-            session.close();
+            // The peer still believes we are paired (typically we unpaired while it
+            // was offline). Tell it once and ignore the frame; closing would only make
+            // it redial in a tight loop (docs/protocol.md, "Stale trust").
+            if session.notify_unpaired_once() {
+                info!(
+                    "unpaired peer {} sent {}; replying Unpair",
+                    &session.peer.device_id[..8],
+                    crate::session::msg_name(Some(&msg))
+                );
+                session.send(Msg::Unpair(pb::Unpair {}));
+            }
             return;
         }
         {
