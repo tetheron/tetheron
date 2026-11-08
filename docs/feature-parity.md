@@ -17,14 +17,14 @@ works on any phone.
 
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
-| Notification mirroring | All active notifications appear in the PC app and as Windows toasts; per-app filter; ongoing/system ones hidden | no | Phone notifications become freedesktop notifications and appear in the GTK app; per-app blocklist; filter rules in `protocol.md` | normal | M1 | in progress |
-| Notification actions | Action buttons forwarded (e.g. "Mark as read", "Archive") | no | `NotificationActionRequest{index}` fires the Android action's PendingIntent | normal | M1 | in progress |
-| Inline reply | Reply from the toast/app for messaging apps | no | RemoteInput actions exposed as "Reply"; reply box in the GTK app (freedesktop popups have no inline-reply standard); conversation history shown from MessagingStyle | normal | M1 | in progress |
-| Dismiss sync | Dismiss on PC removes on phone and vice versa | no | `NotificationDismiss` both ways via `NotificationClosed` and `NotificationRemoved` | normal | M1 | in progress |
-| Open on phone | Clicking a notification opens the app on the phone (or in mirroring when available) | partly (mirroring part) | `index = -1` fires the content intent; opens in mirror window in enhanced tier | normal (open on phone) / enhanced (open in mirror) | M1 / M4 | in progress / planned |
-| Notification icons and app icons | App icon and large icon shown | no | Icons sent as PNG blobs by SHA-256 hash, cached on desktop | normal | M1 | in progress |
-| Badges / unread counts | Unread badge counts on the Phone Link taskbar icon and per app | no | Tray icon badge (SNI tooltip/overlay) and per-device unread count in the app | normal | M1 (count) / M2 (per app) | in progress / planned |
-| OTP / 2FA codes on Android 15+ | Delivered (Link to Windows is CDM-associated) | no | CDM association exempts Tether from OTP redaction; enhanced tier can additionally grant `RECEIVE_SENSITIVE_NOTIFICATIONS` | normal | M1 | in progress |
+| Notification mirroring | All active notifications appear in the PC app and as Windows toasts; per-app filter; ongoing/system ones hidden | no | Phone notifications become freedesktop notifications and appear in the GTK app; per-app blocklist; filter rules in `protocol.md` | normal | M1 | done (verified 2026-11-08) |
+| Notification actions | Action buttons forwarded (e.g. "Mark as read", "Archive") | no | `NotificationActionRequest{index}` fires the Android action's PendingIntent | normal | M1 | done (verified 2026-11-08) |
+| Inline reply | Reply from the toast/app for messaging apps | no | RemoteInput actions exposed as "Reply"; reply box in the GTK app (freedesktop popups have no inline-reply standard); conversation history shown from MessagingStyle | normal | M1 | done (verified 2026-11-08) |
+| Dismiss sync | Dismiss on PC removes on phone and vice versa | no | `NotificationDismiss` both ways via `NotificationClosed` and `NotificationRemoved` | normal | M1 | done (verified 2026-11-08) |
+| Open on phone | Clicking a notification opens the app on the phone (or in mirroring when available) | partly (mirroring part) | `index = -1` fires the content intent; opens in mirror window in enhanced tier | normal (open on phone) / enhanced (open in mirror) | M1 / M4 | done (verified 2026-11-08) / planned |
+| Notification icons and app icons | App icon and large icon shown | no | Icons sent as PNG blobs by SHA-256 hash, cached on desktop | normal | M1 | done (verified 2026-11-08) |
+| Badges / unread counts | Unread badge counts on the Phone Link taskbar icon and per app | no | Tray icon badge (SNI tooltip/overlay) and per-device unread count in the app | normal | M1 (count) / M2 (per app) | done (verified 2026-11-08) / planned |
+| OTP / 2FA codes on Android 15+ | Delivered (Link to Windows is CDM-associated) | no | CDM association exempts Tether from OTP redaction; enhanced tier can additionally grant `RECEIVE_SENSITIVE_NOTIFICATIONS` | normal | M1 | done (verified 2026-11-08) |
 | Do-not-disturb aware delivery | Quiet when phone DND is on | no | Honour phone DND flag; desktop-side quiet hours | normal | M2 | planned |
 
 ## Messages
@@ -88,15 +88,15 @@ works on any phone.
 
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
-| Battery level and charging | Shown in header | no | `Battery` on change; app header + tray; low-battery desktop alert (Tether extra) | normal | M1 | in progress |
+| Battery level and charging | Shown in header | no | `Battery` on change; app header + tray; low-battery desktop alert (Tether extra) | normal | M1 | done (verified 2026-11-08) |
 | Signal strength, Wi-Fi, SIM | Shown in header | no | `Connectivity` per SIM + Wi-Fi | normal | M2 | planned |
 | Media controls | Play/pause/next/prev, volume, album art for active sessions | no | `MediaSessions` → MPRIS player per device so desktop media keys/applets work; volume control | normal | M2 | planned |
 | Do not disturb toggle | Yes | no | `SetDnd` via `NotificationManager.setInterruptionFilter` | normal | M2 | planned |
 | Phone volume | Yes | no | `SetPhoneVolume` for music/ring/call streams | normal | M2 | planned |
 | Find my phone / ring | No (not in Phone Link) | - | `RingPhone`: alarm-stream ringtone + vibrate + stop screen (Tether extra) | normal | M2 | planned |
 | Wallpaper in header | Phone wallpaper shown as header art | no | Optional; needs storage permission on Android 13+; low priority cosmetic | normal | M2 | planned |
-| Start-menu / Mobile devices panel analogue | Windows 11 Start panel: battery, recent photos, messages at a glance | no | GTK device page + tray menu (M1); GNOME Shell extension quick-settings panel (M5) | normal | M1 / M5 | in progress / planned |
-| Device info (model, OS) | Yes | no | `DeviceInfo` shown in device page | normal | M1 | in progress |
+| Start-menu / Mobile devices panel analogue | Windows 11 Start panel: battery, recent photos, messages at a glance | no | GTK device page + tray menu (M1); GNOME Shell extension quick-settings panel (M5) | normal | M1 / M5 | done (verified 2026-11-08) / planned |
+| Device info (model, OS) | Yes | no | `DeviceInfo` shown in device page | normal | M1 | done (verified 2026-11-08) |
 
 ## Phone-side PC controls (Link to Windows app)
 
@@ -112,11 +112,11 @@ works on any phone.
 
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
-| Multiple phones per PC | Yes, switch between phones | no | Daemon is multi-device from M1; UI sidebar lists all paired devices | normal | M1 | in progress |
-| Multiple PCs per phone | Yes | no | Phone keeps one session per paired PC | normal | M1 | in progress |
-| Works away from the LAN | Yes, via Microsoft cloud | no | LAN first; VPN/mesh via manual address today; self-hosted relay in M5 ([ADR-0010](adr/0010-reachability.md)) | normal | M1 (LAN) / M5 (relay) | in progress / planned |
-| Account-free, no cloud | No (Microsoft account required) | - | No accounts, pinned certificates, no telemetry (Tether extra) | normal | M1 | in progress |
+| Multiple phones per PC | Yes, switch between phones | no | Daemon is multi-device from M1; UI sidebar lists all paired devices | normal | M1 | done (verified 2026-11-08) |
+| Multiple PCs per phone | Yes | no | Phone keeps one session per paired PC | normal | M1 | done (verified 2026-11-08) |
+| Works away from the LAN | Yes, via Microsoft cloud | no | LAN first; VPN/mesh via manual address today; self-hosted relay in M5 ([ADR-0010](adr/0010-reachability.md)) | normal | M1 (LAN) / M5 (relay) | done (verified 2026-11-08) / planned |
+| Account-free, no cloud | No (Microsoft account required) | - | No accounts, pinned certificates, no telemetry (Tether extra) | normal | M1 | done (verified 2026-11-08) |
 | Permission auto-setup | n/a (OEM system app has them) | yes | Shell helper grants notification access, battery allowlist, storage, sensitive notifications | enhanced | M4 | planned |
 | iPhone support | Basic: calls, SMS, notifications over Bluetooth (Windows 11 2023+) | no | Spike: BlueZ ANCS, MAP, PBAP, HFP from the Linux side; no iOS app | normal (Bluetooth) | M5 | planned (spike) |
-| Linux desktops supported | Windows 10/11 only | - | Debian/Ubuntu-family `.deb` (M1), Flatpak (M5); Cinnamon X11 and GNOME Wayland tested | - | M1 / M5 | in progress / planned |
+| Linux desktops supported | Windows 10/11 only | - | Debian/Ubuntu-family `.deb` (M1), Flatpak (M5); Cinnamon X11 and GNOME Wayland tested | - | M1 / M5 | done (verified 2026-11-08) / planned |
 | Localisation and accessibility | Yes | no | gettext + Android resources; GTK a11y, TalkBack | normal | M6 | planned |

@@ -220,3 +220,11 @@ usual. Android removes the companion association with the app. To remove all of
 Tether's data from the PC: `tether-cli unpair <id>` for each phone, then delete
 `~/.local/share/tether/`, `~/.config/tether/` and `~/.cache/tether/` if you also
 want to reset the PC's identity.
+
+## Companion-device step says it is skipped
+
+On some Android builds (seen on Android 16 / One UI 8.5) the permission Tether needs
+for self-managed companion registration is reserved for system apps. Tether detects
+this and skips the step. Everything in Milestone 1 works without it; the only effect
+is that Android 15+ may hide one-time codes from mirrored notifications until the
+enhanced (adb) tier is set up.

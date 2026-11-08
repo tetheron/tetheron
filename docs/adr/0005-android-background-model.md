@@ -120,3 +120,27 @@ ships as a system app.
 - **Skip CDM and rely on the shell helper (ADR-0007) to grant
   `RECEIVE_SENSITIVE_NOTIFICATIONS`**: works only in the enhanced tier; OTPs are
   the single most wanted notification type and must work in the normal tier.
+
+## Amendment 2026-11-08: self-managed CDM is privileged on recent builds
+
+Field finding during Milestone 1 bring-up on a Galaxy A55 (Android 16, One UI 8.5):
+`pm list permissions -f` reports `android.permission.REQUEST_COMPANION_SELF_MANAGED`
+with `protectionLevel: signature|privileged`, and `CompanionDeviceManager.associate()`
+with `setSelfManaged(true)` throws `SecurityException: Application does not hold
+android.permission.REQUEST_COMPANION_SELF_MANAGED`. A sideloaded app therefore cannot
+create a self-managed association on such builds (Link to Windows can because OEMs
+preinstall it as a privileged app).
+
+Consequences:
+
+- The onboarding step detects the missing grant and skips itself with an explanation.
+- The CDM benefits (Android 15+ OTP-notification visibility, background eligibility)
+  are not available in the normal tier on these builds. OTP visibility moves to the
+  enhanced tier (`cmd appops set org.tether.android RECEIVE_SENSITIVE_NOTIFICATIONS allow`
+  via the adb shell helper, Milestone 4).
+- Milestone 3 will attempt a regular (non-self-managed) association using a
+  `BluetoothDeviceFilter` that matches the desktop's Bluetooth adapter, since the PC
+  must be Bluetooth-paired for calls anyway. That path uses only normal permissions.
+- Background reliability in Milestone 1 rests on the `connectedDevice` foreground
+  service plus the battery-optimisation exemption; verified to survive forced Doze
+  (`dumpsys deviceidle force-idle`) with notifications still delivered.

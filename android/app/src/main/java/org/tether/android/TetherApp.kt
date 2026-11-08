@@ -6,6 +6,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import org.tether.android.service.NotificationChannels
+import org.tether.android.service.TetherService
 
 class TetherApp : Application() {
     override fun onCreate() {
@@ -17,6 +18,9 @@ class TetherApp : Application() {
             override fun onStart(owner: LifecycleOwner) {
                 AppGraph.beacon.startSending()
                 AppGraph.beacon.startListening()
+                // The TLS listener lives in the engine owned by the service. Start it whenever the
+                // app is visible so a desktop can dial us for pairing before anything is trusted.
+                TetherService.start(this@TetherApp)
             }
 
             override fun onStop(owner: LifecycleOwner) {

@@ -17,6 +17,19 @@ use zbus::Connection;
 
 use proxies::{DaemonProxy, DeviceProxy};
 
+/// `println!` that behaves like a normal Unix CLI when stdout is closed early
+/// (e.g. piped into `head`): exit quietly instead of panicking on EPIPE.
+macro_rules! out {
+    ($($arg:tt)*) => {{
+        let mut so = ::std::io::stdout().lock();
+        if ::std::io::Write::write_fmt(&mut so, format_args!($($arg)*)).is_err()
+            || ::std::io::Write::write_all(&mut so, b"\n").is_err()
+        {
+            ::std::process::exit(0);
+        }
+    }};
+}
+
 #[derive(Parser)]
 #[command(
     name = "tether-cli",
@@ -208,10 +221,10 @@ async fn device(
 async fn devices(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()> {
     let list = all_devices(conn, daemon).await?;
     if list.is_empty() {
-        println!("no devices known yet (run `tether-cli qr` or wait for discovery)");
+        out!("no devices known yet (run `tether-cli qr` or wait for discovery)");
         return Ok(());
     }
-    println!(
+    out!(
         "{}",
         row([
             "ID",
@@ -238,7 +251,7 @@ async fn devices(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<
         };
         let name = truncate(&d.name().await?, 24);
         let paired = if d.paired().await? { "yes" } else { "no" };
-        println!(
+        out!(
             "{}",
             row([
                 &id[..12],
@@ -278,14 +291,14 @@ fn truncate(s: &str, n: usize) -> String {
 }
 
 async fn self_info(daemon: &DaemonProxy<'_>) -> anyhow::Result<()> {
-    println!("id:                         {}", daemon.self_id().await?);
-    println!("name:                       {}", daemon.self_name().await?);
-    println!("version:                    {}", daemon.version().await?);
-    println!(
+    out!("id:                         {}", daemon.self_id().await?);
+    out!("name:                       {}", daemon.self_name().await?);
+    out!("version:                    {}", daemon.version().await?);
+    out!(
         "discoverable:               {}",
         daemon.discoverable().await?
     );
-    println!(
+    out!(
         "show desktop notifications: {}",
         daemon.show_desktop_notifications().await?
     );
@@ -294,7 +307,7 @@ async fn self_info(daemon: &DaemonProxy<'_>) -> anyhow::Result<()> {
 
 async fn qr(daemon: &DaemonProxy<'_>, invert: bool) -> anyhow::Result<()> {
     let uri = daemon.generate_pairing_qr().await.map_err(into_anyhow)?;
-    println!("{uri}\n");
+    out!("{uri}\n");
     let code = qrcode::QrCode::new(uri.as_bytes()).context("encoding QR")?;
     use qrcode::render::unicode::Dense1x2;
     let (dark, light) = if invert {
@@ -308,8 +321,8 @@ async fn qr(daemon: &DaemonProxy<'_>, invert: bool) -> anyhow::Result<()> {
         .light_color(light)
         .quiet_zone(true)
         .build();
-    println!("{image}");
-    println!("Scan with the Tether app within 5 minutes. (Use --invert on a light terminal.)");
+    out!("{image}");
+    out!("Scan with the Tether app within 5 minutes. (Use --invert on a light terminal.)");
     Ok(())
 }
 
@@ -321,7 +334,7 @@ async fn notifications(
     let d = device(conn, daemon, id).await?;
     let list = d.get_notifications().await.map_err(into_anyhow)?;
     if list.is_empty() {
-        println!("no notifications");
+        out!("no notifications");
     }
     for n in list {
         print_notification(&n);
@@ -343,7 +356,7 @@ fn get_bool(n: &HashMap<String, OwnedValue>, key: &str) -> bool {
 }
 
 fn print_notification(n: &HashMap<String, OwnedValue>) {
-    println!(
+    out!(
         "[{}] {} — {}{}",
         get_str(n, "key"),
         get_str(n, "app_name"),
@@ -356,16 +369,16 @@ fn print_notification(n: &HashMap<String, OwnedValue>) {
     );
     let text = get_str(n, "text");
     if !text.is_empty() {
-        println!("    {text}");
+        out!("    {text}");
     }
     let icon = get_str(n, "icon_path");
     if !icon.is_empty() {
-        println!("    icon: {icon}");
+        out!("    icon: {icon}");
     }
     if let Some(actions) = n.get("actions") {
         if let Ok(list) = <Vec<(u32, String, bool, String)>>::try_from(actions.clone()) {
             for (index, title, remote_input, _) in list {
-                println!(
+                out!(
                     "    action {index}: {title}{}",
                     if remote_input { " [reply]" } else { "" }
                 );
@@ -373,7 +386,7 @@ fn print_notification(n: &HashMap<String, OwnedValue>) {
         }
     }
     if get_bool(n, "has_content_intent") {
-        println!("    action -1: open on phone");
+        out!("    action -1: open on phone");
     }
 }
 
@@ -426,7 +439,7 @@ async fn wait_finished(
         Ok(Some(sig)) => {
             let a = sig.args()?;
             if a.success {
-                println!("paired with {}", d.name().await?);
+                out!("paired with {}", d.name().await?);
                 Ok(())
             } else {
                 bail!("pairing failed: {}", a.reason)
@@ -440,14 +453,14 @@ async fn wait_finished(
 async fn pair(conn: &Connection, daemon: &DaemonProxy<'_>, id: &str) -> anyhow::Result<()> {
     let d = device(conn, daemon, id).await?;
     d.request_pair().await.map_err(into_anyhow)?;
-    println!(
+    out!(
         "pairing requested with {}; waiting for the phone…",
         d.name().await?
     );
     match wait_sas(&d).await? {
         Some(sas) => confirm_with_sas(&d, &sas).await,
         None => {
-            println!("paired with {}", d.name().await?);
+            out!("paired with {}", d.name().await?);
             Ok(())
         }
     }
@@ -467,16 +480,16 @@ async fn confirm(conn: &Connection, daemon: &DaemonProxy<'_>, id: &str) -> anyho
 }
 
 async fn confirm_with_sas(d: &DeviceProxy<'_>, sas: &str) -> anyhow::Result<()> {
-    println!("\n  Pairing code: {}  {}\n", &sas[..3], &sas[3..]);
-    println!("Make sure the same code is shown on {}.", d.name().await?);
+    out!("\n  Pairing code: {}  {}\n", &sas[..3], &sas[3..]);
+    out!("Make sure the same code is shown on {}.", d.name().await?);
     if ask_yes("Do the codes match?")? {
         let finished = d.receive_pairing_finished().await?;
         d.confirm_pair().await.map_err(into_anyhow)?;
-        println!("confirmed; waiting for the phone…");
+        out!("confirmed; waiting for the phone…");
         wait_finished(d, finished).await
     } else {
         d.reject_pair().await.map_err(into_anyhow)?;
-        println!("rejected");
+        out!("rejected");
         Ok(())
     }
 }
@@ -487,9 +500,9 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
         .sender(proxies::BUS_NAME)?
         .build();
     let mut stream = zbus::MessageStream::for_match_rule(rule, conn, Some(256)).await?;
-    println!("watching {} (Ctrl-C to stop)", proxies::BUS_NAME);
+    out!("watching {} (Ctrl-C to stop)", proxies::BUS_NAME);
     for (path, d) in all_devices(conn, daemon).await? {
-        println!(
+        out!(
             "device {} {} paired={} connected={}",
             short(&path),
             d.name().await?,
@@ -553,7 +566,7 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
             }
             _ => format!("{path} {iface}.{member}"),
         };
-        println!("{line}");
+        out!("{line}");
     }
     Ok(())
 }

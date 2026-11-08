@@ -7,7 +7,30 @@ use std::time::{Duration, Instant};
 
 use base64::Engine;
 use hmac::{Hmac, Mac};
-use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
+use percent_encoding::{utf8_percent_encode, AsciiSet, CONTROLS};
+
+/// Characters that must be escaped inside a `tether://pair` query value. Everything
+/// else (`-._~:/`, digits, letters) stays literal so the QR stays small.
+const QR_VALUE_SET: &AsciiSet = &CONTROLS
+    .add(b' ')
+    .add(b'"')
+    .add(b'#')
+    .add(b'%')
+    .add(b'&')
+    .add(b'+')
+    .add(b'<')
+    .add(b'>')
+    .add(b'=')
+    .add(b'?')
+    .add(b'\'')
+    .add(b'\\')
+    .add(b'`')
+    .add(b'{')
+    .add(b'}')
+    .add(b'|')
+    .add(b'^')
+    .add(b'[')
+    .add(b']');
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 
@@ -133,11 +156,11 @@ impl QrPayload {
             "tether://pair?v={}&id={}&n={}",
             self.version,
             self.device_id,
-            utf8_percent_encode(&self.name, NON_ALPHANUMERIC)
+            utf8_percent_encode(&self.name, QR_VALUE_SET)
         );
         for a in &self.addrs {
             uri.push_str("&a=");
-            uri.push_str(&utf8_percent_encode(&a.to_string(), NON_ALPHANUMERIC).to_string());
+            uri.push_str(&utf8_percent_encode(&a.to_string(), QR_VALUE_SET).to_string());
         }
         uri.push_str("&s=");
         uri.push_str(&base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(&self.secret));

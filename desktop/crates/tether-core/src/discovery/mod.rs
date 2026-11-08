@@ -83,7 +83,11 @@ pub fn local_ipv4_addresses() -> Vec<Ipv4Addr> {
             }
         }
     }
-    real.extend(virt);
+    // Container/VM bridges (docker0, br-*, veth*, virbr*, lxc*) are unreachable from a
+    // phone; only fall back to them when nothing else exists.
+    if real.is_empty() {
+        real.extend(virt);
+    }
     real
 }
 

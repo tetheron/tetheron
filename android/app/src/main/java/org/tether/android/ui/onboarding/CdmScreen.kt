@@ -48,9 +48,17 @@ fun CdmScreen(onNext: () -> Unit) {
         }
     }
 
+    // REQUEST_COMPANION_SELF_MANAGED is signature|privileged on some builds (seen on Android 16 /
+    // One UI 8.5), so a sideloaded app cannot create a self-managed association there.
+    val selfManagedAllowed = remember {
+        ContextCompat.checkSelfPermission(context, "android.permission.REQUEST_COMPANION_SELF_MANAGED") ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
     fun associate() {
-        if (cdm == null) {
-            result = "Companion device setup is not available on this device."
+        if (cdm == null || !selfManagedAllowed) {
+            result = "Companion registration is reserved for system apps on this Android build. " +
+                "Tether works without it; Bluetooth-based registration will be offered when calling is set up."
             return
         }
         busy = true
@@ -80,6 +88,11 @@ fun CdmScreen(onNext: () -> Unit) {
                     }
                 },
             )
+        } catch (e: SecurityException) {
+            busy = false
+            TLog.w("Cdm", "self-managed association not permitted on this build: ${e.message}")
+            result = "Companion registration is reserved for system apps on this Android build. " +
+                "Tether works without it; Bluetooth-based registration will be offered when calling is set up."
         } catch (e: Exception) {
             busy = false
             TLog.w("Cdm", "associate threw", e)
@@ -90,13 +103,18 @@ fun CdmScreen(onNext: () -> Unit) {
     StepScaffold(
         title = "Register $desktopName as a companion",
         icon = Icons.Filled.Devices,
-        body = "Android lets apps that manage a companion device run more reliably in the background " +
-            "and lets Tether see one-time codes in notifications. Confirm the system dialog to finish.",
-        primaryLabel = if (done) "Continue" else "Register companion device",
+        body = if (selfManagedAllowed) {
+            "Android lets apps that manage a companion device run more reliably in the background " +
+                "and lets Tether see one-time codes in notifications. Confirm the system dialog to finish."
+        } else {
+            "Companion registration is reserved for system apps on this Android build, so this step is " +
+                "skipped. Tether still works; Bluetooth-based registration will be offered when calling is set up."
+        },
+        primaryLabel = if (done || !selfManagedAllowed) "Continue" else "Register companion device",
         primaryEnabled = !busy,
-        onPrimary = { if (done) onNext() else associate() },
-        secondaryLabel = if (done) null else "Skip",
-        onSecondary = if (done) null else onNext,
+        onPrimary = { if (done || !selfManagedAllowed) onNext() else associate() },
+        secondaryLabel = if (done || !selfManagedAllowed) null else "Skip",
+        onSecondary = if (done || !selfManagedAllowed) null else onNext,
     ) {
         result?.let { Text(it, color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }
     }

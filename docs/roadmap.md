@@ -104,6 +104,27 @@ Work streams run in parallel by subagents after I lay down the proto + skeletons
 
 Environment setup required at execution start (network downloads): `sudo apt install libgtk-4-dev libadwaita-1-dev protobuf-compiler libdbus-1-dev pkg-config build-essential`, `cargo install cargo-deb`, Android cmdline-tools + platforms;android-35 + build-tools into `~/Android/Sdk`, Gradle wrapper fetch, Rust crates fetch. Confirm with user before `sudo apt install`.
 
+
+## Milestone 1 status (2026-11-08)
+
+Built and verified end to end on Linux Mint 22.2 (Cinnamon/X11) + Galaxy A55 (Android 16, One UI 8.5):
+
+- Discovery via UDP beacon and Avahi mDNS; manual address and QR URI generation.
+- Mutual TLS 1.3 between rustls and Conscrypt with hardware-backed P-256 identity on the phone.
+- SAS pairing (desktop-initiated, confirmed on both sides), trusted store persisted, reconnect after daemon restart in ~1 s.
+- Notifications: Gmail, WhatsApp, SMS mirrored with icons; replies to WhatsApp and SMS from the desktop delivered; dismiss from desktop removes on phone and clears desktop list; `adb shell cmd notification post` test notifications arrive within ~2 s.
+- Battery level + charging state shown on desktop.
+- Resilience: connection held and notifications delivered during forced Doze with screen off; reconnect within ~1 s after Wi-Fi off/on.
+- .deb packaged; GTK app runs against the live daemon.
+
+Field findings and fixes:
+- AndroidKeyStore TLS signing requires `DIGEST_NONE` on the key (Conscrypt signs CertificateVerify pre-hashed). Fixed with automatic key regeneration.
+- The TLS listener must run whenever the app is visible so a desktop can dial before anything is trusted. Fixed (service starts on app foreground).
+- `REQUEST_COMPANION_SELF_MANAGED` is `signature|privileged` on this build; self-managed CDM association is unavailable to sideloaded apps. Onboarding step now skips itself; see ADR 0005 amendment. Bluetooth-filter association planned for M3; OTP visibility moves to the enhanced tier (M4).
+- QR URI now carries only real LAN addresses (no docker/veth bridges) and compact percent-encoding.
+
+Not yet verified: GNOME Wayland session, phone reboot autostart, low-battery alert (needs a real discharge), QR scan path end to end (SAS path used), `.deb` install via dpkg (daemon was run from the build tree).
+
 ## Cross-session continuity
 
 This plan file is the canonical roadmap. At the start of execution it is copied into the repo as `docs/roadmap.md` and kept in sync; each milestone closes with a roadmap update and an ADR for any decision that changed. Future sessions read `docs/roadmap.md`, `docs/adr/`, and `docs/feature-parity.md` first. Every feature in the parity matrix records: Phone Link behaviour, Tether status (planned/partial/done), tier (normal/enhanced), milestone.

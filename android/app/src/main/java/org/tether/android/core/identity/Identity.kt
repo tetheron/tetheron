@@ -2,11 +2,13 @@
 package org.tether.android.core.identity
 
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyInfo
 import android.security.keystore.KeyProperties
 import org.tether.android.core.TLog
 import org.tether.android.core.sha256
 import org.tether.android.core.toHex
 import java.math.BigInteger
+import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.security.PrivateKey
@@ -41,6 +43,13 @@ class Identity private constructor(
          */
         fun load(): Identity {
             val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+            if (ks.containsAlias(ALIAS) && !supportsTlsSigning(ks)) {
+                // Keys created by early builds only allowed SHA-256. Conscrypt signs the TLS
+                // CertificateVerify through a NONEwithECDSA upcall, which such keys reject with
+                // KeyStoreException "Incompatible digest". Regenerate (nothing can be paired yet).
+                TLog.w(TAG, "identity key lacks DIGEST_NONE; regenerating")
+                ks.deleteEntry(ALIAS)
+            }
             if (!ks.containsAlias(ALIAS)) {
                 TLog.i(TAG, "generating new identity key")
                 generate()
@@ -53,6 +62,12 @@ class Identity private constructor(
             }
         }
 
+        private fun supportsTlsSigning(ks: KeyStore): Boolean = runCatching {
+            val key = ks.getKey(ALIAS, null) as PrivateKey
+            val info = KeyFactory.getInstance(key.algorithm, KEYSTORE).getKeySpec(key, KeyInfo::class.java)
+            info.digests.contains(KeyProperties.DIGEST_NONE)
+        }.getOrDefault(false)
+
         private fun generate() {
             val now = Calendar.getInstance()
             val notBefore = now.time
@@ -63,7 +78,9 @@ class Identity private constructor(
                 KeyProperties.PURPOSE_SIGN or KeyProperties.PURPOSE_VERIFY,
             )
                 .setAlgorithmParameterSpec(ECGenParameterSpec("secp256r1"))
-                .setDigests(KeyProperties.DIGEST_SHA256)
+                // DIGEST_NONE is required: Conscrypt hands TLS 1.3 CertificateVerify signing to
+                // AndroidKeyStore as a pre-hashed NONEwithECDSA operation.
+                .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256)
                 .setCertificateSubject(X500Principal("CN=Tether"))
                 .setCertificateSerialNumber(serial)
                 .setCertificateNotBefore(notBefore)
