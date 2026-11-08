@@ -277,12 +277,14 @@ class TetherEngine(
     }
 
     suspend fun unpair(desktopId: String) {
+        // Drop trust first so the dial loop cannot redial this desktop as "paired"
+        // between the session closing and the store update landing.
+        trust.remove(desktopId)
         val session = _sessions.value[desktopId]
         if (session != null) {
             runCatching { session.send { seq -> Envelope(seq = seq, unpair = Unpair()) } }
             session.close("unpaired")
         }
-        trust.remove(desktopId)
         suppressed.update { it - desktopId }
     }
 
