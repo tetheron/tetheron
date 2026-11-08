@@ -310,8 +310,15 @@ impl TetherWindow {
     fn page_for(&self, dev: &DeviceObject) -> DevicePage {
         let imp = self.imp();
         let id = dev.id();
-        if let Some(p) = imp.pages.borrow().get(&id) {
-            return p.clone();
+        let cached = imp.pages.borrow().get(&id).cloned();
+        if let Some(p) = cached {
+            if p.device_object() == *dev {
+                return p;
+            }
+            // The app rebuilt its device objects (e.g. the daemon restarted); the
+            // cached page is bound to an orphaned object and would never update.
+            imp.content_stack.remove(&p);
+            imp.pages.borrow_mut().remove(&id);
         }
         let page = DevicePage::new(dev);
         imp.content_stack.add_named(&page, Some(&id));
@@ -366,8 +373,11 @@ impl TetherWindow {
     /// Re-evaluate pairing prompts and the header title for a device.
     pub fn device_changed(&self, dev: &DeviceObject) {
         let imp = self.imp();
-        if imp.selected.borrow().as_deref() == Some(dev.id().as_str()) {
+        let is_selected = imp.selected.borrow().as_deref() == Some(dev.id().as_str());
+        if is_selected {
             imp.content_page.set_title(&dev.name());
+            // Re-show so a page bound to a stale object gets replaced.
+            self.show_device(dev);
         }
         let state = dev.pair_state_enum();
         let sas = dev.pairing_sas();

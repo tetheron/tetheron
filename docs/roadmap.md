@@ -122,6 +122,7 @@ Field findings and fixes:
 - The TLS listener must run whenever the app is visible so a desktop can dial before anything is trusted. Fixed (service starts on app foreground).
 - `REQUEST_COMPANION_SELF_MANAGED` is `signature|privileged` on this build; self-managed CDM association is unavailable to sideloaded apps. Onboarding step now skips itself; see ADR 0005 amendment. Bluetooth-filter association planned for M3; OTP visibility moves to the enhanced tier (M4).
 - Unpairing while the peer was offline left the peer believing it was still paired; it reconnected every second and both UIs flickered. Fixed on both sides: restricted frames on an unpaired session are ignored and answered with one `Unpair`, pending `Unpair` notices are delivered on next contact, `Unpair` is allowed on unpaired sessions, and the phone applies real backoff when a session dies right after `Hello` (docs/protocol.md "Stale trust").
+- GTK app showed stale device state (no Disconnect/Unpair buttons, no SAS) after the daemon restarted while the app was open: the app rebuilt its device objects but kept pages bound to the orphaned objects. Fixed (pages re-bind when the object instance changes).
 - QR URI now carries only real LAN addresses (no docker/veth bridges) and compact percent-encoding.
 
 Not yet verified: GNOME Wayland session, phone reboot autostart, low-battery alert (needs a real discharge), QR scan path end to end (SAS path used), `.deb` install via dpkg (daemon was run from the build tree).

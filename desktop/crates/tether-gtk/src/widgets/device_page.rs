@@ -84,7 +84,8 @@ impl DevicePage {
         page
     }
 
-    fn device(&self) -> DeviceObject {
+    /// The device object this page is bound to.
+    pub fn device_object(&self) -> DeviceObject {
         self.imp().device.get().expect("device set").clone()
     }
 
@@ -287,7 +288,7 @@ impl DevicePage {
         });
         let page = self.clone();
         imp.settings_button.connect_clicked(move |_| {
-            let id = page.device().id();
+            let id = page.device_object().id();
             if let Some(app) = gtk::gio::Application::default() {
                 app.activate_action("app-notification-settings", Some(&id.to_variant()));
             }
@@ -347,7 +348,7 @@ impl DevicePage {
     /// Re-render header, pairing card and buttons from the device snapshot.
     pub fn refresh(&self) {
         let imp = self.imp();
-        let d = self.device().snapshot();
+        let d = self.device_object().snapshot();
 
         imp.kind_icon.set_icon_name(Some(d.kind.icon_name()));
         imp.name_label.set_text(&d.name);
@@ -460,7 +461,7 @@ impl DevicePage {
             > + 'static,
     {
         let backend = TetherApplication::default().backend();
-        let id = self.device().id();
+        let id = self.device_object().id();
         let page = self.clone();
         glib::spawn_future_local(async move {
             match f(backend, id).await {
@@ -475,7 +476,7 @@ impl DevicePage {
     }
 
     fn confirm_unpair(&self) {
-        let d = self.device().snapshot();
+        let d = self.device_object().snapshot();
         let dialog = adw::AlertDialog::builder()
             .heading(format!("Unpair {}?", d.name))
             .body("The phone will forget this computer too. You can pair again at any time.")
