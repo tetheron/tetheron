@@ -127,9 +127,13 @@ Field findings and fixes:
 
 Not yet verified: GNOME Wayland session, phone reboot autostart, low-battery alert (needs a real discharge), QR scan path end to end (SAS path used), `.deb` install via dpkg (daemon was run from the build tree).
 
+Known bugs and pending verification at hand-off are tracked in `docs/handoff.md`
+("Known bugs / open UX issues" and "Pending verification"). The user chose to proceed to
+Milestone 2 and fix the pair/unpair/disconnect issues alongside it.
+
 ## Cross-session continuity
 
-This plan file is the canonical roadmap. At the start of execution it is copied into the repo as `docs/roadmap.md` and kept in sync; each milestone closes with a roadmap update and an ADR for any decision that changed. Future sessions read `docs/roadmap.md`, `docs/adr/`, and `docs/feature-parity.md` first. Every feature in the parity matrix records: Phone Link behaviour, Tether status (planned/partial/done), tier (normal/enhanced), milestone.
+This plan file is the canonical roadmap. At the start of execution it is copied into the repo as `docs/roadmap.md` and kept in sync; each milestone closes with a roadmap update and an ADR for any decision that changed. Future sessions read `docs/handoff.md` first, then `docs/roadmap.md`, `docs/adr/`, and `docs/feature-parity.md`. Every feature in the parity matrix records: Phone Link behaviour, Tether status (planned/partial/done), tier (normal/enhanced), milestone.
 
 ## Milestone 2 — Messages & everyday sync (normal tier)
 
