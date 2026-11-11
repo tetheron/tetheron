@@ -99,7 +99,22 @@ One UI has its own app sleeper that ignores the Android setting above.
 
 The wizard deep-links to this screen on Samsung devices.
 
-### 2.5 Find your PC and pair
+### 2.5 Messages and contacts (optional)
+
+Allow **SMS**, **Phone** and **Contacts** when asked. Tether uses them to show
+your message threads on the PC, send texts and MMS from the PC, and resolve
+contact names and photos. Your Messages app stays the default; Tether never
+marks messages read or deletes them on the phone. Tap **Skip** to leave
+messaging off; you can grant it later in **Settings**.
+
+### 2.6 Photos and files (optional)
+
+Allow **Photos and videos** so the PC can browse your gallery, and optionally
+**All files access** so photos deleted from the PC go without a confirmation
+prompt on the phone. Received files are saved to `Download/Tether`. Skip to
+leave the gallery off.
+
+### 2.7 Find your PC and pair
 
 Make sure the PC has the `tether` package installed and the daemon is running
 (`systemctl --user status tetherd`), and that the phone and PC are on the **same
@@ -124,7 +139,7 @@ address** and type the PC's IP (and port if changed from 7360), for example
 phone → Manual*, or with `ip -4 addr` in a terminal. Then pair with the code as
 above.
 
-### 2.6 Companion device dialog
+### 2.8 Companion device dialog
 
 Right after pairing, Android shows a system dialog like **"Tether wants to connect
 to <PC name>"** (Samsung words it "Allow Tether to access <PC name>?"). Tap
@@ -137,12 +152,32 @@ instead of being hidden. If you decline, Tether still works but you may miss
 OTP notifications and the connection may be killed more often; you can redo it
 from **Settings → Set-up checks → Companion device**.
 
-### 2.7 Done
+### 2.9 Done
 
 The main screen shows the PC card (connected, paired, battery sent), a
 notification-sync toggle, and a per-app list where you can exclude apps from
 syncing. Notifications from the phone should now appear on the PC within a
-second.
+second, and the PC's Messages, Photos and Files tabs fill in over the first
+minute. **Settings** has per-feature switches (messages, contacts, media,
+photos, auto-accept files, clipboard) and shortcuts to the system permissions.
+
+### 2.10 Optional: adb grants for clipboard and silent delete
+
+Android does not let normal apps read the clipboard in the background or delete
+other apps' photos without asking. With USB debugging enabled and the phone
+connected to the PC, these one-time commands unlock both:
+
+```sh
+adb shell pm grant org.tether.android android.permission.READ_LOGS
+adb shell appops set org.tether.android SYSTEM_ALERT_WINDOW allow
+adb shell appops set org.tether.android MANAGE_EXTERNAL_STORAGE allow
+```
+
+After that, anything you copy on the phone appears in the PC clipboard within
+about a second (Android may show a brief "Tether pasted from your clipboard"
+message), and photo deletes from the PC need no confirmation. The grants survive
+app updates but not an uninstall. Without them, copy on the phone and use the
+**Send clipboard** Quick Settings tile or share text to **Send to PC**.
 
 ## 3. Day-to-day behaviour
 
@@ -153,8 +188,15 @@ second.
 - Tether reconnects automatically after Wi-Fi changes, phone reboots (it starts
   on boot) and PC restarts. Reconnection can take up to a minute after a long
   outage because of exponential back-off.
+- **Disconnect** on either side stays disconnected: neither device redials until
+  you press **Connect** on one of them (or restart the app/daemon).
 - Unpair from either side (**phone: PC card → Unpair**; **PC: device page →
   Unpair** or `tether-cli unpair <id>`). Both sides forget each other.
+- **Clipboard** syncs both ways automatically (phone → PC needs the grants in
+  2.10). **Files**: share anything to **Send to PC**, or drag files onto the
+  phone's page in the PC app; incoming files go to `Download/Tether`.
+- **Find my phone**: the PC's Ring button plays an alarm at full volume even in
+  silent mode until you tap Stop or 60 seconds pass.
 
 ## 4. Troubleshooting
 
@@ -196,7 +238,7 @@ network is answering as your PC; do not confirm.
   Advanced*; keep Wi-Fi on during sleep).
 
 **OTP/2FA codes are missing from notifications on Android 15.** Complete the
-companion device step (2.6). Without the association, Android redacts
+companion device step (2.8). Without the association, Android redacts
 one-time-code notifications for all third-party listeners.
 
 **Notification actions or replies do nothing.** The originating app must still

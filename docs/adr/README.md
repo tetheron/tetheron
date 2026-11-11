@@ -26,5 +26,5 @@ typo fixes and cross-links. See [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)
 | [0010](0010-reachability.md) | Reachability: LAN first, path-agnostic transport, relay later | accepted |
 | [0011](0011-sms-non-default-app.md) | SMS: Tether is a non-default SMS app | accepted |
 | [0012](0012-disconnect-hold.md) | Intentional disconnect: `Disconnect` frame with hold semantics | accepted |
-| [0013](0013-desktop-data-layer-m2.md) | Desktop data layer for M2: SQLite cache in `tetherd`, MPRIS, clipboard model | accepted |
+| [0013](0013-desktop-data-layer-m2.md) | Desktop data layer for M2: SQLite cache in `tetherd`, MPRIS, clipboard model | accepted (amended 2026-11-11) |
 | [0014](0014-secondary-streams.md) | Bulk transfer over secondary TLS connections | accepted |

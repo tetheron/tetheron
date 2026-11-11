@@ -80,7 +80,9 @@ org.tether.android
 │                               deviceId = sha256(SPKI DER)
 ├── transport/                  Framing (u32 BE + Envelope, ≤4 MiB), Connection (seq counter),
 │   │                           Session (Hello/ping/unpaired gating), TetherEngine (listener on :7360,
-│   │                           dedupe rule, reconnect 1→60 s), Feature API
+│   │                           first-frame routing, dedupe rule, reconnect 1→60 s), Feature API,
+│   │                           HoldSet (Disconnect hold, ADR-0012), StreamManager + TempFileSink
+│   │                           (secondary TLS streams for bulk data, ADR-0014)
 │   └── tls/                    TLS 1.3 + ALPN tether/1 + mutual auth; TOFU trust manager
 ├── pairing/                    Sas (vectors tested), QrPairingUri, PairingManager (SAS + QR fast path)
 ├── discovery/                  NsdDiscovery (_tether._tcp), BeaconDiscovery (UDP 7360, multicast lock),
@@ -90,8 +92,19 @@ org.tether.android
 ├── features/
 │   ├── battery/                BatteryReporter (ACTION_BATTERY_CHANGED)
 │   ├── deviceinfo/             DeviceInfoFeature
-│   └── notifications/          NotificationListener (NLS) → NotificationBridge (filter, debounce,
-│                               actions/replies/dismiss) → NotificationFeature (wire); IconCache + Blob
+│   ├── notifications/          NotificationListener (NLS) → NotificationBridge (filter, debounce,
+│   │                           actions/replies/dismiss) → NotificationFeature (wire)
+│   ├── blobs/                  BlobStore (icons, album art; keeps mime) + BlobFeature
+│   ├── messages/               SmsRepository (Telephony providers), MessageDiff (observer diffing),
+│   │                           SmsSender, MmsSender + MmsPduEncoder (own M-Send.req), MessagesFeature
+│   ├── contacts/               ContactsRepository, VCardWriter, ContactsFeature (delta sync)
+│   ├── media/                  MediaSessionsFeature (MediaSessionManager), VolumeFeature
+│   ├── misc/                   DndFeature, RingController/RingActivity, ConnectivityFeature,
+│   │                           ClipboardFeature (+ background log watcher), ClipboardSendActivity,
+│   │                           ClipboardTileService
+│   ├── files/                  FilesFeature (offers, MediaStore Downloads sink), DownloadSink
+│   ├── photos/                 PhotosRepository (MediaStore), PhotosFeature, MediaDeleteActivity
+│   └── share/                  ShareReceiverActivity ("Send to PC" share target)
 └── ui/                         Compose/M3: onboarding, Find PC, QR scanner (CameraX+ZXing),
                                 SAS confirm, CDM, Home (PC cards, sync toggle, per-app switches), Settings
 ```
@@ -100,14 +113,23 @@ org.tether.android
 
 - `QUERY_ALL_PACKAGES` is declared so icons and labels of *any* app that posts a notification
   can be resolved. Tether is sideload-only, so Play's restriction on this permission does not apply.
-- `READ_PHONE_NUMBERS` is declared but never requested in M1. If it is granted out of band
+- Messages and contacts: `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS`,
+  `RECEIVE_WAP_PUSH`, `READ_CONTACTS`, `READ_PHONE_STATE`; photos: `READ_MEDIA_IMAGES`,
+  `READ_MEDIA_VIDEO`. Each capability is advertised to the desktop only while its permission
+  is granted (docs/protocol.md "Capabilities").
+- `MANAGE_EXTERNAL_STORAGE` (opt-in) lets the desktop delete photos without a prompt on the phone.
+- `READ_LOGS` and `SYSTEM_ALERT_WINDOW` are never requested at runtime; granted once over adb they
+  enable background phone → desktop clipboard sync (ADR-0013 amendment).
+- `READ_PHONE_NUMBERS` is declared but never requested. If it is granted out of band
   (`adb shell pm grant org.tether.android android.permission.READ_PHONE_NUMBERS`), `DeviceInfo.phone_number`
   is populated; otherwise it is empty.
 
 ## Debugging
 
 ```sh
-adb logcat -s Tether.Engine Tether.Session Tether.Pairing Tether.Nsd Tether.Beacon Tether.NotifBridge Tether.Service
+adb logcat -v time | grep -E "Tether\."
+# tags: Engine Session Pairing Nsd Beacon NotifBridge Service Streams Messages SmsRepo SmsSend
+#       MmsSend Contacts Media Volume Dnd Ring Connectivity Clipboard Files Photos Blobs
 ```
 
 The phone's device id is shown under *Settings* in the app; it must match what the desktop shows after pairing.

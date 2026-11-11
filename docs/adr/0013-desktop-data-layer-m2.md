@@ -98,3 +98,29 @@ Facts:
   media keys. Rejected.
 - **wl-clipboard / xclip subprocesses from the daemon**: fragile across
   compositors and absent on minimal installs. Rejected as the primary path.
+
+## Amendment (2026-11-11): automatic two-way clipboard sync
+
+User feedback during 0.2.0 testing asked for the clipboard to stay in sync both
+ways without pressing "Send". Changes to the clipboard decision above:
+
+- **Phone → desktop is automatic** when the user grants two permissions once
+  over adb: `READ_LOGS` and the `SYSTEM_ALERT_WINDOW` app-op. Android logs
+  `ClipboardService: Denied/Denying clipboard access to <pkg>` when it skips a
+  background app's clip listener; the app follows logcat for that line and
+  starts a translucent activity that gains focus, reads the clip, sends it and
+  finishes (the technique KDE Connect uses). Without the grants the Quick
+  Settings tile, share sheet and notification action remain. This moves the
+  "Clipboard phone to PC (automatic)" parity row from M4 to M2 as an
+  enhanced-tier feature that needs only a one-time grant, not the shell helper
+  (ADR-0007).
+- **The daemon covers for a closed GTK app**: when `org.tether.Tether` is not on
+  the bus, `tetherd` sets the desktop clipboard with `wl-copy`/`xclip` and, on
+  X11, polls the CLIPBOARD selection once a second to send desktop changes.
+  Wayland still requires the focused app for desktop → phone.
+- The manual "Send clipboard" button and tray entry were removed from the GTK
+  app.
+
+Known costs: Android 13+ may show a "Tether pasted from your clipboard" toast for
+each background read; the log line wording differs between AOSP and One UI, so
+the watcher matches the common substring `clipboard access to <pkg>`.

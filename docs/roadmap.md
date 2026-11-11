@@ -156,9 +156,15 @@ Desktop work: SQLite cache (`rusqlite`) per device for threads/messages/contacts
 
 Verification: send/receive SMS and MMS with image both ways with real carrier; thread list matches phone's Messages app; contact names + photos resolve; play/pause Spotify from desktop and via media keys; DND toggle reflects on phone; Ring phone rings even when silent; drag a photo from Photos grid to Nemo; delete a photo from desktop; send 3 files PC→phone via drop and phone→PC via share sheet; clipboard text PC→phone instant, phone→PC via tile.
 
-### Milestone 2 status (2026-11-11)
+### Milestone 2 status (closed 2026-11-11, released as 0.2.0)
 
-Built on all three stacks (protocol contract `0fb3bec`, code `55f2a61`, `740f78b`). Tests: desktop 84 passing (core 18 unit + 24 integration incl. the pair/unpair/disconnect matrix, tetherd 16, GTK 26), Android 55 unit tests, clippy/fmt/lint clean. Verified on the Galaxy A55 with a debug daemon: pairing survives the APK upgrade, all 18 capabilities negotiated, 57/57 threads and messages sync, 447 contacts, photo index + thumbnail + fetch, volumes, DND state, SIM/connectivity, clipboard desktop→phone, 3 MB file desktop→phone byte-identical, Disconnect hold on both sides and Connect resume, GTK app renders against the real daemon. Not yet verified on device: SMS/MMS send to a real number, incoming SMS live push, media sessions/MPRIS (nothing playing), Ring, phone→desktop clipboard tile and share sheet, phone→desktop files, photo delete, drag-out to Nemo, GNOME Wayland. Checklist: `docs/testing-m2.md`.
+Released as [v0.2.0](https://github.com/Manas-salian/tether/releases/tag/v0.2.0) (CI-built `.deb`, signed APK). Tests: desktop 84 (core 18 unit + 24 integration incl. the pair/unpair/disconnect matrix, tetherd 16, GTK 26), Android 55 unit tests; clippy (stable 1.99), fmt and lint clean.
+
+Verified on the Galaxy A55: pairing survives app upgrades; all 18 capabilities negotiated; full thread/message sync (57/57 threads) with live updates for sent and received SMS; SMS send and receive on a real carrier; 447 contacts with photos; photo index, thumbnails, fetch and delete without a phone prompt (all-files access); volumes, DND state, SIM/connectivity; clipboard synced automatically both ways (phone side via the one-time adb grants, ADR-0013 amendment); 3 MB file desktop → phone byte-identical; Disconnect hold on both sides and Connect resume (ADR-0012); GTK app against the real daemon.
+
+Changes during M2 testing: the phone observed only `content://mms-sms/`, which the platform does not notify for SMS changes, so live updates never fired (now observes `content://sms` and `content://mms` too); clipboard became automatic in both directions instead of "send" buttons; photo delete falls back to removing the file when the provider refuses.
+
+Carried over to M3 verification: MMS send on a carrier, media sessions/MPRIS with a playing phone, Ring, phone → desktop files via the share sheet, drag-out to Nemo, GNOME Wayland session, desktop notifications for messages and files. Deferred: DND-aware delivery and quiet hours, per-app badges, wallpaper header. Checklist: `docs/testing-m2.md`.
 
 ## Milestone 3 — Calls (normal tier + Bluetooth)
 

@@ -1,10 +1,36 @@
 # Tether — session handoff
 
-## Update 2026-11-11: Milestone 2 built
+## Update 2026-11-11: 0.2.0 released (Milestone 2 closed)
 
-All M2 code is in (see `docs/roadmap.md` "Milestone 2 status" for what is verified on the A55 and what is not). A fresh `.deb` with M2 is at `desktop/target/debian/tether_0.1.0-1_amd64.deb` but is **not installed** (needs `sudo dpkg -i`); the installed `/usr/bin/tetherd` is still the M1 build. The M2 debug APK is installed on the phone and paired; M2 permissions were granted with `adb shell pm grant`. Next: install the `.deb`, then run the remaining rows of `docs/testing-m2.md` that need a human (send/receive SMS and MMS, Ring, Quick Settings clipboard tile, share sheet, play music for MPRIS, drag a photo to Nemo, GNOME Wayland). New tether-cli commands cover every M2 feature (`tether-cli --help`); debug daemon env vars `TETHER_BUS_NAME`, `TETHER_PORT`, `TETHER_PEER_PORT`.
+`v0.2.0` is tagged and published on GitHub with the CI-built `.deb`, a signed
+APK and `SHA256SUMS`. The installed `.deb` on this machine and the debug APK on
+the A55 run the M2 code; the phone has the M2 runtime permissions plus the adb
+grants (`READ_LOGS`, `SYSTEM_ALERT_WINDOW`, `MANAGE_EXTERNAL_STORAGE`). What is
+verified and what carries over is in `docs/roadmap.md` "Milestone 2 status".
 
-Known deviations recorded in docs: `ReplyRequested` key `thread:<id>` for message notifications; photos paging is inclusive and deduped by id; `ConversationsChanged` per page during initial sync.
+Release process (now automated): bump `desktop/Cargo.toml` and
+`android/app/build.gradle.kts` (versionCode + versionName), update
+`CHANGELOG.md`, push to `main` and wait for green CI, then push an annotated
+`v*` tag. CI builds the `.deb` and a signed APK into a draft release (signing
+secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` are set); write notes and publish
+with `gh release edit v<x> --draft=false --latest`. The release keystore is at
+`~/.config/tether-signing/` (symlinked as `android/keystore.properties`,
+gitignored); back it up. CI uses the latest stable Rust, which may be newer than
+the local toolchain: run `cargo +<ci version> clippy --workspace --all-targets
+-- -D warnings` before tagging.
+
+Field findings from M2 (do not regress):
+
+7. SMS/MMS change notifications go to `content://sms` and `content://mms`, not
+   to descendants of `content://mms-sms/`; observe all three.
+8. One UI logs `Denying clipboard access to <pkg>,` (AOSP: `Denied …`); the
+   background clipboard watcher matches `clipboard access to <pkg>`.
+9. Photo deletes with all-files access may still be refused by the provider on
+   some builds; fall back to deleting the file and rescanning.
+
+Next: Milestone 3 (calls) per `docs/roadmap.md`, plus the carried-over M2
+verification rows.
 
 ---
 

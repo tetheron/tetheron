@@ -2,7 +2,9 @@
 
 The Tether daemon. It owns the identity, the TLS transport to your phone,
 discovery (Avahi mDNS + UDP beacons + manual addresses), pairing, the
-notification mirror and the D-Bus API (`org.tether.Daemon` on the session
+notification mirror, the per-phone SQLite cache (messages, contacts, photo
+index, transfers), bulk transfers, the MPRIS player per phone, clipboard sync
+and the D-Bus API (`org.tether.Daemon` on the session
 bus) that the GTK app and `tether-cli` talk to. See `docs/dbus-api.md` for the
 API and `docs/protocol.md` for the wire protocol.
 
@@ -33,7 +35,19 @@ cargo run -p tether-cli -- notify-act <id> <key> <index> [text]
 cargo run -p tether-cli -- dismiss <id> <key>
 cargo run -p tether-cli -- add 192.168.0.42        # manual address (host[:port])
 cargo run -p tether-cli -- unpair <id-prefix>
+cargo run -p tether-cli -- disconnect <id> | connect <id>     # hold / resume
+cargo run -p tether-cli -- conversations <id>; messages <id> <thread>; send <id> <number> <text> [--attach f]
+cargo run -p tether-cli -- contacts <id>; status <id>; media <id> [toggle|next|prev]; volume <id> music 7
+cargo run -p tether-cli -- dnd <id> priority; ring <id> [stop]; clipboard <id> send <text> | get
+cargo run -p tether-cli -- send-file <id> <paths…>; transfers <id>; photos <id> [screenshot]; fetch <id> <mid>
 ```
+
+`tether-cli --help` lists every command; `confirm`/`pair` take `--yes` for
+scripts (without a TTY they refuse instead of guessing).
+
+Debug instances can run next to an installed daemon with `TETHER_BUS_NAME`
+(e.g. `org.tether.Debug`), `TETHER_PORT` and `TETHER_PEER_PORT`; `tether-cli`
+honours `TETHER_BUS_NAME` too.
 
 Device ids may be given as any unique prefix.
 
@@ -47,7 +61,10 @@ cargo run -p tether-core --example fake_phone -- --port 7361 --dial 127.0.0.1:73
 
 It auto-confirms the SAS (`--manual` to confirm by hand), then sends
 `DeviceInfo`, `Battery` and a notification with an icon every 20 s, answers
-blob requests and prints the actions/dismissals the desktop sends back.
+blob requests and prints the actions/dismissals the desktop sends back. It also
+speaks every Milestone 2 flow (messages, contacts, media, photos, files,
+clipboard); see `--help` for `--no-cap`, `--m1`, `--initiate` and
+`--share-file`.
 
 ## Files
 
@@ -56,7 +73,10 @@ blob requests and prints the actions/dismissals the desktop sends back.
 | Config | `$XDG_CONFIG_HOME/tether/config.toml` (default `~/.config/tether/config.toml`) |
 | Identity | `$XDG_DATA_HOME/tether/identity.key` (0600), `identity.crt` |
 | Trusted devices | `$XDG_DATA_HOME/tether/trusted.toml` |
-| Icon cache | `$XDG_CACHE_HOME/tether/blobs/<sha256>.png` |
+| Icon / album-art cache | `$XDG_CACHE_HOME/tether/blobs/<sha256>.<ext>` |
+| Per-phone database | `$XDG_DATA_HOME/tether/devices/<id>/cache.db` (SQLite) |
+| Attachments, thumbnails, photos, contact photos | `$XDG_CACHE_HOME/tether/devices/<id>/…` |
+| Received files | `download_dir`, default `~/Downloads/Tether` |
 
 `config.toml` is created with defaults on first start:
 
@@ -66,6 +86,10 @@ discoverable = true
 show_desktop_notifications = true
 manual_addresses = []
 port = 7360
+download_dir = ""                # empty = ~/Downloads/Tether
+auto_accept_files = true
+clipboard_sync = "both"          # off | to_phone | from_phone | both
+message_notifications = true
 
 [devices."<device id>"]
 blocked_packages = ["com.example.spam"]
@@ -96,3 +120,15 @@ device object so the GTK app can open its reply box; on servers that advertise
 `inline-reply` (KDE Plasma) the reply is typed directly into the notification.
 A low-battery alert is shown once per discharge cycle when the phone drops to
 15 % or below while not charging.
+
+New incoming messages get their own notification (sender name, snippet, Reply
+opens the thread in the app); the phone's mirrored SMS-app notification is
+suppressed while message sync is active so you do not see both. Received files
+and incoming pair requests also post notifications.
+
+## Clipboard
+
+The GTK app sets and watches the desktop clipboard. When the app is not
+running, the daemon sets phone clipboard text with `wl-copy` (Wayland) or
+`xclip` (X11) and, on X11, polls the clipboard once a second to send desktop
+changes to the phone. `clipboard_sync` controls the directions.

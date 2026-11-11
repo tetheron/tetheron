@@ -209,10 +209,10 @@ Properties
 Methods
 - `SetDnd(s filter)`
 - `RingPhone(b start)`
-- `SendClipboard(s text)`
+- `SendClipboard(s text)` — called by the GTK app on every desktop clipboard change (and by the daemon's X11 poller while the app is closed).
 
 Signals
-- `ClipboardReceived(s text)` — the GTK app sets the desktop clipboard (ADR-0013).
+- `ClipboardReceived(s text)` — the GTK app sets the desktop clipboard; when the app is not on the bus the daemon sets it itself with `wl-copy`/`xclip` (ADR-0013 amendment).
 - `ShareReceived(s text, s url, b open)`
 
 ### `org.tether.Device1` — files (`files`)

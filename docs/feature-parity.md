@@ -23,21 +23,21 @@ works on any phone.
 | Dismiss sync | Dismiss on PC removes on phone and vice versa | no | `NotificationDismiss` both ways via `NotificationClosed` and `NotificationRemoved` | normal | M1 | done (verified 2026-11-08) |
 | Open on phone | Clicking a notification opens the app on the phone (or in mirroring when available) | partly (mirroring part) | `index = -1` fires the content intent; opens in mirror window in enhanced tier | normal (open on phone) / enhanced (open in mirror) | M1 / M4 | done (verified 2026-11-08) / planned |
 | Notification icons and app icons | App icon and large icon shown | no | Icons sent as PNG blobs by SHA-256 hash, cached on desktop | normal | M1 | done (verified 2026-11-08) |
-| Badges / unread counts | Unread badge counts on the Phone Link taskbar icon and per app | no | Tray icon badge (SNI tooltip/overlay) and per-device unread count in the app | normal | M1 (count) / M2 (per app) | done (verified 2026-11-08) / in progress |
+| Badges / unread counts | Unread badge counts on the Phone Link taskbar icon and per app | no | Tray icon badge (SNI tooltip/overlay) and per-device unread count in the app | normal | M1 (count) / M2 (per app) | done (verified 2026-11-08) / planned |
 | OTP / 2FA codes on Android 15+ | Delivered (Link to Windows is CDM-associated) | no | CDM association exempts Tether from OTP redaction; enhanced tier can additionally grant `RECEIVE_SENSITIVE_NOTIFICATIONS` | normal | M1 | done (verified 2026-11-08) |
-| Do-not-disturb aware delivery | Quiet when phone DND is on | no | Honour phone DND flag; desktop-side quiet hours | normal | M2 | in progress (M2 started 2026-11-08) |
+| Do-not-disturb aware delivery | Quiet when phone DND is on | no | Honour phone DND flag; desktop-side quiet hours | normal | M2 | planned (deferred from M2) |
 
 ## Messages
 
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
-| SMS threads and history | Thread list, conversation view, ~30 days of history initially | no | Full history (configurable, default unlimited) from the SMS/MMS providers; SQLite cache on desktop | normal | M2 | in progress (M2 started 2026-11-08) |
-| Send/receive SMS | Yes, non-default SMS app, multi-SIM selection | no | `SmsManager` multipart send per SIM; receive via providers + broadcasts ([ADR-0011](adr/0011-sms-non-default-app.md)) | normal | M2 | in progress (M2 started 2026-11-08) |
-| MMS with attachments | Send/receive images, group MMS | no | PDU encode/decode, attachments via secondary streams | normal | M2 | in progress (M2 started 2026-11-08) |
-| Contact names and photos | Resolved from phone contacts | no | vCard delta sync with photo blobs; autocomplete in composer | normal | M2 | in progress (M2 started 2026-11-08) |
-| Mark read / delete from PC | Not synced back to phone (non-default app) | no | Same limitation; desktop keeps its own read state | normal | M2 | in progress (documented gap) |
+| SMS threads and history | Thread list, conversation view, ~30 days of history initially | no | Full history (configurable, default unlimited) from the SMS/MMS providers; SQLite cache on desktop | normal | M2 | done (verified 2026-11-11) |
+| Send/receive SMS | Yes, non-default SMS app, multi-SIM selection | no | `SmsManager` multipart send per SIM; receive via providers + broadcasts ([ADR-0011](adr/0011-sms-non-default-app.md)) | normal | M2 | done (verified 2026-11-11) |
+| MMS with attachments | Send/receive images, group MMS | no | PDU encode/decode, attachments via secondary streams | normal | M2 | partial (0.2.0: receive and attachment fetch verified; send untested on a carrier) |
+| Contact names and photos | Resolved from phone contacts | no | vCard delta sync with photo blobs; autocomplete in composer | normal | M2 | done (verified 2026-11-11) |
+| Mark read / delete from PC | Not synced back to phone (non-default app) | no | Same limitation; desktop keeps its own read state | normal | M2 | done (documented gap) |
 | RCS chats | Only Samsung Messages RCS via partnership | yes | No third-party RCS API; RCS reaches the desktop as notifications with inline reply only | n/a | - | n/a |
-| Emoji / GIF picker | Emoji and GIF (Tenor) picker | no | GTK emoji chooser; no GIF service (no cloud) | normal | M2 | in progress (M2 started 2026-11-08) |
+| Emoji / GIF picker | Emoji and GIF (Tenor) picker | no | GTK emoji chooser; no GIF service (no cloud) | normal | M2 | done (0.2.0, emoji; no GIF service) |
 
 ## Calls
 
@@ -55,11 +55,11 @@ works on any phone.
 
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
-| Photos gallery | 2000 most recent photos and screenshots; open, copy, save, share, delete (delete on phone) | no | MediaStore query, lazy thumbnails, infinite scroll, no 2000 cap (configurable); delete with confirm (Android 14 delete request unless `MANAGE_EXTERNAL_STORAGE`) | normal | M2 | in progress (M2 started 2026-11-08) |
-| Drag photos to PC apps | Drag from gallery into Explorer/apps | no | `GtkDragSource` with on-demand fetch to a temp file | normal | M2 | in progress (M2 started 2026-11-08) |
+| Photos gallery | 2000 most recent photos and screenshots; open, copy, save, share, delete (delete on phone) | no | MediaStore query, lazy thumbnails, infinite scroll, no 2000 cap (configurable); delete with confirm (Android 14 delete request unless `MANAGE_EXTERNAL_STORAGE`) | normal | M2 | done (verified 2026-11-11) |
+| Drag photos to PC apps | Drag from gallery into Explorer/apps | no | `GtkDragSource` with on-demand fetch to a temp file | normal | M2 | done (0.2.0, not yet verified on device) |
 | Phone storage in File Explorer | Browse phone storage in Explorer, 30-day trash | yes (Samsung, HONOR) | FUSE mount at `~/Tether/<phone>` with file-manager bookmark; trash semantics | normal (`MANAGE_EXTERNAL_STORAGE`) / SAF fallback | M5 | planned |
-| Send files PC to phone | Via Windows share sheet / drag onto Phone Link | partly (drag-drop OEM-gated) | File chooser, drop target on device page and tray; `FileOffer` + streams | normal | M2 | in progress (M2 started 2026-11-08) |
-| Send files phone to PC | Link to Windows share-sheet target | no | Android share-sheet target → chosen PC → `~/Downloads/Tether/` | normal | M2 | in progress (M2 started 2026-11-08) |
+| Send files PC to phone | Via Windows share sheet / drag onto Phone Link | partly (drag-drop OEM-gated) | File chooser, drop target on device page and tray; `FileOffer` + streams | normal | M2 | done (verified 2026-11-11) |
+| Send files phone to PC | Link to Windows share-sheet target | no | Android share-sheet target → chosen PC → `~/Downloads/Tether/` | normal | M2 | done (0.2.0, not yet verified on device) |
 | Drag and drop between phone screen and PC | Drag files into/out of the mirrored or streamed phone window | yes | Drop onto mirror window → push file and open share; drag out of mirrored app not planned | enhanced | M4 | planned |
 
 ## Screen, apps and input
@@ -77,9 +77,9 @@ works on any phone.
 
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
-| Clipboard PC to phone | Cross-device copy/paste | yes | `Clipboard` message → `ClipboardManager.setPrimaryClip` | normal | M2 | in progress (M2 started 2026-11-08) |
-| Clipboard phone to PC (manual) | n/a on non-OEM phones | - | Quick Settings tile, share-sheet target and a notification action send the current clipboard | normal | M2 | in progress (M2 started 2026-11-08) |
-| Clipboard phone to PC (automatic) | Cross-device copy/paste | yes | Shell helper reads clipboard as `shell` and pushes on change | enhanced | M4 | planned |
+| Clipboard PC to phone | Cross-device copy/paste | yes | `Clipboard` message → `ClipboardManager.setPrimaryClip` | normal | M2 | done (verified 2026-11-11) |
+| Clipboard phone to PC (manual) | n/a on non-OEM phones | - | Quick Settings tile, share-sheet target and a notification action send the current clipboard | normal | M2 | done (0.2.0, not yet verified on device) |
+| Clipboard phone to PC (automatic) | Cross-device copy/paste | yes | One-time adb grants (`READ_LOGS`, `SYSTEM_ALERT_WINDOW`): the app watches ClipboardService's access-denied log line and reads the clip from an invisible activity (KDE Connect technique); shell helper later | enhanced (one-time adb grant) | M2 | done (verified 2026-11-11) |
 | Instant Hotspot | One-click phone hotspot from the PC Wi-Fi list | yes | Spike: shell `cmd wifi start-softap`/`svc`; fallback: deep link to hotspot settings + push saved hotspot credentials to NetworkManager | enhanced | M5 | planned (spike) |
 | Cross Device Resume / continue browsing | "Continue browsing" hand-off; 2025 Cross Device Resume for partner apps (Spotify, WhatsApp) | yes (partner/OEM) | "Continue on PC" share target and browser URL hand-off with an app mapping; "Open on phone" for URLs | normal | M5 | planned (partial parity) |
 | Connected camera / phone as webcam | Windows 11 "Mobile devices": use the phone as a webcam, switch camera, effects | no | `CameraStart` → video stream → `v4l2loopback` device; foreground camera service on phone | normal (FGS `camera`) | M4 | planned |
@@ -89,12 +89,12 @@ works on any phone.
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | Battery level and charging | Shown in header | no | `Battery` on change; app header + tray; low-battery desktop alert (Tether extra) | normal | M1 | done (verified 2026-11-08) |
-| Signal strength, Wi-Fi, SIM | Shown in header | no | `Connectivity` per SIM + Wi-Fi | normal | M2 | in progress (M2 started 2026-11-08) |
-| Media controls | Play/pause/next/prev, volume, album art for active sessions | no | `MediaSessions` → MPRIS player per device so desktop media keys/applets work; volume control | normal | M2 | in progress (M2 started 2026-11-08) |
-| Do not disturb toggle | Yes | no | `SetDnd` via `NotificationManager.setInterruptionFilter` | normal | M2 | in progress (M2 started 2026-11-08) |
-| Phone volume | Yes | no | `SetPhoneVolume` for music/ring/call streams | normal | M2 | in progress (M2 started 2026-11-08) |
-| Find my phone / ring | No (not in Phone Link) | - | `RingPhone`: alarm-stream ringtone + vibrate + stop screen (Tether extra) | normal | M2 | in progress (M2 started 2026-11-08) |
-| Wallpaper in header | Phone wallpaper shown as header art | no | Optional; needs storage permission on Android 13+; low priority cosmetic | normal | M2 | in progress (M2 started 2026-11-08) |
+| Signal strength, Wi-Fi, SIM | Shown in header | no | `Connectivity` per SIM + Wi-Fi | normal | M2 | done (verified 2026-11-11) |
+| Media controls | Play/pause/next/prev, volume, album art for active sessions | no | `MediaSessions` → MPRIS player per device so desktop media keys/applets work; volume control | normal | M2 | done (0.2.0; MPRIS verified over D-Bus, not yet with a playing phone) |
+| Do not disturb toggle | Yes | no | `SetDnd` via `NotificationManager.setInterruptionFilter` | normal | M2 | done (verified 2026-11-11) |
+| Phone volume | Yes | no | `SetPhoneVolume` for music/ring/call streams | normal | M2 | done (verified 2026-11-11) |
+| Find my phone / ring | No (not in Phone Link) | - | `RingPhone`: alarm-stream ringtone + vibrate + stop screen (Tether extra) | normal | M2 | done (0.2.0, not yet verified on device) |
+| Wallpaper in header | Phone wallpaper shown as header art | no | Optional; needs storage permission on Android 13+; low priority cosmetic | normal | M2 | planned (deferred from M2) |
 | Start-menu / Mobile devices panel analogue | Windows 11 Start panel: battery, recent photos, messages at a glance | no | GTK device page + tray menu (M1); GNOME Shell extension quick-settings panel (M5) | normal | M1 / M5 | done (verified 2026-11-08) / planned |
 | Device info (model, OS) | Yes | no | `DeviceInfo` shown in device page | normal | M1 | done (verified 2026-11-08) |
 
