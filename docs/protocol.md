@@ -286,7 +286,9 @@ answered within 60 s is cancelled by the sender.
 ### Photos (`photos`)
 
 `MediaQuery{request_id, kind, limit ≤ 500, before_ms, album}` →
-`MediaItems{request_id, items (newest first), more}`.
+`MediaItems{request_id, items (newest first), more}`. `before_ms` is inclusive
+(`date_ms <= before_ms`) so items that share the boundary timestamp are never
+skipped between pages; the desktop de-duplicates items by `id`.
 `ThumbnailRequest{id, max_px}` → `Thumbnail{id, max_px, mime, data ≤ 256 KiB}`;
 the desktop caches thumbnails per device and id. `MediaFetch{request_id, id}` →
 `StreamOpen{MEDIA, ref_id = request_id, size, name, mime}` or `TransferCancel`.

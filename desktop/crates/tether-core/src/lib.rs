@@ -21,25 +21,41 @@ pub mod identity;
 pub mod pairing;
 pub mod paths;
 pub mod session;
+pub mod streams;
 pub mod tls;
 pub mod trust;
 
 pub use crate::core::{Core, CoreConfig};
 pub use device::{
-    BatteryState, Device, DeviceInfoState, DeviceKind, Event, Notification, PairState,
+    BatteryState, Device, DeviceInfoState, DeviceKind, Event, Notification, PairState, PeerRequest,
 };
 pub use error::{Error, Result};
 pub use identity::{fingerprint_of, Identity};
 pub use paths::Paths;
+pub use streams::{ExpectedStream, OutgoingStream, StreamCounts, StreamDirection, StreamSource};
 pub use trust::{TrustStore, TrustedDevice};
 
-/// Capabilities advertised by this implementation in `Hello`.
+/// Capabilities advertised by this implementation in `Hello`
+/// (docs/protocol.md "Capabilities"; keep in sync with the Android `Protocol.kt`).
 pub const CAPABILITIES: &[&str] = &[
     "battery",
     "deviceinfo",
     "notifications",
     "notifications.reply",
     "blobs",
+    "disconnect",
+    "streams",
+    "messages",
+    "messages.mms",
+    "contacts",
+    "media",
+    "volume",
+    "dnd",
+    "ring",
+    "connectivity",
+    "clipboard",
+    "files",
+    "photos",
 ];
 
 /// Current time as Unix milliseconds.

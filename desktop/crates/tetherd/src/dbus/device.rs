@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `/org/tether/Devices/<id>` — `org.tether.Device1`.
+//! `/org/tether/Devices/<id>` — `org.tether.Device1` (docs/dbus-api.md).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -8,8 +8,11 @@ use tether_core::{Core, Device, Notification};
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedValue, Value};
 
+use super::dicts::{contact_dict, Dict};
 use super::KnownPackages;
 use crate::config::ConfigStore;
+use crate::features::misc::{dnd_filter_str, sim_tuples};
+use crate::features::{lock, DeviceState, Features};
 
 /// Per-device interface implementation.
 pub struct DeviceIface {
@@ -17,21 +20,39 @@ pub struct DeviceIface {
     id: String,
     config: Arc<ConfigStore>,
     packages: KnownPackages,
+    features: Arc<Features>,
 }
 
 impl DeviceIface {
     /// New device object.
-    pub fn new(core: Core, id: String, config: Arc<ConfigStore>, packages: KnownPackages) -> Self {
+    pub fn new(
+        core: Core,
+        id: String,
+        config: Arc<ConfigStore>,
+        packages: KnownPackages,
+        features: Arc<Features>,
+    ) -> Self {
         Self {
             core,
             id,
             config,
             packages,
+            features,
         }
     }
 
     fn dev(&self) -> Option<Device> {
         self.core.device(&self.id)
+    }
+
+    /// Feature state (opens the cache on first use).
+    fn state(&self) -> zbus::fdo::Result<Arc<DeviceState>> {
+        self.features.device(&self.id).map_err(failed)
+    }
+
+    /// Feature state only if already open (property getters must stay cheap).
+    fn state_if_open(&self) -> Option<Arc<DeviceState>> {
+        self.features.device_if_open(&self.id)
     }
 }
 
@@ -96,6 +117,8 @@ pub fn notification_dict(n: &Notification) -> HashMap<String, OwnedValue> {
 
 #[zbus::interface(name = "org.tether.Device1")]
 impl DeviceIface {
+    // ----- identity and connection -----------------------------------------
+
     #[zbus(property)]
     fn id(&self) -> String {
         self.id.clone()
@@ -196,6 +219,12 @@ impl DeviceIface {
         self.dev().map(|d| d.last_seen).unwrap_or(0)
     }
 
+    /// Auto-reconnect paused after a Disconnect from either side (ADR-0012).
+    #[zbus(property)]
+    fn held(&self) -> bool {
+        self.dev().is_some_and(|d| d.held)
+    }
+
     /// We initiate; `PairingSas` is set once the peer answers.
     async fn request_pair(&self) -> zbus::fdo::Result<()> {
         self.core.request_pair(&self.id).await.map_err(failed)
@@ -216,15 +245,17 @@ impl DeviceIface {
         self.core.unpair(&self.id).map_err(failed)
     }
 
-    /// Dial known addresses now.
+    /// Dial known addresses now (clears a hold).
     fn connect(&self) -> zbus::fdo::Result<()> {
         self.core.connect(&self.id).map_err(failed)
     }
 
-    /// Close the session.
+    /// Send `Disconnect{hold_seconds = 0}`, close and hold.
     fn disconnect(&self) -> zbus::fdo::Result<()> {
         self.core.disconnect(&self.id).map_err(failed)
     }
+
+    // ----- notifications ---------------------------------------------------
 
     /// Currently visible notifications (blocked packages omitted).
     fn get_notifications(&self) -> Vec<HashMap<String, OwnedValue>> {
@@ -289,6 +320,315 @@ impl DeviceIface {
         });
     }
 
+    // ----- messages --------------------------------------------------------
+
+    /// Conversations newest first; `limit = 0` = all.
+    fn get_conversations(&self, limit: u32, offset: u32) -> zbus::fdo::Result<Vec<Dict>> {
+        let st = self.state()?;
+        Ok(self.features.conversations(&st, limit, offset))
+    }
+
+    /// Messages of a thread newest first; `before_ms = 0` = newest page.
+    fn get_messages(
+        &self,
+        thread_id: String,
+        before_ms: u64,
+        limit: u32,
+    ) -> zbus::fdo::Result<Vec<Dict>> {
+        let st = self.state()?;
+        Ok(self.features.messages(&st, &thread_id, before_ms, limit))
+    }
+
+    /// One message (empty dict when unknown).
+    fn get_message(&self, message_id: String) -> zbus::fdo::Result<Dict> {
+        let st = self.state()?;
+        Ok(self.features.message(&st, &message_id))
+    }
+
+    /// Send an SMS/MMS; the result arrives as `MessageSendResult`.
+    async fn send_message(
+        &self,
+        addresses: Vec<String>,
+        body: String,
+        sub_id: i32,
+        attachment_paths: Vec<String>,
+    ) -> zbus::fdo::Result<String> {
+        let st = self.state()?;
+        self.features
+            .send_message(&st, addresses, body, sub_id, attachment_paths)
+            .await
+            .map_err(failed)
+    }
+
+    /// Desktop-local read state.
+    async fn mark_thread_read(&self, thread_id: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .mark_thread_read(&st, &thread_id)
+            .await
+            .map_err(failed)
+    }
+
+    /// Cached attachment path, or `""` and later `AttachmentReady`.
+    async fn request_attachment(&self, part_id: String) -> zbus::fdo::Result<String> {
+        let st = self.state()?;
+        self.features
+            .request_attachment(&st, &part_id)
+            .await
+            .map_err(failed)
+    }
+
+    /// Force a `ConversationsRequest` now.
+    async fn refresh_messages(&self) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        if !self.features.active(&self.id, "messages") {
+            return Err(failed(
+                "device is not connected or does not support messages",
+            ));
+        }
+        self.features.start_messages_sync(&st).await;
+        Ok(())
+    }
+
+    /// Body search.
+    fn search_messages(&self, query: String, limit: u32) -> zbus::fdo::Result<Vec<Dict>> {
+        let st = self.state()?;
+        Ok(self.features.search_messages(&st, &query, limit))
+    }
+
+    // ----- contacts --------------------------------------------------------
+
+    /// All cached contacts sorted by display name.
+    fn get_contacts(&self) -> zbus::fdo::Result<Vec<Dict>> {
+        let st = self.state()?;
+        Ok(self
+            .features
+            .contacts(&st)
+            .iter()
+            .map(contact_dict)
+            .collect())
+    }
+
+    /// Contact for a phone number or email (empty dict if none).
+    fn lookup_contact(&self, address: String) -> zbus::fdo::Result<Dict> {
+        let st = self.state()?;
+        Ok(self
+            .features
+            .lookup_contact(&st, &address)
+            .map(|c| contact_dict(&c))
+            .unwrap_or_default())
+    }
+
+    /// Re-request contacts now.
+    async fn refresh_contacts(&self) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        if !self.features.active(&self.id, "contacts") {
+            return Err(failed(
+                "device is not connected or does not support contacts",
+            ));
+        }
+        lock(&st.contacts).syncing = false;
+        self.features.start_contacts_sync(&st).await;
+        Ok(())
+    }
+
+    // ----- media and volume ------------------------------------------------
+
+    /// Media sessions, first = active.
+    fn get_media_sessions(&self) -> Vec<Dict> {
+        self.state_if_open()
+            .map(|st| self.features.media_sessions(&st))
+            .unwrap_or_default()
+    }
+
+    /// `action` ∈ `play|pause|toggle|next|prev|stop|seek`.
+    fn media_command(
+        &self,
+        session_id: String,
+        action: String,
+        position_ms: u64,
+    ) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .media_command(&st, &session_id, &action, position_ms)
+            .map_err(failed)
+    }
+
+    /// `(stream, level, max, muted)`.
+    fn get_volumes(&self) -> Vec<(String, u32, u32, bool)> {
+        self.state_if_open()
+            .map(|st| self.features.volumes(&st))
+            .unwrap_or_default()
+    }
+
+    /// Set a stream's level.
+    fn set_volume(&self, stream: String, level: u32) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .set_volume(&st, &stream, level)
+            .map_err(failed)
+    }
+
+    // ----- status and controls --------------------------------------------
+
+    #[zbus(property)]
+    fn dnd_filter(&self) -> String {
+        self.state_if_open()
+            .and_then(|st| {
+                lock(&st.misc)
+                    .dnd
+                    .as_ref()
+                    .map(|d| dnd_filter_str(d.filter))
+            })
+            .unwrap_or("unknown")
+            .to_string()
+    }
+
+    #[zbus(property)]
+    fn dnd_can_change(&self) -> bool {
+        self.state_if_open()
+            .is_some_and(|st| lock(&st.misc).dnd.as_ref().is_some_and(|d| d.can_change))
+    }
+
+    #[zbus(property)]
+    fn sims(&self) -> Vec<(i32, String, String, u32, bool)> {
+        self.state_if_open()
+            .map(|st| sim_tuples(&lock(&st.misc).connectivity))
+            .unwrap_or_default()
+    }
+
+    #[zbus(property)]
+    fn wifi_ssid(&self) -> String {
+        self.state_if_open()
+            .and_then(|st| {
+                lock(&st.misc)
+                    .connectivity
+                    .as_ref()
+                    .map(|c| c.wifi_ssid.clone())
+            })
+            .unwrap_or_default()
+    }
+
+    #[zbus(property)]
+    fn wifi_level(&self) -> i32 {
+        self.state_if_open()
+            .and_then(|st| {
+                lock(&st.misc)
+                    .connectivity
+                    .as_ref()
+                    .map(|c| c.wifi_level.clamp(-1, 4))
+            })
+            .unwrap_or(-1)
+    }
+
+    #[zbus(property)]
+    fn airplane_mode(&self) -> bool {
+        self.state_if_open().is_some_and(|st| {
+            lock(&st.misc)
+                .connectivity
+                .as_ref()
+                .is_some_and(|c| c.airplane_mode)
+        })
+    }
+
+    #[zbus(property)]
+    fn ringing(&self) -> bool {
+        self.state_if_open()
+            .is_some_and(|st| lock(&st.misc).ringing)
+    }
+
+    #[zbus(property)]
+    fn last_clipboard(&self) -> String {
+        self.state_if_open()
+            .map(|st| lock(&st.misc).last_clipboard.clone())
+            .unwrap_or_default()
+    }
+
+    /// `filter` ∈ `all|priority|alarms|none`.
+    fn set_dnd(&self, filter: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features.set_dnd(&st, &filter).map_err(failed)
+    }
+
+    /// Find my phone.
+    async fn ring_phone(&self, start: bool) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features.ring_phone(&st, start).await.map_err(failed)
+    }
+
+    /// Send text to the phone's clipboard.
+    fn send_clipboard(&self, text: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features.send_clipboard(&st, &text).map_err(failed)
+    }
+
+    // ----- files -----------------------------------------------------------
+
+    /// Offer files; returns the transfer id.
+    async fn send_files(&self, paths: Vec<String>) -> zbus::fdo::Result<String> {
+        let st = self.state()?;
+        self.features.send_files(&st, paths).await.map_err(failed)
+    }
+
+    /// Cancel a transfer in either direction.
+    async fn cancel_transfer(&self, transfer_id: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .cancel_transfer(&st, &transfer_id)
+            .await
+            .map_err(failed)
+    }
+
+    /// Active and recently finished transfers (last 20).
+    fn get_transfers(&self) -> zbus::fdo::Result<Vec<Dict>> {
+        let st = self.state()?;
+        Ok(self.features.transfers(&st))
+    }
+
+    // ----- photos ----------------------------------------------------------
+
+    /// Items from the index (filled from the phone on demand).
+    fn get_media_items(
+        &self,
+        kind: String,
+        limit: u32,
+        before_ms: u64,
+        album: String,
+    ) -> zbus::fdo::Result<(Vec<Dict>, bool)> {
+        let st = self.state()?;
+        Ok(self
+            .features
+            .media_items(&st, &kind, limit, before_ms, &album))
+    }
+
+    /// Cached thumbnail path or `""` and later `ThumbnailReady`.
+    fn request_thumbnail(&self, id: String, max_px: u32) -> zbus::fdo::Result<String> {
+        let st = self.state()?;
+        self.features
+            .request_thumbnail(&st, &id, max_px)
+            .map_err(failed)
+    }
+
+    /// Download the original into the daemon cache; `MediaFetched` carries the path.
+    fn fetch_media(&self, id: String) -> zbus::fdo::Result<String> {
+        let st = self.state()?;
+        self.features.fetch_media(&st, &id).map_err(failed)
+    }
+
+    /// Delete items on the phone; `MediaDeleted` follows (twice when confirmation is needed).
+    fn delete_media(&self, ids: Vec<String>) -> zbus::fdo::Result<String> {
+        let st = self.state()?;
+        self.features.delete_media(&st, ids).map_err(failed)
+    }
+
+    /// Album names in the index.
+    fn get_albums(&self) -> zbus::fdo::Result<Vec<String>> {
+        let st = self.state()?;
+        Ok(self.features.albums(&st))
+    }
+
+    // ----- signals ---------------------------------------------------------
+
     #[zbus(signal)]
     async fn notification_posted(
         emitter: &SignalEmitter<'_>,
@@ -306,5 +646,89 @@ impl DeviceIface {
         emitter: &SignalEmitter<'_>,
         success: bool,
         reason: String,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn conversations_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn message_added(emitter: &SignalEmitter<'_>, message: Dict) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn message_removed(emitter: &SignalEmitter<'_>, message_id: String) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn message_send_result(
+        emitter: &SignalEmitter<'_>,
+        request_id: String,
+        ok: bool,
+        error: String,
+        message_id: String,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn attachment_ready(
+        emitter: &SignalEmitter<'_>,
+        part_id: String,
+        path: String,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn contacts_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn media_sessions_changed(
+        emitter: &SignalEmitter<'_>,
+        sessions: Vec<Dict>,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn volumes_changed(
+        emitter: &SignalEmitter<'_>,
+        volumes: Vec<(String, u32, u32, bool)>,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn clipboard_received(emitter: &SignalEmitter<'_>, text: String) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn share_received(
+        emitter: &SignalEmitter<'_>,
+        text: String,
+        url: String,
+        open: bool,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn transfer_updated(emitter: &SignalEmitter<'_>, transfer: Dict) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn file_received(emitter: &SignalEmitter<'_>, path: String) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn media_items_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn thumbnail_ready(
+        emitter: &SignalEmitter<'_>,
+        id: String,
+        path: String,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn media_fetched(
+        emitter: &SignalEmitter<'_>,
+        request_id: String,
+        id: String,
+        path: String,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn media_deleted(
+        emitter: &SignalEmitter<'_>,
+        request_id: String,
+        deleted: Vec<String>,
+        failed: Vec<String>,
+        needs_confirmation: bool,
     ) -> zbus::Result<()>;
 }

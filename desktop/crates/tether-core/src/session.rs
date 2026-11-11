@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use tether_proto::v1::{envelope::Msg, Hello, Ping};
+use tether_proto::v1::{envelope::Msg, Hello, Ping, StreamOpen};
 use tokio::io::{AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::TcpStream;
 use tokio::sync::mpsc;
@@ -140,20 +140,38 @@ pub(crate) struct Established {
     seq: SeqCounter,
 }
 
-/// Fingerprint the peer, send our `Hello`, read and validate theirs.
-pub(crate) async fn handshake(
-    stream: TlsStream<TcpStream>,
+/// An inbound secondary stream: the peer sent `StreamOpen` instead of `Hello`
+/// (docs/protocol.md "Secondary streams"). Raw bytes follow on `stream`.
+pub(crate) struct InboundStream {
+    /// Fingerprint of the dialler's certificate.
+    pub peer_id: String,
+    /// The header frame.
+    pub open: StreamOpen,
+    /// The TLS connection, positioned at the first payload byte.
+    pub stream: TlsStream<TcpStream>,
+    /// Remote socket address.
+    pub remote: SocketAddr,
+}
+
+/// What an accepted connection turned out to be.
+pub(crate) enum Inbound {
+    /// A control connection (`Hello` exchanged).
+    Session(Established),
+    /// A secondary stream.
+    Stream(Box<InboundStream>),
+}
+
+/// We dialled: fingerprint the peer, send our `Hello`, read and validate theirs.
+pub(crate) async fn handshake_outbound(
+    mut stream: TlsStream<TcpStream>,
     our_hello: Hello,
-    direction: Direction,
     remote: SocketAddr,
     session_id: u64,
 ) -> Result<Established> {
     let (fp, cert) = peer_fingerprint(stream.get_ref().1)?;
-    let (mut reader, mut writer) = tokio::io::split(stream);
     let mut seq = SeqCounter::new();
-    write_frame(&mut writer, &envelope(seq.advance(), Msg::Hello(our_hello))).await?;
-
-    let env = tokio::time::timeout(HELLO_TIMEOUT, read_frame(&mut reader))
+    write_frame(&mut stream, &envelope(seq.advance(), Msg::Hello(our_hello))).await?;
+    let env = tokio::time::timeout(HELLO_TIMEOUT, read_frame(&mut stream))
         .await
         .map_err(|_| Error::HandshakeTimeout)??;
     let hello = match env.msg {
@@ -165,6 +183,71 @@ pub(crate) async fn handshake(
             )))
         }
     };
+    finish_handshake(
+        stream,
+        hello,
+        fp,
+        cert,
+        seq,
+        Direction::Outbound,
+        remote,
+        session_id,
+    )
+}
+
+/// The peer dialled: read its first frame before answering. A `Hello` starts a
+/// session (we reply with ours); a `StreamOpen` is a secondary stream and gets
+/// no `Hello` back.
+pub(crate) async fn accept_inbound(
+    mut stream: TlsStream<TcpStream>,
+    our_hello: Hello,
+    remote: SocketAddr,
+    session_id: u64,
+) -> Result<Inbound> {
+    let (fp, cert) = peer_fingerprint(stream.get_ref().1)?;
+    let env = tokio::time::timeout(HELLO_TIMEOUT, read_frame(&mut stream))
+        .await
+        .map_err(|_| Error::HandshakeTimeout)??;
+    match env.msg {
+        Some(Msg::Hello(hello)) => {
+            let mut seq = SeqCounter::new();
+            write_frame(&mut stream, &envelope(seq.advance(), Msg::Hello(our_hello))).await?;
+            finish_handshake(
+                stream,
+                hello,
+                fp,
+                cert,
+                seq,
+                Direction::Inbound,
+                remote,
+                session_id,
+            )
+            .map(Inbound::Session)
+        }
+        Some(Msg::StreamOpen(open)) => Ok(Inbound::Stream(Box::new(InboundStream {
+            peer_id: fp,
+            open,
+            stream,
+            remote,
+        }))),
+        other => Err(Error::Protocol(format!(
+            "expected Hello or StreamOpen as first frame, got {}",
+            msg_name(other.as_ref())
+        ))),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn finish_handshake(
+    stream: TlsStream<TcpStream>,
+    hello: Hello,
+    fp: String,
+    cert: Vec<u8>,
+    seq: SeqCounter,
+    direction: Direction,
+    remote: SocketAddr,
+    session_id: u64,
+) -> Result<Established> {
     if hello.protocol_version != tether_proto::PROTOCOL_VERSION {
         return Err(Error::Protocol(format!(
             "unsupported protocol version {}",
@@ -190,6 +273,7 @@ pub(crate) async fn handshake(
         capabilities: hello.capabilities,
         app_version: hello.app_version,
     };
+    let (reader, writer) = tokio::io::split(stream);
     let (tx, rx) = mpsc::unbounded_channel();
     let handle = Arc::new(SessionHandle {
         id: session_id,
@@ -304,6 +388,7 @@ pub fn msg_name(msg: Option<&Msg>) -> &'static str {
         Some(Msg::Hello(_)) => "Hello",
         Some(Msg::Ping(_)) => "Ping",
         Some(Msg::Pong(_)) => "Pong",
+        Some(Msg::Disconnect(_)) => "Disconnect",
         Some(Msg::PairRequest(_)) => "PairRequest",
         Some(Msg::PairResponse(_)) => "PairResponse",
         Some(Msg::PairConfirm(_)) => "PairConfirm",
@@ -318,5 +403,93 @@ pub fn msg_name(msg: Option<&Msg>) -> &'static str {
         Some(Msg::BlobRequest(_)) => "BlobRequest",
         Some(Msg::Blob(_)) => "Blob",
         Some(Msg::StreamOpen(_)) => "StreamOpen",
+        Some(Msg::ConversationsRequest(_)) => "ConversationsRequest",
+        Some(Msg::ConversationList(_)) => "ConversationList",
+        Some(Msg::MessagesRequest(_)) => "MessagesRequest",
+        Some(Msg::Messages(_)) => "Messages",
+        Some(Msg::MessageEvent(_)) => "MessageEvent",
+        Some(Msg::SendMessage(_)) => "SendMessage",
+        Some(Msg::SendMessageResult(_)) => "SendMessageResult",
+        Some(Msg::AttachmentRequest(_)) => "AttachmentRequest",
+        Some(Msg::ContactsRequest(_)) => "ContactsRequest",
+        Some(Msg::ContactsDelta(_)) => "ContactsDelta",
+        Some(Msg::ContactsChanged(_)) => "ContactsChanged",
+        Some(Msg::MediaSessions(_)) => "MediaSessions",
+        Some(Msg::MediaCommand(_)) => "MediaCommand",
+        Some(Msg::PhoneVolume(_)) => "PhoneVolume",
+        Some(Msg::SetPhoneVolume(_)) => "SetPhoneVolume",
+        Some(Msg::DndState(_)) => "DndState",
+        Some(Msg::SetDnd(_)) => "SetDnd",
+        Some(Msg::RingPhone(_)) => "RingPhone",
+        Some(Msg::Connectivity(_)) => "Connectivity",
+        Some(Msg::Clipboard(_)) => "Clipboard",
+        Some(Msg::ShareText(_)) => "ShareText",
+        Some(Msg::FileOffer(_)) => "FileOffer",
+        Some(Msg::FileAccept(_)) => "FileAccept",
+        Some(Msg::TransferProgress(_)) => "TransferProgress",
+        Some(Msg::TransferCancel(_)) => "TransferCancel",
+        Some(Msg::MediaQuery(_)) => "MediaQuery",
+        Some(Msg::MediaItems(_)) => "MediaItems",
+        Some(Msg::ThumbnailRequest(_)) => "ThumbnailRequest",
+        Some(Msg::Thumbnail(_)) => "Thumbnail",
+        Some(Msg::MediaFetch(_)) => "MediaFetch",
+        Some(Msg::MediaDelete(_)) => "MediaDelete",
+        Some(Msg::MediaDeleteResult(_)) => "MediaDeleteResult",
+        Some(Msg::MediaChanged(_)) => "MediaChanged",
+    }
+}
+
+/// Capability a frame requires from the peer before we send it (`None` = always allowed).
+pub fn required_capability(msg: &Msg) -> Option<&'static str> {
+    Some(match msg {
+        Msg::Hello(_)
+        | Msg::Ping(_)
+        | Msg::Pong(_)
+        | Msg::PairRequest(_)
+        | Msg::PairResponse(_)
+        | Msg::PairConfirm(_)
+        | Msg::PairReject(_)
+        | Msg::Unpair(_)
+        | Msg::StreamOpen(_) => return None,
+        Msg::Disconnect(_) => "disconnect",
+        Msg::DeviceInfo(_) => "deviceinfo",
+        Msg::Battery(_) => "battery",
+        Msg::NotificationPosted(_)
+        | Msg::NotificationRemoved(_)
+        | Msg::NotificationAction(_)
+        | Msg::NotificationDismiss(_) => "notifications",
+        Msg::BlobRequest(_) | Msg::Blob(_) => "blobs",
+        Msg::ConversationsRequest(_)
+        | Msg::ConversationList(_)
+        | Msg::MessagesRequest(_)
+        | Msg::Messages(_)
+        | Msg::MessageEvent(_)
+        | Msg::SendMessage(_)
+        | Msg::SendMessageResult(_) => "messages",
+        Msg::AttachmentRequest(_) => "messages.mms",
+        Msg::ContactsRequest(_) | Msg::ContactsDelta(_) | Msg::ContactsChanged(_) => "contacts",
+        Msg::MediaSessions(_) | Msg::MediaCommand(_) => "media",
+        Msg::PhoneVolume(_) | Msg::SetPhoneVolume(_) => "volume",
+        Msg::DndState(_) | Msg::SetDnd(_) => "dnd",
+        Msg::RingPhone(_) => "ring",
+        Msg::Connectivity(_) => "connectivity",
+        Msg::Clipboard(_) | Msg::ShareText(_) => "clipboard",
+        Msg::FileOffer(_) | Msg::FileAccept(_) => "files",
+        Msg::TransferProgress(_) | Msg::TransferCancel(_) => "streams",
+        Msg::MediaQuery(_)
+        | Msg::MediaItems(_)
+        | Msg::ThumbnailRequest(_)
+        | Msg::Thumbnail(_)
+        | Msg::MediaFetch(_)
+        | Msg::MediaDelete(_)
+        | Msg::MediaDeleteResult(_)
+        | Msg::MediaChanged(_) => "photos",
+    })
+}
+
+impl SessionHandle {
+    /// Whether the peer announced `capability` in its `Hello`.
+    pub fn has_capability(&self, capability: &str) -> bool {
+        self.peer.capabilities.iter().any(|c| c == capability)
     }
 }

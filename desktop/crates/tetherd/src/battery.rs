@@ -54,6 +54,7 @@ mod tests {
             last_seen: 0,
             pair_state: PairState::Paired,
             sas: None,
+            held: false,
         }
     }
 

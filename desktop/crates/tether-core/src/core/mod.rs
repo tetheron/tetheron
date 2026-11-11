@@ -2,12 +2,14 @@
 //! The core engine: owns identity, trust, transport, discovery and the
 //! device registry, and exposes the operations the daemon maps to D-Bus.
 
+mod feature_flow;
 mod net;
 mod notif_flow;
 mod pair_flow;
 mod state;
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -18,16 +20,17 @@ use tokio::sync::{broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
 
-use crate::blobs::BlobCache;
+use crate::blobs::{is_hash, BlobCache};
 use crate::device::{
-    Device, DeviceKind, Event, Notification, PairState, FORGET_AFTER, REACHABLE_WINDOW,
+    Device, DeviceKind, Event, Notification, PairState, PeerRequest, FORGET_AFTER, REACHABLE_WINDOW,
 };
 use crate::discovery::{self, Advert, DiscoveryEvent, DiscoverySource};
 use crate::error::{Error, Result};
 use crate::identity::Identity;
 use crate::pairing::{QrPayload, QrSecret};
 use crate::paths::Paths;
-use crate::session::{FrameHandler, SessionHandle};
+use crate::session::{required_capability, FrameHandler, SessionHandle};
+use crate::streams::{ExpectedStream, OutgoingStream, StreamCounts, StreamManager, WHOLE_TRANSFER};
 use crate::tls::{self, TlsConfigs};
 use crate::trust::TrustStore;
 use crate::{now_ms, CAPABILITIES};
@@ -42,6 +45,11 @@ const DISCOVERY_DIAL_SPACING: Duration = Duration::from_secs(10);
 const MAX_BACKOFF: Duration = Duration::from_secs(60);
 /// `last_seen` is only advanced this often by discovery hits (frames always update it).
 const LAST_SEEN_GRANULARITY_MS: u64 = 10_000;
+/// A peer that sent `Disconnect` closes the connection itself; if it has not
+/// done so after this long we close it.
+const DISCONNECT_GRACE: Duration = Duration::from_secs(5);
+/// Hold reason used for a daemon or app that is exiting (discovery may lift it).
+pub const HOLD_REASON_SHUTDOWN: &str = "shutdown";
 
 /// Static configuration of a [`Core`].
 #[derive(Clone, Debug)]
@@ -114,6 +122,7 @@ pub(crate) struct Inner {
     state: Mutex<State>,
     trust: Mutex<TrustStore>,
     blobs: BlobCache,
+    pub(crate) streams: StreamManager,
     advert_tx: watch::Sender<Advert>,
     cancel: CancellationToken,
     listen_port: u16,
@@ -176,6 +185,7 @@ impl Core {
             state: Mutex::new(state),
             trust: Mutex::new(trust),
             blobs,
+            streams: StreamManager::default(),
             advert_tx,
             cancel: CancellationToken::new(),
             listen_port,
@@ -314,10 +324,25 @@ impl Core {
         Ok(addrs)
     }
 
-    /// Dial a device's known addresses now.
+    /// Our directories.
+    pub fn paths(&self) -> &Paths {
+        &self.inner.cfg.paths
+    }
+
+    /// Dial a device's known addresses now. Clears a hold (ADR-0012).
     pub fn connect(&self, id: &str) -> Result<()> {
-        if self.inner.lock().devices.get(id).is_none() {
-            return Err(Error::UnknownDevice(id.into()));
+        {
+            let mut st = self.inner.lock();
+            let rec = st
+                .devices
+                .record_mut(id)
+                .ok_or_else(|| Error::UnknownDevice(id.into()))?;
+            if rec.release_hold() {
+                info!("hold on {} lifted by Connect", &id[..8]);
+            }
+            rec.backoff = Duration::from_secs(1);
+            rec.next_dial = None;
+            st.devices.changed(id);
         }
         let inner = self.inner.clone();
         let id = id.to_string();
@@ -327,33 +352,133 @@ impl Core {
         Ok(())
     }
 
-    /// Close the device's session and hold off automatic reconnects for a minute.
+    /// User-initiated disconnect (ADR-0012): send `Disconnect{hold_seconds =
+    /// 0, reason = "user"}`, close, and hold (no automatic redials until
+    /// [`Core::connect`], a new pairing or an inbound session from the peer).
+    /// Against a peer without the `disconnect` capability the session is just
+    /// closed and redials back off for a minute.
     pub fn disconnect(&self, id: &str) -> Result<()> {
         let mut st = self.inner.lock();
+        let session = st.session_for(id);
         let rec = st
             .devices
             .record_mut(id)
             .ok_or_else(|| Error::UnknownDevice(id.into()))?;
-        rec.next_dial = Some(Instant::now() + MAX_BACKOFF);
-        rec.backoff = MAX_BACKOFF;
-        if let Some(s) = st.session_for(id) {
-            s.close_after_flush();
+        match session {
+            Some(s) if s.is_paired() && s.has_capability("disconnect") => {
+                s.send(Msg::Disconnect(pb::Disconnect {
+                    hold_seconds: 0,
+                    reason: "user".into(),
+                }));
+                s.close_after_flush();
+                rec.hold(0, "user");
+                info!("disconnected from {} (held)", &id[..8]);
+            }
+            Some(s) => {
+                rec.next_dial = Some(Instant::now() + MAX_BACKOFF);
+                rec.backoff = MAX_BACKOFF;
+                s.close_after_flush();
+                info!(
+                    "disconnected from {} (peer lacks `disconnect`; 60 s backoff)",
+                    &id[..8]
+                );
+            }
+            None => {
+                rec.hold(0, "user");
+            }
         }
+        st.devices.changed(id);
         Ok(())
     }
 
-    /// Send an arbitrary frame to a connected device.
+    /// Whether the peer's current session announced `capability`.
+    pub fn peer_has_capability(&self, id: &str, capability: &str) -> bool {
+        self.inner
+            .lock()
+            .session_for(id)
+            .is_some_and(|s| s.has_capability(capability))
+    }
+
+    /// Send a frame to a connected device. Fails with [`Error::Unsupported`]
+    /// when the peer did not announce the capability the frame needs.
     pub fn send(&self, id: &str, msg: Msg) -> Result<()> {
         let s = self
             .inner
             .lock()
             .session_for(id)
             .ok_or_else(|| Error::NotConnected(id.into()))?;
+        if let Some(cap) = required_capability(&msg) {
+            if !s.has_capability(cap) {
+                return Err(Error::Unsupported(cap.to_string()));
+            }
+        }
         if s.send(msg) {
             Ok(())
         } else {
             Err(Error::NotConnected(id.into()))
         }
+    }
+
+    /// Queue a secondary stream to `id` (ADR-0014). The peer must announce
+    /// `streams`. Progress and completion arrive as
+    /// [`Event::StreamProgress`] / [`Event::StreamFinished`].
+    pub fn send_stream(&self, id: &str, stream: OutgoingStream) -> Result<()> {
+        if !self.peer_has_capability(id, "streams") {
+            return Err(Error::Unsupported("streams".into()));
+        }
+        self.inner.send_stream(id, stream)
+    }
+
+    /// Announce that a feature expects an inbound stream from `id`. A stream
+    /// that already arrived (held up to 10 s) starts at once.
+    pub fn expect_stream(&self, id: &str, expected: ExpectedStream) {
+        self.inner.expect_stream(id, expected);
+    }
+
+    /// Cancel streams of a transfer locally and tell the peer
+    /// (`index == u32::MAX` cancels the whole transfer).
+    pub fn cancel_transfer(&self, id: &str, ref_id: &str, index: u32, reason: &str) {
+        self.inner.cancel_stream(id, ref_id, index, reason, true);
+    }
+
+    /// Drop local expectations / running streams of a transfer without
+    /// notifying the peer.
+    pub fn forget_transfer(&self, id: &str, ref_id: &str) {
+        self.inner
+            .cancel_stream(id, ref_id, WHOLE_TRANSFER, "user", false);
+    }
+
+    /// Stream counters for a peer (running, queued, held).
+    pub fn stream_counts(&self, id: &str) -> StreamCounts {
+        self.inner.streams.counts(id)
+    }
+
+    /// Cached path of a blob, if present.
+    pub fn blob_path(&self, hash: &str) -> Option<PathBuf> {
+        self.inner.blobs.get(hash)
+    }
+
+    /// Return the cached blob, or request it from `id` (at most one request in
+    /// flight per hash); [`Event::BlobReceived`] follows when it arrives.
+    pub fn request_blob(&self, id: &str, hash: &str) -> Result<Option<PathBuf>> {
+        if !is_hash(hash) {
+            return Err(Error::Protocol("blob hash is not 64 lowercase hex".into()));
+        }
+        if let Some(p) = self.inner.blobs.get(hash) {
+            return Ok(Some(p));
+        }
+        if self.inner.blobs.begin_request(hash) {
+            if let Err(e) = self.send(
+                id,
+                Msg::BlobRequest(pb::BlobRequest {
+                    hash: hash.to_string(),
+                }),
+            ) {
+                self.inner.blobs.finish_request(hash);
+                return Err(e);
+            }
+        }
+        Ok(None)
     }
 
     /// Ask the phone to fire a notification action (`index == -1` opens it).
@@ -439,7 +564,9 @@ impl Core {
         self.inner.lock().qr = None;
     }
 
-    /// Stop everything: close sessions, withdraw mDNS, stop listening.
+    /// Stop everything: tell paired peers we are exiting
+    /// (`Disconnect{reason = "shutdown"}`), close sessions, withdraw mDNS,
+    /// stop listening.
     pub fn shutdown(&self) {
         let sessions: Vec<Arc<SessionHandle>> = {
             let mut st = self.inner.lock();
@@ -448,6 +575,12 @@ impl Core {
         };
         self.inner.advert_tx.send_modify(|a| a.discoverable = false);
         for s in sessions {
+            if s.is_paired() && s.has_capability("disconnect") {
+                s.send(Msg::Disconnect(pb::Disconnect {
+                    hold_seconds: 0,
+                    reason: HOLD_REASON_SHUTDOWN.into(),
+                }));
+            }
             s.close_after_flush();
         }
         self.inner.cancel.cancel();
@@ -485,6 +618,22 @@ impl Inner {
         });
     }
 
+    /// Remember that `peer` is reachable at `ip` on the assumed listen port
+    /// (used when a stream connection arrives from a peer we never dialled).
+    pub(crate) fn note_peer_addr(&self, peer: &str, ip: IpAddr) {
+        let Some(port) = self.cfg.assume_peer_port else {
+            return;
+        };
+        let mut st = self.lock();
+        if let Some(rec) = st.devices.record_mut(peer) {
+            let addr = SocketAddr::new(ip, port);
+            if rec.device.addrs.first() != Some(&addr) {
+                rec.remember_addr(addr);
+                st.devices.changed(peer);
+            }
+        }
+    }
+
     /// Register a session that completed `Hello`. Returns false if it must be
     /// dropped quietly because a preferred duplicate exists.
     pub(crate) fn attach(&self, handle: &Arc<SessionHandle>) -> bool {
@@ -513,6 +662,13 @@ impl Inner {
                             old.id,
                             handle.id
                         );
+                        // A pairing in progress on the old connection continues on the new
+                        // one (same peer certificate); otherwise `detach` would fail it.
+                        if let Some(ctx) = st.pairings.get_mut(&peer) {
+                            if ctx.session_id == old_sid {
+                                ctx.session_id = handle.id;
+                            }
+                        }
                         old.close();
                         st.sessions.remove(&old_sid);
                     } else {
@@ -543,6 +699,13 @@ impl Inner {
         }
         rec.backoff = Duration::from_secs(1);
         rec.next_dial = None;
+        if rec.release_hold() {
+            info!(
+                "hold on {} lifted by {:?} session",
+                &peer[..8],
+                handle.direction
+            );
+        }
         match handle.direction {
             crate::session::Direction::Outbound => rec.remember_addr(handle.remote),
             crate::session::Direction::Inbound => {
@@ -607,7 +770,7 @@ impl Inner {
         if let Some(rec) = st.devices.record_mut(&peer) {
             rec.device.connected = false;
             rec.notifications.clear();
-            if rec.device.paired {
+            if rec.device.paired && !rec.device.held {
                 rec.backoff = Duration::from_secs(1);
                 rec.next_dial = Some(Instant::now() + Duration::from_secs(1));
             }
@@ -665,8 +828,12 @@ impl Inner {
             if now.saturating_sub(rec.device.last_seen) >= LAST_SEEN_GRANULARITY_MS {
                 rec.device.last_seen = now;
             }
+            // A held device is not dialled on discovery hints (ADR-0012), except
+            // after a `shutdown` hold, which discovery is allowed to lift.
+            let hold_blocks = rec.device.held && rec.hold_reason != HOLD_REASON_SHUTDOWN;
             let dial = rec.device.paired
                 && !rec.device.connected
+                && !hold_blocks
                 && !already_dialing
                 && rec
                     .last_dial
@@ -714,8 +881,13 @@ impl Inner {
                         rec.device.reachable = reachable;
                         changed.push(rec.device.id.clone());
                     }
+                    if rec.hold_expired(now) {
+                        rec.release_hold();
+                        changed.push(rec.device.id.clone());
+                    }
                     if rec.device.paired
                         && !rec.device.connected
+                        && !rec.device.held
                         && !dialing.contains(&rec.device.id)
                     {
                         let due = rec.next_dial.is_none_or(|t| t <= now);
@@ -777,6 +949,13 @@ impl FrameHandler for Arc<Inner> {
                 rec.device.last_seen = now_ms();
             }
         }
+        let peer = session.peer.device_id.clone();
+        let request = |st: &MutexGuard<'_, State>, request: PeerRequest| {
+            st.devices.emit(Event::PeerRequest {
+                device_id: peer.clone(),
+                request,
+            });
+        };
         match msg {
             Msg::Hello(_) => debug!(
                 "ignoring duplicate Hello from {}",
@@ -786,6 +965,7 @@ impl FrameHandler for Arc<Inner> {
                 session.send(Msg::Pong(pb::Pong { ts_ms: p.ts_ms }));
             }
             Msg::Pong(_) => {}
+            Msg::Disconnect(d) => self.on_disconnect(session, d),
             Msg::PairRequest(r) => self.on_pair_request(session, r),
             Msg::PairResponse(r) => self.on_pair_response(session, r),
             Msg::PairConfirm(_) => self.on_pair_confirm(session),
@@ -813,9 +993,98 @@ impl FrameHandler for Arc<Inner> {
             }
             Msg::BlobRequest(r) => self.on_blob_request(session, r),
             Msg::Blob(b) => self.on_blob(session, b),
-            Msg::StreamOpen(_) => {
-                warn!("StreamOpen on the control connection is not supported in M1; ignoring")
+            Msg::StreamOpen(o) => warn!(
+                "StreamOpen {}#{} on the control connection from {}; streams use their own connection (ignored)",
+                o.ref_id,
+                o.index,
+                &peer[..8]
+            ),
+            // Messages
+            Msg::ConversationsRequest(r) => request(&self.lock(), PeerRequest::Conversations(r)),
+            Msg::ConversationList(l) => self.emit_feature(Event::ConversationList {
+                device_id: peer,
+                list: l,
+            }),
+            Msg::MessagesRequest(r) => request(&self.lock(), PeerRequest::Messages(r)),
+            Msg::Messages(m) => self.emit_feature(Event::Messages {
+                device_id: peer,
+                messages: m,
+            }),
+            Msg::MessageEvent(e) => self.emit_feature(Event::MessageEvent {
+                device_id: peer,
+                event: e,
+            }),
+            Msg::SendMessage(r) => request(&self.lock(), PeerRequest::SendMessage(r)),
+            Msg::SendMessageResult(r) => self.emit_feature(Event::SendMessageResult {
+                device_id: peer,
+                result: r,
+            }),
+            Msg::AttachmentRequest(r) => request(&self.lock(), PeerRequest::Attachment(r)),
+            // Contacts
+            Msg::ContactsRequest(r) => request(&self.lock(), PeerRequest::Contacts(r)),
+            Msg::ContactsDelta(d) => self.emit_feature(Event::ContactsDelta {
+                device_id: peer,
+                delta: d,
+            }),
+            Msg::ContactsChanged(_) => {
+                self.emit_feature(Event::ContactsChanged { device_id: peer })
             }
+            // Media and volume
+            Msg::MediaSessions(m) => self.emit_feature(Event::MediaSessions {
+                device_id: peer,
+                sessions: m,
+            }),
+            Msg::MediaCommand(c) => request(&self.lock(), PeerRequest::MediaCommand(c)),
+            Msg::PhoneVolume(v) => self.emit_feature(Event::PhoneVolume {
+                device_id: peer,
+                volume: v,
+            }),
+            Msg::SetPhoneVolume(v) => request(&self.lock(), PeerRequest::SetVolume(v)),
+            // Misc
+            Msg::DndState(d) => self.emit_feature(Event::DndState {
+                device_id: peer,
+                state: d,
+            }),
+            Msg::SetDnd(d) => request(&self.lock(), PeerRequest::SetDnd(d)),
+            Msg::RingPhone(r) => request(&self.lock(), PeerRequest::Ring(r)),
+            Msg::Connectivity(c) => self.emit_feature(Event::Connectivity {
+                device_id: peer,
+                info: c,
+            }),
+            Msg::Clipboard(c) => self.on_clipboard(session, c),
+            Msg::ShareText(t) => self.emit_feature(Event::ShareReceived {
+                device_id: peer,
+                share: t,
+            }),
+            // Files and streams
+            Msg::FileOffer(o) => self.emit_feature(Event::FileOffered {
+                device_id: peer,
+                offer: o,
+            }),
+            Msg::FileAccept(a) => self.emit_feature(Event::FileAccepted {
+                device_id: peer,
+                accept: a,
+            }),
+            Msg::TransferProgress(p) => self.on_transfer_progress(&peer, p),
+            Msg::TransferCancel(c) => self.on_transfer_cancel(&peer, c),
+            // Photos
+            Msg::MediaQuery(q) => request(&self.lock(), PeerRequest::MediaQuery(q)),
+            Msg::MediaItems(i) => self.emit_feature(Event::MediaItems {
+                device_id: peer,
+                items: i,
+            }),
+            Msg::ThumbnailRequest(r) => request(&self.lock(), PeerRequest::Thumbnail(r)),
+            Msg::Thumbnail(t) => self.emit_feature(Event::Thumbnail {
+                device_id: peer,
+                thumbnail: t,
+            }),
+            Msg::MediaFetch(f) => request(&self.lock(), PeerRequest::MediaFetch(f)),
+            Msg::MediaDelete(d) => request(&self.lock(), PeerRequest::MediaDelete(d)),
+            Msg::MediaDeleteResult(r) => self.emit_feature(Event::MediaDeleteResult {
+                device_id: peer,
+                result: r,
+            }),
+            Msg::MediaChanged(_) => self.emit_feature(Event::MediaChanged { device_id: peer }),
         }
     }
 

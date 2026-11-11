@@ -12,6 +12,7 @@ import android.util.LruCache
 import androidx.core.app.NotificationCompat
 import org.tether.android.core.Settings
 import org.tether.android.core.TLog
+import org.tether.android.features.blobs.BlobStore
 import org.tether.proto.v1.NotificationAction
 import org.tether.proto.v1.NotificationMessage
 import org.tether.proto.v1.NotificationPosted
@@ -20,7 +21,7 @@ import org.tether.proto.v1.NotificationPosted
  * Converts a [StatusBarNotification] to the wire [NotificationPosted] and applies the
  * filtering rules from docs/protocol.md "Notification filtering on the phone".
  */
-class NotificationMapper(private val context: Context, private val icons: IconCache) {
+class NotificationMapper(private val context: Context, private val icons: BlobStore) {
     private val pm: PackageManager = context.packageManager
     private val appLabels = LruCache<String, String>(256)
 

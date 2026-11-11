@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -30,6 +31,7 @@ import org.tether.android.discovery.DiscoveryRepository
 import org.tether.android.pairing.HostPort
 import org.tether.android.pairing.PairingManager
 import org.tether.android.transport.tls.TlsContextFactory
+import org.tether.proto.v1.Disconnect
 import org.tether.proto.v1.Envelope
 import org.tether.proto.v1.Unpair
 import java.io.IOException
@@ -38,8 +40,9 @@ import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 
 /**
- * Owns the listening socket, all sessions, the dedupe rule and the reconnect loop.
- * Lives for the process; [start]/[stop] are driven by the foreground service.
+ * Owns the listening socket, all sessions, the dedupe rule, the reconnect loop and the
+ * hold table (ADR-0012). Lives for the process; [start]/[stop] are driven by the
+ * foreground service.
  */
 class TetherEngine(
     private val identityDeferred: Deferred<Identity>,
@@ -48,6 +51,9 @@ class TetherEngine(
     private val discovery: DiscoveryRepository,
     private val pairing: PairingManager,
     private val features: List<Feature>,
+    private val streams: StreamManager,
+    /** Capability list for the next Hello; evaluated per connection (permissions may change). */
+    private val capabilities: () -> List<String>,
     private val appVersion: String,
     parentScope: CoroutineScope,
 ) : SessionHandler, EngineContext {
@@ -72,11 +78,16 @@ class TetherEngine(
     private val _dialing = MutableStateFlow<Set<String>>(emptySet())
     val dialing: StateFlow<Set<String>> = _dialing.asStateFlow()
 
-    /** Desktops the user explicitly disconnected; auto-reconnect skips them. */
-    private val suppressed = MutableStateFlow<Set<String>>(emptySet())
+    /** Desktops under an intentional-disconnect hold; auto-reconnect skips them (ADR-0012). */
+    private val holdSet = HoldSet()
+    val holds: StateFlow<Map<String, Hold>> = holdSet.holds
+
     private val kick = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val sessionsMutex = Mutex()
     private val dialers = HashMap<String, Job>()
+
+    /** Inbound TLS handshakes in flight; excess sockets are closed so stalled peers cannot exhaust fds. */
+    private val handshakes = Semaphore(MAX_INBOUND_HANDSHAKES)
 
     val deviceId: String? get() = if (::identity.isInitialized) identity.deviceId else null
 
@@ -95,6 +106,7 @@ class TetherEngine(
                 _running.value = true
                 launch { acceptLoop() }
                 launch { reconnectSupervisor() }
+                launch { liftShutdownHoldsOnDiscovery() }
             } catch (e: Exception) {
                 TLog.e(TAG, "engine failed to start", e)
                 _running.value = false
@@ -114,10 +126,24 @@ class TetherEngine(
             dialers.values.forEach { it.cancel() }
             dialers.clear()
         }
-        _sessions.value.values.forEach { it.close("service stopped") }
+        val open = _sessions.value.values.toList()
         _sessions.value = emptyMap()
         _dialing.value = emptySet()
+        holdSet.clearAll()
+        streams.cancelAll()
         job.cancel()
+        // Tell paired desktops this is a shutdown, not a network failure (ADR-0012), then close.
+        // Sessions live on the engine scope, not on runJob, so this outlives the cancel above.
+        scope.launch {
+            withTimeoutOrNull(1_500) {
+                for (s in open) {
+                    if (s.isPaired && s.peer?.has("disconnect") == true) {
+                        runCatching { s.send { seq -> Envelope(seq = seq, disconnect = Disconnect(hold_seconds = 0, reason = "shutdown")) } }
+                    }
+                }
+            }
+            open.forEach { it.close("service stopped") }
+        }
     }
 
     /** Network changed: forget stale hints and try again right away. */
@@ -156,13 +182,14 @@ class TetherEngine(
         val peer = session.peer ?: return
         val addr = session.connection.remoteAddress?.let { "${it.address.hostAddress}:${it.port}" }
         trust.recordContact(peer.deviceId, addr, peer.name)
-        suppressed.update { it - peer.deviceId }
+        // A successful connection in either direction lifts a hold (the peer dialled in, or we did on user action).
+        holdSet.clear(peer.deviceId)
         for (f in features) {
             try {
                 f.onPaired(session)
             } catch (e: IOException) {
                 TLog.w(TAG, "feature onPaired failed: ${e.message}")
-                return
+                continue
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -182,10 +209,26 @@ class TetherEngine(
                 TLog.i(TAG, "peer ${session.peer?.name} unpaired us")
                 val wasPaired = session.isPaired
                 trust.remove(id)
+                holdSet.clear(id)
                 // Keep an already-unpaired session open so the user can re-pair over it.
                 if (wasPaired) session.close("unpaired by peer")
             }
-            envelope.stream_open != null -> session.close("secondary streams are not supported in M1")
+            envelope.disconnect != null -> {
+                val id = session.peer?.deviceId ?: return
+                val d = envelope.disconnect
+                TLog.i(TAG, "peer ${session.peer?.name} disconnected on purpose (reason=${d.reason}, hold=${d.hold_seconds}s)")
+                holdSet.holdFromPeer(id, d.hold_seconds, d.reason)
+                // The sender closes; we only make sure the dial loop does not come back.
+            }
+            envelope.transfer_cancel != null -> {
+                session.peer?.deviceId?.let { streams.onTransferCancel(it, envelope.transfer_cancel) }
+            }
+            envelope.transfer_progress != null -> {
+                session.peer?.deviceId?.let { streams.onTransferProgress(it, envelope.transfer_progress) }
+            }
+            envelope.stream_open != null -> {
+                TLog.w(TAG, "StreamOpen on the control connection from ${session.peer?.name}; ignored (streams use their own connection)")
+            }
             else -> {
                 var handled = false
                 for (f in features) {
@@ -227,6 +270,8 @@ class TetherEngine(
 
     override fun pairedSessions(): List<Session> = _sessions.value.values.filter { it.isPaired }
 
+    override fun sessionFor(peerId: String): Session? = _sessions.value[peerId]?.takeIf { it.isPaired }
+
     // ---- Public operations ----------------------------------------------------------
 
     /**
@@ -240,7 +285,7 @@ class TetherEngine(
         }
         expectedId?.let { id ->
             _sessions.value[id]?.takeIf { it.state.value !is SessionState.Closed }?.let { return Result.success(it) }
-            suppressed.update { it - id }
+            holdSet.clear(id)
             _dialing.update { it + id }
         }
         try {
@@ -265,14 +310,25 @@ class TetherEngine(
         }
     }
 
-    /** User asked to disconnect; auto-reconnect pauses until [reconnect] or a successful pairing. */
+    /**
+     * User asked to disconnect (ADR-0012): announce `Disconnect{0, "user"}` when the peer
+     * understands it, close, and hold until [reconnect], a pairing, or the peer dials in.
+     */
     fun disconnect(desktopId: String) {
-        suppressed.update { it + desktopId }
-        _sessions.value[desktopId]?.close("disconnected by user")
+        holdSet.holdLocal(desktopId)
+        val session = _sessions.value[desktopId] ?: return
+        scope.launch {
+            if (session.isPaired && session.peer?.has("disconnect") == true) {
+                withTimeoutOrNull(1_500) {
+                    runCatching { session.send { seq -> Envelope(seq = seq, disconnect = Disconnect(hold_seconds = 0, reason = "user")) } }
+                }
+            }
+            session.close("disconnected by user")
+        }
     }
 
     fun reconnect(desktopId: String) {
-        suppressed.update { it - desktopId }
+        holdSet.clear(desktopId)
         kick.tryEmit(Unit)
     }
 
@@ -285,7 +341,27 @@ class TetherEngine(
             runCatching { session.send { seq -> Envelope(seq = seq, unpair = Unpair()) } }
             session.close("unpaired")
         }
-        suppressed.update { it - desktopId }
+        holdSet.clear(desktopId)
+    }
+
+    /**
+     * Opens a verified TLS connection to [peerId] for a secondary stream: the control
+     * connection's remote address on the desktop's fixed port (docs/protocol.md
+     * "Secondary streams"). Throws if the peer is not connected or the identity mismatches.
+     */
+    suspend fun dialStream(peerId: String): Connection {
+        val session = sessionFor(peerId) ?: throw IOException("not connected to ${peerId.take(8)}")
+        val remote = session.connection.remoteAddress ?: throw IOException("no remote address")
+        val target = InetSocketAddress(remote.address, Protocol.PORT)
+        return withContext(Dispatchers.IO) {
+            val socket = tls.connect(target)
+            val (fp, cert) = TlsContextFactory.peerFingerprint(socket)
+            if (fp != peerId) {
+                runCatching { socket.close() }
+                throw IOException("stream peer identity mismatch at $target")
+            }
+            Connection(socket, outbound = true, peerFingerprint = fp, peerCertificate = cert)
+        }
     }
 
     // ---- Internals ------------------------------------------------------------------
@@ -294,6 +370,7 @@ class TetherEngine(
         deviceId = identity.deviceId,
         name = settings.current().deviceName,
         appVersion = appVersion,
+        capabilities = capabilities(),
     )
 
     private suspend fun dial(address: InetSocketAddress, expectedId: String?): Session {
@@ -321,7 +398,18 @@ class TetherEngine(
                 TLog.i(TAG, "listening on :${Protocol.PORT}")
                 while (scope.isActive && !srv.isClosed) {
                     val socket = withContext(Dispatchers.IO) { srv.accept() as SSLSocket }
-                    scope.launch(Dispatchers.IO) { accepted(socket) }
+                    if (!handshakes.tryAcquire()) {
+                        TLog.w(TAG, "too many inbound handshakes in flight; refusing ${socket.inetAddress}")
+                        runCatching { socket.close() }
+                        continue
+                    }
+                    scope.launch(Dispatchers.IO) {
+                        try {
+                            accepted(socket)
+                        } finally {
+                            handshakes.release()
+                        }
+                    }
                 }
             } catch (e: IOException) {
                 if (runJob?.isActive != true) return
@@ -334,29 +422,76 @@ class TetherEngine(
         }
     }
 
+    /**
+     * Inbound connection: after TLS the first frame decides. `StreamOpen` from a trusted
+     * desktop → secondary stream (no Hello); anything else is the peer's Hello and the
+     * connection becomes a control session.
+     */
     private suspend fun accepted(socket: SSLSocket) {
+        var connection: Connection? = null
         try {
             tls.prepareServerSide(socket)
             val (fp, cert) = TlsContextFactory.peerFingerprint(socket)
-            val connection = Connection(socket, outbound = false, peerFingerprint = fp, peerCertificate = cert)
-            Session(connection, localInfo(), trust::get, scope, this).start()
+            val conn = Connection(socket, outbound = false, peerFingerprint = fp, peerCertificate = cert)
+            connection = conn
+            conn.setReadTimeout(Protocol.HELLO_TIMEOUT_MS)
+            val first = conn.receive() ?: throw IOException("peer closed before its first frame")
+            val open = first.stream_open
+            if (open != null) {
+                if (trust.get(fp) == null) {
+                    TLog.w(TAG, "stream from untrusted ${fp.take(8)}… refused")
+                    conn.close()
+                    return
+                }
+                streams.onInbound(fp, open, conn)
+                return
+            }
+            Session(conn, localInfo(), trust::get, scope, this, firstFrame = first).start()
         } catch (e: Exception) {
             TLog.d(TAG, "inbound handshake failed from ${socket.inetAddress}: ${e.message}")
-            runCatching { socket.close() }
+            connection?.close() ?: runCatching { socket.close() }
         }
     }
 
-    /** Keeps one dialer coroutine per trusted desktop that is not connected or suppressed. */
+    /** Keeps one dialer coroutine per trusted desktop that is not connected or held. */
     private suspend fun reconnectSupervisor() {
-        combine(trust.desktops, _sessions, suppressed) { desktops, sessions, sup ->
-            desktops.map { it.id }.filter { it !in sessions && it !in sup }.toSet() to desktops.map { it.id }.toSet()
-        }.collect { (wanted, all) ->
+        var expiryJob: Job? = null
+        combine(trust.desktops, _sessions, holdSet.holds) { desktops, sessions, holds ->
+            val held = holds.filterValues { !it.expired(System.currentTimeMillis()) }
+            Triple(
+                desktops.map { it.id }.filter { it !in sessions && it !in held }.toSet(),
+                desktops.map { it.id }.toSet(),
+                held,
+            )
+        }.collect { (wanted, all, held) ->
+            // Timed holds need a nudge when they lapse; nothing else re-triggers the combine.
+            expiryJob?.cancel()
+            held.values.mapNotNull { it.untilMs.takeIf { t -> t > 0 } }.minOrNull()?.let { until ->
+                expiryJob = scope.launch {
+                    delay((until - System.currentTimeMillis()).coerceAtLeast(0))
+                    holdSet.prune()
+                }
+            }
             synchronized(dialers) {
-                dialers.keys.filter { it !in all || it in suppressed.value }.forEach { dialers.remove(it)?.cancel() }
+                dialers.keys.filter { it !in all || it in held }.forEach { dialers.remove(it)?.cancel() }
                 for (id in wanted) {
                     if (dialers[id]?.isActive != true) {
                         dialers[id] = scope.launch { dialLoop(id) }
                     }
+                }
+            }
+        }
+    }
+
+    /** `reason = "shutdown"` holds lift as soon as discovery sees the desktop again (ADR-0012). */
+    private suspend fun liftShutdownHoldsOnDiscovery() {
+        discovery.desktops.collect { list ->
+            for (d in list) {
+                if (d.id.isEmpty()) continue
+                val h = holdSet.get(d.id) ?: continue
+                if (h.liftOnDiscovery && d.lastSeenMs > h.sinceMs) {
+                    TLog.i(TAG, "desktop ${d.name} is back after shutdown; lifting hold")
+                    holdSet.onDiscovered(d.id)
                 }
             }
         }
@@ -380,6 +515,7 @@ class TetherEngine(
                 backoff = (backoff * 2).coerceAtMost(Protocol.RECONNECT_MAX_MS)
                 continue
             }
+            if (holdSet.isHeld(id)) return
             val record = trust.get(id) ?: return
             val candidates = LinkedHashSet<InetSocketAddress>()
             candidates += discovery.addressesFor(id)
@@ -408,10 +544,9 @@ class TetherEngine(
                     _dialing.update { it - id }
                 }
             }
-            if (connected) {
-                backoff = Protocol.RECONNECT_MIN_MS
-                continue
-            }
+            // A successful dial does not reset the backoff: the stable-connection branch above
+            // does, once the session has lived STABLE_CONNECTION_MS (docs/protocol.md "Stale trust").
+            if (connected) continue
             withTimeoutOrNull(backoff) { kick.first() }
             backoff = (backoff * 2).coerceAtMost(Protocol.RECONNECT_MAX_MS)
         }
@@ -420,5 +555,6 @@ class TetherEngine(
     private companion object {
         const val TAG = "Engine"
         const val STABLE_CONNECTION_MS = 10_000L
+        const val MAX_INBOUND_HANDSHAKES = 16
     }
 }

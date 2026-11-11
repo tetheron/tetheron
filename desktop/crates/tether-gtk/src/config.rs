@@ -12,6 +12,8 @@ use serde::{Deserialize, Serialize};
 use tracing::warn;
 
 pub const APP_ID: &str = "org.tether.Tether";
+/// Application id used by `tether --mock` so a mock instance can run next to the real app.
+pub const APP_ID_MOCK: &str = "org.tether.Tether.Mock";
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]

@@ -52,6 +52,12 @@ pub enum Error {
     /// The core has been shut down.
     #[error("core is shut down")]
     ShutDown,
+    /// The peer did not announce the capability a frame needs.
+    #[error("peer does not support {0}")]
+    Unsupported(String),
+    /// A stream or request was cancelled locally.
+    #[error("cancelled")]
+    Cancelled,
 }
 
 /// Convenience alias.

@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import org.tether.android.core.SettingsRepository
 import org.tether.android.core.TLog
+import org.tether.android.features.blobs.BlobStore
 import org.tether.proto.v1.NotificationPosted
 import java.util.concurrent.ConcurrentHashMap
 
@@ -45,7 +46,7 @@ sealed interface NotificationEvent {
 class NotificationBridge(
     private val context: Context,
     private val settings: SettingsRepository,
-    private val icons: IconCache,
+    private val icons: BlobStore,
     private val scope: CoroutineScope,
 ) {
     private val mapper = NotificationMapper(context, icons)

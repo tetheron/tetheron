@@ -2,7 +2,10 @@
 package org.tether.android.ui.home
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +22,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -47,6 +51,8 @@ import kotlinx.coroutines.launch
 import org.tether.android.AppGraph
 import org.tether.android.core.TrustedDesktop
 import org.tether.android.service.TetherService
+import org.tether.android.transport.Hold
+import org.tether.android.transport.HoldSource
 import org.tether.android.transport.Session
 import org.tether.android.transport.SessionState
 import org.tether.android.ui.PlatformChecks
@@ -60,6 +66,7 @@ fun HomeScreen(onAddPc: () -> Unit, onSettings: () -> Unit) {
     val trusted by AppGraph.trust.desktops.collectAsStateWithLifecycle()
     val sessions by AppGraph.engine.sessions.collectAsStateWithLifecycle()
     val dialing by AppGraph.engine.dialing.collectAsStateWithLifecycle()
+    val holds by AppGraph.engine.holds.collectAsStateWithLifecycle()
     val running by AppGraph.engine.running.collectAsStateWithLifecycle()
     val battery by AppGraph.battery.battery.collectAsStateWithLifecycle()
     val settings by AppGraph.settings.state.collectAsStateWithLifecycle()
@@ -67,6 +74,16 @@ fun HomeScreen(onAddPc: () -> Unit, onSettings: () -> Unit) {
     val tick = rememberResumeTick()
     val listenerEnabled = remember(tick, listenerConnected) { PlatformChecks.notificationListenerEnabled(context) }
     var unpairTarget by remember { mutableStateOf<TrustedDesktop?>(null) }
+    // "Send files": SAF picker → file transfer to the chosen PC (share sheet is the other entry point).
+    var pickTarget by remember { mutableStateOf<String?>(null) }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        val target = pickTarget
+        pickTarget = null
+        if (uris.isNotEmpty() && target != null) {
+            uris.forEach { runCatching { context.contentResolver.takePersistableUriPermission(it, Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+            AppGraph.files.sendFiles(target, uris)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -126,10 +143,15 @@ fun HomeScreen(onAddPc: () -> Unit, onSettings: () -> Unit) {
                     desktop = d,
                     session = sessions[d.id],
                     dialing = d.id in dialing,
+                    hold = holds[d.id],
                     batteryText = battery?.let { "${it.level}%${if (it.charging) ", charging" else ""}" },
                     onConnect = { AppGraph.engine.reconnect(d.id); TetherService.start(context) },
                     onDisconnect = { AppGraph.engine.disconnect(d.id) },
                     onUnpair = { unpairTarget = d },
+                    onSendFiles = {
+                        pickTarget = d.id
+                        runCatching { filePicker.launch(arrayOf("*/*")) }
+                    },
                 )
             }
             item {
@@ -178,26 +200,34 @@ private fun DesktopCard(
     desktop: TrustedDesktop,
     session: Session?,
     dialing: Boolean,
+    hold: Hold?,
     batteryText: String?,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onUnpair: () -> Unit,
+    onSendFiles: () -> Unit,
 ) {
     val state = session?.state?.collectAsStateWithLifecycle()?.value
     val connected = state is SessionState.Paired
     val lostTrust = state is SessionState.Unpaired
+    val held = hold != null && !connected
+    // ADR-0012: a held desktop shows why instead of a reconnecting spinner.
     val statusText = when {
         connected -> "Connected"
         lostTrust -> "The PC no longer trusts this phone – unpair and pair again"
+        hold != null && hold.source == HoldSource.LOCAL -> "Disconnected by you – tap Connect to reconnect"
+        hold != null && hold.reason == "shutdown" -> "The PC's Tether was closed – reconnects when it is back"
+        hold != null -> "Disconnected by the PC – tap Connect to reconnect"
         dialing -> "Connecting…"
         else -> "Not connected"
     }
     val statusColor = when {
         connected -> MaterialTheme.colorScheme.primary
         lostTrust -> MaterialTheme.colorScheme.error
-        dialing -> MaterialTheme.colorScheme.tertiary
+        dialing && !held -> MaterialTheme.colorScheme.tertiary
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
+    val canSendFiles = connected && (state as? SessionState.Paired)?.peer?.has("files") == true
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -217,9 +247,13 @@ private fun DesktopCard(
             }
             details.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (connected) OutlinedButton(onClick = onDisconnect) { Text("Disconnect") }
-                else OutlinedButton(onClick = onConnect, enabled = !dialing) { Text("Connect") }
+                else OutlinedButton(onClick = onConnect, enabled = !dialing || held) { Text("Connect") }
+                if (canSendFiles) {
+                    IconButton(onClick = onSendFiles) { Icon(Icons.Filled.UploadFile, contentDescription = "Send files") }
+                }
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = onUnpair) { Text("Unpair", color = MaterialTheme.colorScheme.error) }
             }
         }

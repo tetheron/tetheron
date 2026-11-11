@@ -40,3 +40,225 @@
   border-radius: 12px;
   padding: 12px;
 }
+
+/* --- Status chips in the device header (SIM, Wi-Fi, airplane) ------------ */
+.status-chip {
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.08);
+}
+.status-chip.accent {
+  color: @accent_color;
+  background-color: alpha(@accent_color, 0.12);
+}
+
+/* --- Unread badge ---------------------------------------------------------- */
+.unread-badge {
+  font-size: 0.8em;
+  font-weight: 700;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  color: @accent_fg_color;
+  background-color: @accent_bg_color;
+}
+
+/* --- Now playing card ------------------------------------------------------ */
+.media-card {
+  padding: 14px;
+}
+.media-art {
+  border-radius: 10px;
+  background-color: alpha(currentColor, 0.08);
+}
+.media-play {
+  min-width: 40px;
+  min-height: 40px;
+}
+.media-seek trough {
+  min-height: 4px;
+}
+
+/* --- Drop target overlay --------------------------------------------------- */
+.drop-hint {
+  background-color: alpha(@accent_bg_color, 0.85);
+  color: @accent_fg_color;
+  margin: 12px;
+  border-radius: 18px;
+  border: 2px dashed alpha(@accent_fg_color, 0.7);
+  padding: 24px;
+}
+row.drop-active {
+  background-color: alpha(@accent_bg_color, 0.25);
+}
+
+/* --- Messages: thread list ------------------------------------------------- */
+.thread-row.unread .thread-title {
+  font-weight: 700;
+}
+.thread-row.unread .thread-snippet {
+  color: @window_fg_color;
+  font-weight: 600;
+}
+
+/* --- Messages: conversation ------------------------------------------------ */
+.message-list,
+.message-list row {
+  background: transparent;
+}
+.message-list row:hover {
+  background: transparent;
+}
+.conversation-scroller {
+  background-color: @view_bg_color;
+}
+.bubble {
+  padding: 8px 12px;
+  border-radius: 18px;
+  min-width: 48px;
+}
+.bubble-in {
+  background-color: @card_bg_color;
+  color: @card_fg_color;
+  border-bottom-left-radius: 6px;
+  box-shadow: 0 1px 2px alpha(black, 0.08);
+}
+.bubble-out {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  border-bottom-right-radius: 6px;
+}
+.bubble-out label.bubble-time,
+.bubble-out .caption,
+.bubble-out image {
+  color: alpha(@accent_fg_color, 0.8);
+}
+.bubble-out label:selected,
+.bubble-out label selection {
+  background-color: alpha(@accent_fg_color, 0.35);
+}
+.bubble-pending {
+  opacity: 0.75;
+}
+.bubble-failed {
+  background-color: @error_bg_color;
+  color: @error_fg_color;
+}
+.bubble-sender {
+  color: @accent_color;
+}
+.bubble-time {
+  opacity: 0.75;
+}
+.bubble-out .attachment-chip {
+  background-color: alpha(@accent_fg_color, 0.15);
+  color: @accent_fg_color;
+}
+.attachment-image {
+  padding: 0;
+  border-radius: 12px;
+  background: transparent;
+}
+.attachment-image:hover {
+  filter: brightness(1.05);
+}
+.attachment-picture {
+  border-radius: 12px;
+}
+.attachment-placeholder {
+  border-radius: 12px;
+  background-color: alpha(currentColor, 0.1);
+}
+.attachment-chip {
+  border-radius: 12px;
+  padding: 6px 10px;
+}
+.day-separator {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.08);
+  color: alpha(currentColor, 0.7);
+}
+
+/* --- Composer --------------------------------------------------------------- */
+.composer-scroller {
+  border-radius: 20px;
+  background-color: @view_bg_color;
+  border: 1px solid alpha(currentColor, 0.15);
+}
+.composer-text,
+.composer-text text {
+  background: transparent;
+}
+.composer-chip {
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.1);
+}
+.recipient-chip {
+  padding: 0 2px 0 10px;
+  border-radius: 999px;
+  background-color: alpha(@accent_bg_color, 0.2);
+}
+.recipient-bar {
+  border-bottom: 1px solid alpha(currentColor, 0.1);
+}
+.suggestions row {
+  padding: 2px 6px;
+}
+
+/* --- Photos --------------------------------------------------------------- */
+.photo-grid {
+  padding: 6px;
+  background-color: @view_bg_color;
+}
+.photo-grid > child {
+  padding: 3px;
+  border-radius: 10px;
+}
+.photo-grid > child:selected {
+  background: transparent;
+}
+.photo-tile {
+  border-radius: 8px;
+  background-color: alpha(currentColor, 0.08);
+}
+.photo-picture {
+  border-radius: 8px;
+}
+.photo-badge {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background-color: alpha(black, 0.6);
+  color: white;
+}
+.photo-play {
+  color: white;
+  -gtk-icon-shadow: 0 1px 3px alpha(black, 0.6);
+}
+.photo-check {
+  opacity: 0;
+  min-width: 22px;
+  min-height: 22px;
+  border-radius: 999px;
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+  padding: 2px;
+  transition: opacity 120ms ease;
+}
+.photo-grid.selection-mode .photo-tile {
+  opacity: 0.75;
+}
+.photo-grid.selection-mode .photo-tile.selected {
+  opacity: 1;
+  box-shadow: inset 0 0 0 3px @accent_bg_color;
+}
+.photo-grid.selection-mode .photo-tile.selected .photo-check {
+  opacity: 1;
+}
+
+/* --- Image viewer ----------------------------------------------------------- */
+.image-viewer {
+  background-color: black;
+}

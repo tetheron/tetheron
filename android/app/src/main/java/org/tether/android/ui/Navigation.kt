@@ -27,6 +27,8 @@ import org.tether.android.ui.onboarding.BatteryOptimizationScreen
 import org.tether.android.ui.onboarding.CdmScreen
 import org.tether.android.ui.onboarding.DoneScreen
 import org.tether.android.ui.onboarding.FindPcScreen
+import org.tether.android.ui.onboarding.MessagesContactsScreen
+import org.tether.android.ui.onboarding.PhotosFilesScreen
 import org.tether.android.ui.onboarding.NotificationAccessScreen
 import org.tether.android.ui.onboarding.NotificationPermissionScreen
 import org.tether.android.ui.onboarding.SamsungTipScreen
@@ -41,6 +43,8 @@ object Routes {
     const val NOTIF_ACCESS = "notif_access"
     const val BATTERY = "battery"
     const val SAMSUNG = "samsung"
+    const val PERM_MESSAGES = "perm_messages"
+    const val PERM_PHOTOS = "perm_photos"
     const val FIND_PC = "find_pc"
     const val QR_SCAN = "qr_scan"
     const val SAS = "sas"
@@ -115,12 +119,19 @@ fun TetherNavHost(
         }
         composable(Routes.BATTERY) {
             BatteryOptimizationScreen(
-                onNext = { nav.navigate(if (PlatformChecks.isSamsung) Routes.SAMSUNG else Routes.FIND_PC) },
+                onNext = { nav.navigate(if (PlatformChecks.isSamsung) Routes.SAMSUNG else Routes.PERM_MESSAGES) },
                 onBack = { nav.popBackStack() },
             )
         }
         composable(Routes.SAMSUNG) {
-            SamsungTipScreen(onNext = { nav.navigate(Routes.FIND_PC) }, onBack = { nav.popBackStack() })
+            SamsungTipScreen(onNext = { nav.navigate(Routes.PERM_MESSAGES) }, onBack = { nav.popBackStack() })
+        }
+        // Milestone 2 permission steps sit between the M1 steps and pairing; both can be skipped.
+        composable(Routes.PERM_MESSAGES) {
+            MessagesContactsScreen(onNext = { nav.navigate(Routes.PERM_PHOTOS) }, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.PERM_PHOTOS) {
+            PhotosFilesScreen(onNext = { nav.navigate(Routes.FIND_PC) }, onBack = { nav.popBackStack() })
         }
         composable(Routes.FIND_PC) {
             FindPcScreen(

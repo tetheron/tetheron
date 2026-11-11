@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `TetherApplication`: owns the backend, the device model, the window, the
-//! tray and the background-event loop that keeps them in sync.
+//! tray, the clipboard sync and the background-event loop that keeps them in
+//! sync.
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -11,12 +15,16 @@ use gtk::glib::WeakRef;
 use gtk::{gio, glib};
 use tracing::{info, warn};
 
-use crate::backend::{Backend, BackendEvent, DaemonInfo, DeviceSnapshot};
+use crate::backend::{Backend, BackendEvent, DaemonInfo, DeviceSnapshot, OfferedFile};
+use crate::clipboard::ClipboardSync;
 use crate::config::{GtkConfig, APP_ID};
-use crate::dialogs::{AddAddressDialog, AppSettingsDialog, PreferencesDialog, QrDialog};
+use crate::dialogs::{
+    image_viewer, AddAddressDialog, AppSettingsDialog, FileOfferDialog, PreferencesDialog, QrDialog,
+};
 use crate::models::DeviceObject;
 #[cfg(feature = "tray")]
 use crate::tray::{self, TrayCommand, TrayDevice};
+use crate::util;
 use crate::window::TetherWindow;
 
 mod imp {
@@ -36,6 +44,9 @@ mod imp {
         pub qr_dialog: RefCell<Option<WeakRef<QrDialog>>>,
         pub preferences: RefCell<Option<WeakRef<PreferencesDialog>>>,
         pub hold_guard: RefCell<Option<gio::ApplicationHoldGuard>>,
+        pub clipboard: ClipboardSync,
+        /// Devices with a pending (debounced) conversations re-fetch.
+        pub conv_refresh_pending: RefCell<HashSet<String>>,
         #[cfg(feature = "tray")]
         pub tray: RefCell<Option<tray::TrayHandle>>,
         #[cfg(feature = "tray")]
@@ -58,6 +69,7 @@ mod imp {
             app.setup_resources();
             app.setup_actions();
             app.setup_backend();
+            app.imp().clipboard.start(&app);
             #[cfg(feature = "tray")]
             if app.config().show_tray {
                 app.start_tray();
@@ -92,7 +104,14 @@ glib::wrapper! {
 impl TetherApplication {
     pub fn new(mock: bool) -> Self {
         let app: Self = glib::Object::builder()
-            .property("application-id", APP_ID)
+            .property(
+                "application-id",
+                if mock {
+                    crate::config::APP_ID_MOCK
+                } else {
+                    APP_ID
+                },
+            )
             .property("flags", gio::ApplicationFlags::empty())
             .property("resource-base-path", "/org/tether/Tether")
             .build();
@@ -152,6 +171,15 @@ impl TetherApplication {
             .find(|d| d.id() == id)
     }
 
+    /// All devices with an authenticated session.
+    pub fn connected_devices(&self) -> Vec<DeviceObject> {
+        let store = self.devices();
+        (0..store.n_items())
+            .filter_map(|i| store.item(i).and_downcast::<DeviceObject>())
+            .filter(|d| d.connected())
+            .collect()
+    }
+
     pub fn daemon_info(&self) -> Option<DaemonInfo> {
         self.imp().daemon_info.borrow().clone()
     }
@@ -172,6 +200,16 @@ impl TetherApplication {
         let mut cfg = self.imp().config.borrow_mut();
         f(&mut cfg);
         cfg.save();
+    }
+
+    /// The clipboard sync manager.
+    pub fn clipboard(&self) -> &ClipboardSync {
+        &self.imp().clipboard
+    }
+
+    /// The main window, if it has been created.
+    pub fn window(&self) -> Option<TetherWindow> {
+        self.imp().window.borrow().clone()
     }
 
     /// True when closing the window should hide it instead of quitting.
@@ -262,6 +300,55 @@ impl TetherApplication {
                 }
             })
             .build();
+        let send_files = gio::ActionEntry::builder("send-files")
+            .parameter_type(Some(&String::static_variant_type()))
+            .activate(|app: &Self, _, param| {
+                if let Some(id) = param.and_then(|p| p.get::<String>()) {
+                    if let Some(dev) = app.device_by_id(&id) {
+                        app.pick_and_send_files(&dev);
+                    }
+                }
+            })
+            .build();
+        let send_clipboard = gio::ActionEntry::builder("send-clipboard")
+            .parameter_type(Some(&String::static_variant_type()))
+            .activate(|app: &Self, _, param| {
+                if let Some(id) = param.and_then(|p| p.get::<String>()) {
+                    if let Some(dev) = app.device_by_id(&id) {
+                        app.clipboard().send_now(app, &dev);
+                    }
+                }
+            })
+            .build();
+        let copy_phone_clipboard = gio::ActionEntry::builder("copy-phone-clipboard")
+            .parameter_type(Some(&String::static_variant_type()))
+            .activate(|app: &Self, _, param| {
+                if let Some(id) = param.and_then(|p| p.get::<String>()) {
+                    if let Some(dev) = app.device_by_id(&id) {
+                        // Presenting first gives us a Wayland input serial on
+                        // most compositors.
+                        app.present_window();
+                        app.clipboard().copy_last(app, &dev);
+                    }
+                }
+            })
+            .build();
+        let open_folder = gio::ActionEntry::builder("open-folder")
+            .parameter_type(Some(&String::static_variant_type()))
+            .activate(|_: &Self, _, param| {
+                if let Some(path) = param.and_then(|p| p.get::<String>()) {
+                    image_viewer::open_containing_folder(&path);
+                }
+            })
+            .build();
+        let open_file = gio::ActionEntry::builder("open-file")
+            .parameter_type(Some(&String::static_variant_type()))
+            .activate(|_: &Self, _, param| {
+                if let Some(path) = param.and_then(|p| p.get::<String>()) {
+                    image_viewer::open_with_default_app(&path);
+                }
+            })
+            .build();
         self.add_action_entries([
             quit,
             show,
@@ -272,6 +359,11 @@ impl TetherApplication {
             retry,
             select,
             app_settings,
+            send_files,
+            send_clipboard,
+            copy_phone_clipboard,
+            open_folder,
+            open_file,
         ]);
         self.set_accels_for_action("app.quit", &["<Control>q"]);
         self.set_accels_for_action("app.preferences", &["<Control>comma"]);
@@ -353,7 +445,6 @@ impl TetherApplication {
             }
             BackendEvent::DeviceAdded(snap) => {
                 let id = snap.id.clone();
-                let connected = snap.connected;
                 let dev = match self.device_by_id(&id) {
                     Some(d) => {
                         d.update(snap);
@@ -365,9 +456,7 @@ impl TetherApplication {
                         d
                     }
                 };
-                if connected {
-                    self.fetch_notifications(&dev);
-                }
+                self.fetch_device_data(&dev);
                 self.with_window(|w| w.device_changed(&dev));
                 self.update_tray();
             }
@@ -388,15 +477,24 @@ impl TetherApplication {
             }
             BackendEvent::DeviceChanged(snap) => {
                 if let Some(dev) = self.device_by_id(&snap.id) {
-                    let was_connected = dev.connected();
+                    let old = dev.snapshot();
                     dev.update(snap);
-                    if dev.connected() && !was_connected {
-                        self.fetch_notifications(&dev);
+                    let new = dev.snapshot();
+                    if (new.connected && !old.connected)
+                        || (new.paired && !old.paired)
+                        || old.capabilities != new.capabilities
+                    {
+                        self.fetch_device_data(&dev);
+                    }
+                    if old.connected && !new.connected {
+                        // Playback state is meaningless without a session.
+                        dev.set_media_sessions(Vec::new());
                     }
                     self.with_window(|w| w.device_changed(&dev));
                 } else {
                     let dev = DeviceObject::new(snap);
                     self.devices().append(&dev);
+                    self.fetch_device_data(&dev);
                     self.with_window(|w| w.device_changed(&dev));
                 }
                 self.update_tray();
@@ -416,8 +514,26 @@ impl TetherApplication {
             }
             BackendEvent::ReplyRequested { device_id, key } => {
                 if let Some(dev) = self.device_by_id(&device_id) {
-                    let win = self.present_window();
-                    win.focus_reply(&dev, &key);
+                    if let Some(thread_id) = key.strip_prefix("thread:") {
+                        // The daemon's own message notification (docs/dbus-api.md):
+                        // open that conversation's composer.
+                        self.open_thread(&dev, thread_id);
+                    } else if dev.find_notification(&key).is_none()
+                        && dev.find_conversation(&key).is_some()
+                    {
+                        self.open_thread(&dev, &key);
+                    } else {
+                        let win = self.present_window();
+                        win.focus_reply(&dev, &key);
+                    }
+                }
+            }
+            BackendEvent::MessageReplyRequested {
+                device_id,
+                thread_id,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    self.open_thread(&dev, &thread_id);
                 }
             }
             BackendEvent::PairingFinished {
@@ -457,6 +573,163 @@ impl TetherApplication {
                     qr.set_pairing_started(&name);
                 }
             }
+            BackendEvent::FileOffered {
+                device_id,
+                transfer_id,
+                files,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    self.show_file_offer(&dev, &transfer_id, &files);
+                }
+            }
+            BackendEvent::ConversationsChanged { device_id } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    self.schedule_conversations_refresh(&dev);
+                }
+            }
+            BackendEvent::MessageAdded { device_id, message } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    let open = self
+                        .window()
+                        .and_then(|w| w.visible_thread(&dev))
+                        .is_some_and(|t| t == message.thread_id);
+                    if !dev.apply_message(&message, open) {
+                        self.schedule_conversations_refresh(&dev);
+                    }
+                    dev.emit_message_added(&message);
+                    self.update_tray();
+                }
+            }
+            BackendEvent::MessageRemoved {
+                device_id,
+                message_id,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_message_removed(&message_id);
+                    self.schedule_conversations_refresh(&dev);
+                }
+            }
+            BackendEvent::MessageSendResult {
+                device_id,
+                request_id,
+                ok,
+                error,
+                message_id,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_send_result(&request_id, ok, &error, &message_id);
+                    if !ok {
+                        self.toast(&if error.is_empty() {
+                            "Message could not be sent".to_owned()
+                        } else {
+                            format!("Message could not be sent: {error}")
+                        });
+                    }
+                }
+            }
+            BackendEvent::AttachmentReady {
+                device_id,
+                part_id,
+                path,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_attachment_ready(&part_id, &path);
+                }
+            }
+            BackendEvent::ContactsChanged { device_id } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.invalidate_contacts();
+                }
+            }
+            BackendEvent::MediaSessionsChanged {
+                device_id,
+                sessions,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.set_media_sessions(sessions);
+                }
+            }
+            BackendEvent::VolumesChanged { device_id, volumes } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.set_volumes(volumes);
+                }
+            }
+            BackendEvent::ClipboardReceived { device_id, text } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    self.clipboard().on_received(self, &dev, &text);
+                    dev.emit_clipboard_received(&text);
+                }
+            }
+            BackendEvent::ShareReceived {
+                device_id,
+                text,
+                url,
+                open,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    self.handle_share(&dev, &text, &url, open);
+                }
+            }
+            BackendEvent::TransferUpdated {
+                device_id,
+                transfer,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    let failed = transfer.state == crate::backend::TransferState::Failed;
+                    let error = transfer.error.clone();
+                    let title = transfer.title();
+                    let obj = dev.upsert_transfer(transfer);
+                    dev.emit_transfer_updated(&obj);
+                    if failed {
+                        self.toast(&if error.is_empty() {
+                            format!("Transfer of {title} failed")
+                        } else {
+                            format!("Transfer of {title} failed: {error}")
+                        });
+                    }
+                }
+            }
+            BackendEvent::FileReceived { device_id, path } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    self.notify_file_received(&dev, &path);
+                    dev.emit_file_received(&path);
+                }
+            }
+            BackendEvent::MediaItemsChanged { device_id } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_media_items_changed();
+                }
+            }
+            BackendEvent::ThumbnailReady {
+                device_id,
+                id,
+                path,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_thumbnail_ready(&id, &path);
+                }
+            }
+            BackendEvent::MediaFetched {
+                device_id,
+                request_id,
+                id,
+                path,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_media_fetched(&request_id, &id, &path);
+                }
+            }
+            BackendEvent::MediaDeleted {
+                device_id,
+                request_id,
+                deleted,
+                failed,
+                needs_confirmation,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_media_deleted(&request_id, &deleted, &failed, needs_confirmation);
+                }
+            }
         }
     }
 
@@ -476,9 +749,7 @@ impl TetherApplication {
         }
         store.splice(0, store.n_items(), &keep);
         for dev in &keep {
-            if dev.connected() {
-                self.fetch_notifications(dev);
-            }
+            self.fetch_device_data(dev);
             self.with_window(|w| w.device_changed(dev));
         }
     }
@@ -491,6 +762,92 @@ impl TetherApplication {
             match backend.get_notifications(&dev.id()).await {
                 Ok(list) => dev.set_notifications(list),
                 Err(e) => warn!(device = %dev.id(), "GetNotifications failed: {e}"),
+            }
+        });
+    }
+
+    /// Pull everything the device page shows from the daemon: notifications
+    /// when connected, and the cached M2 data (threads, transfers, media,
+    /// volumes) for paired devices whose peer advertises the capability.
+    pub fn fetch_device_data(&self, dev: &DeviceObject) {
+        let snap = dev.snapshot();
+        if snap.connected {
+            self.fetch_notifications(dev);
+        }
+        if !snap.paired {
+            return;
+        }
+        if snap.has_capability("messages") {
+            self.fetch_conversations(dev);
+        }
+        if snap.has_capability("files") {
+            let backend = self.backend();
+            let dev = dev.clone();
+            glib::spawn_future_local(async move {
+                match backend.get_transfers(&dev.id()).await {
+                    Ok(list) => dev.set_transfers(list),
+                    Err(e) => warn!(device = %dev.id(), "GetTransfers failed: {e}"),
+                }
+            });
+        }
+        if snap.connected && snap.has_capability("media") {
+            let backend = self.backend();
+            let dev = dev.clone();
+            glib::spawn_future_local(async move {
+                match backend.get_media_sessions(&dev.id()).await {
+                    Ok(list) => dev.set_media_sessions(list),
+                    Err(e) => warn!(device = %dev.id(), "GetMediaSessions failed: {e}"),
+                }
+            });
+        }
+        if snap.connected && snap.has_capability("volume") {
+            let backend = self.backend();
+            let dev = dev.clone();
+            glib::spawn_future_local(async move {
+                match backend.get_volumes(&dev.id()).await {
+                    Ok(list) => dev.set_volumes(list),
+                    Err(e) => warn!(device = %dev.id(), "GetVolumes failed: {e}"),
+                }
+            });
+        }
+    }
+
+    /// `GetConversations(0, 0)` → device store.
+    pub fn fetch_conversations(&self, dev: &DeviceObject) {
+        let backend = self.backend();
+        let dev = dev.clone();
+        let app = self.clone();
+        glib::spawn_future_local(async move {
+            match backend.get_conversations(&dev.id(), 0, 0).await {
+                Ok(list) => {
+                    dev.set_conversations(list);
+                    dev.emit_conversations_changed();
+                    app.update_tray();
+                }
+                Err(e) => warn!(device = %dev.id(), "GetConversations failed: {e}"),
+            }
+        });
+    }
+
+    /// Coalesce bursts of `ConversationsChanged` into one re-fetch.
+    fn schedule_conversations_refresh(&self, dev: &DeviceObject) {
+        if !self
+            .imp()
+            .conv_refresh_pending
+            .borrow_mut()
+            .insert(dev.id())
+        {
+            return;
+        }
+        let app = self.clone();
+        let dev = dev.clone();
+        glib::timeout_add_local_once(Duration::from_millis(300), move || {
+            app.imp()
+                .conv_refresh_pending
+                .borrow_mut()
+                .remove(&dev.id());
+            if app.daemon_available() {
+                app.fetch_conversations(&dev);
             }
         });
     }
@@ -519,6 +876,157 @@ impl TetherApplication {
             .borrow()
             .as_ref()
             .and_then(|w| w.upgrade())
+    }
+
+    // ---------------------------------------------------------------------
+    // Files, shares, clipboard
+    // ---------------------------------------------------------------------
+
+    /// Multi-file chooser → `SendFiles`.
+    pub fn pick_and_send_files(&self, dev: &DeviceObject) {
+        let win = self.present_window();
+        let dialog = gtk::FileDialog::builder()
+            .title(format!("Send files to {}", dev.name()))
+            .modal(true)
+            .build();
+        let app = self.clone();
+        let dev = dev.clone();
+        glib::spawn_future_local(async move {
+            match dialog.open_multiple_future(Some(&win)).await {
+                Ok(files) => {
+                    let paths: Vec<PathBuf> = (0..files.n_items())
+                        .filter_map(|i| files.item(i).and_downcast::<gio::File>())
+                        .filter_map(|f| f.path())
+                        .collect();
+                    app.send_files(&dev, paths);
+                }
+                Err(e) => {
+                    if !e.matches(gtk::DialogError::Dismissed)
+                        && !e.matches(gtk::DialogError::Cancelled)
+                    {
+                        warn!("file dialog: {e}");
+                    }
+                }
+            }
+        });
+    }
+
+    /// `SendFiles(paths)` with user feedback.
+    pub fn send_files(&self, dev: &DeviceObject, paths: Vec<PathBuf>) {
+        let paths: Vec<String> = paths
+            .into_iter()
+            .filter(|p| p.is_file())
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect();
+        if paths.is_empty() {
+            self.toast("Nothing to send: only regular files can be transferred");
+            return;
+        }
+        if !dev.connected() {
+            self.toast(&format!("{} is not connected", dev.name()));
+            return;
+        }
+        if !dev.has_capability("files") {
+            self.toast(&format!("{} does not support file transfers", dev.name()));
+            return;
+        }
+        let backend = self.backend();
+        let app = self.clone();
+        let dev = dev.clone();
+        let n = paths.len();
+        glib::spawn_future_local(async move {
+            match backend.send_files(&dev.id(), &paths).await {
+                Ok(_) => {
+                    let what = if n == 1 {
+                        util::file_name(&paths[0])
+                    } else {
+                        format!("{n} files")
+                    };
+                    app.toast(&format!("Sending {what} to {}", dev.name()));
+                    app.with_window(|w| w.show_files_tab(&dev));
+                }
+                Err(e) => app.toast(&format!("Could not send files: {e}")),
+            }
+        });
+    }
+
+    fn show_file_offer(&self, dev: &DeviceObject, transfer_id: &str, files: &[OfferedFile]) {
+        let win = self.present_window();
+        FileOfferDialog::build(dev, transfer_id, files).present(Some(&win));
+    }
+
+    fn notify_file_received(&self, dev: &DeviceObject, path: &str) {
+        let name = util::file_name(path);
+        let visible = self.window().is_some_and(|w| w.is_visible());
+        if visible {
+            let toast = adw::Toast::builder()
+                .title(format!("Received {name} from {}", dev.name()))
+                .button_label("Open folder")
+                .action_name("app.open-folder")
+                .action_target(&path.to_variant())
+                .timeout(8)
+                .build();
+            self.add_toast(toast);
+        } else {
+            let n = gio::Notification::new(&format!("File received from {}", dev.name()));
+            n.set_body(Some(&name));
+            n.set_icon(&gio::ThemedIcon::new("document-save-symbolic"));
+            n.add_button_with_target_value(
+                "Open folder",
+                "app.open-folder",
+                Some(&path.to_variant()),
+            );
+            n.add_button_with_target_value("Open", "app.open-file", Some(&path.to_variant()));
+            n.set_default_action_and_target_value(
+                "app.select-device",
+                Some(&dev.id().to_variant()),
+            );
+            self.send_notification(Some(&format!("file-{path}")), &n);
+        }
+    }
+
+    fn handle_share(&self, dev: &DeviceObject, text: &str, url: &str, open: bool) {
+        if open && !url.is_empty() {
+            let launcher = gtk::UriLauncher::new(url);
+            let win = self.window();
+            let url = url.to_owned();
+            let app = self.clone();
+            glib::spawn_future_local(async move {
+                if let Err(e) = launcher.launch_future(win.as_ref()).await {
+                    warn!(url, "cannot open shared URL: {e}");
+                    app.toast(&format!("Could not open {url}: {e}"));
+                }
+            });
+            return;
+        }
+        let content = if url.is_empty() { text } else { url };
+        if content.is_empty() {
+            return;
+        }
+        let toast = adw::Toast::builder()
+            .title(format!(
+                "{} shared: {}",
+                dev.name(),
+                crate::clipboard::preview(content)
+            ))
+            .button_label("Copy")
+            .timeout(10)
+            .build();
+        let content = content.to_owned();
+        let app = self.clone();
+        toast.connect_button_clicked(move |_| {
+            if ClipboardSync::set_text(&content) {
+                app.toast("Copied to the clipboard");
+            }
+        });
+        self.present_window();
+        self.add_toast(toast);
+    }
+
+    /// Open a thread in the Messages tab and focus the composer.
+    pub fn open_thread(&self, dev: &DeviceObject, thread_id: &str) {
+        let win = self.present_window();
+        win.open_thread(dev, thread_id);
     }
 
     // ---------------------------------------------------------------------
@@ -569,6 +1077,11 @@ impl TetherApplication {
         self.with_window(|w| w.toast(text));
     }
 
+    /// Show a prebuilt toast (with button/action) in the window.
+    pub fn add_toast(&self, toast: adw::Toast) {
+        self.with_window(|w| w.add_toast(toast));
+    }
+
     pub fn show_pairing_qr(&self) {
         let win = self.present_window();
         if let Some(existing) = self.qr_dialog() {
@@ -612,7 +1125,7 @@ impl TetherApplication {
             .license_type(gtk::License::Gpl30)
             .website("https://github.com/Manas-salian/tether")
             .issue_url("https://github.com/Manas-salian/tether/issues")
-            .comments("Keep your Android phone and your Linux desktop in sync: notifications, replies and battery, over your own network.")
+            .comments("Keep your Android phone and your Linux desktop in sync: notifications, messages, photos, files, media and clipboard, over your own network.")
             .build();
         about.present(Some(&win));
     }
@@ -684,6 +1197,22 @@ impl TetherApplication {
                                     win.select_device(&dev);
                                 }
                             }
+                            TrayCommand::OpenMessages(id) => {
+                                let win = app.present_window();
+                                if let Some(dev) = app.device_by_id(&id) {
+                                    win.show_messages_tab(&dev);
+                                }
+                            }
+                            TrayCommand::SendFiles(id) => {
+                                if let Some(dev) = app.device_by_id(&id) {
+                                    app.pick_and_send_files(&dev);
+                                }
+                            }
+                            TrayCommand::SendClipboard(id) => {
+                                if let Some(dev) = app.device_by_id(&id) {
+                                    app.clipboard().send_now(&app, &dev);
+                                }
+                            }
                             TrayCommand::ShowQr => app.show_pairing_qr(),
                             TrayCommand::Quit => app.quit_app(),
                         }
@@ -726,7 +1255,7 @@ impl TetherApplication {
         }
     }
 
-    fn update_tray(&self) {
+    pub fn update_tray(&self) {
         #[cfg(feature = "tray")]
         {
             let Some(handle) = self.imp().tray.borrow().clone() else {
@@ -738,12 +1267,16 @@ impl TetherApplication {
                 .map(|d| {
                     let s = d.snapshot();
                     TrayDevice {
-                        id: s.id,
-                        name: s.name,
+                        id: s.id.clone(),
+                        name: s.name.clone(),
                         connected: s.connected,
                         paired: s.paired,
                         battery_level: s.battery_level,
                         battery_charging: s.battery_charging,
+                        unread_messages: d.unread_messages(),
+                        can_send_files: s.connected && s.has_capability("files"),
+                        can_send_clipboard: s.connected && s.has_capability("clipboard"),
+                        has_messages: s.has_capability("messages"),
                     }
                 })
                 .collect();

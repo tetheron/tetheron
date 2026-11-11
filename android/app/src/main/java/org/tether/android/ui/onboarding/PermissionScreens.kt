@@ -6,15 +6,25 @@ import androidx.core.net.toUri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,9 +32,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import org.tether.android.core.Permissions
 import org.tether.android.core.TLog
 import org.tether.android.ui.PlatformChecks
 import org.tether.android.ui.components.InfoCard
@@ -189,4 +201,88 @@ fun DoneScreen(onFinish: () -> Unit) {
         primaryLabel = "Open Tether",
         onPrimary = onFinish,
     )
+}
+
+// ---- Milestone 2 steps ------------------------------------------------------------------
+
+/** Messages & contacts: READ/SEND/RECEIVE SMS, MMS, WAP push, READ_CONTACTS, READ_PHONE_STATE. */
+@Composable
+fun MessagesContactsScreen(onNext: () -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val tick = rememberResumeTick()
+    var messages by remember(tick) { mutableStateOf(Permissions.messages(context)) }
+    var contacts by remember(tick) { mutableStateOf(Permissions.contacts(context)) }
+    var phone by remember(tick) { mutableStateOf(Permissions.phoneState(context)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        messages = Permissions.messages(context)
+        contacts = Permissions.contacts(context)
+        phone = Permissions.phoneState(context)
+    }
+    val all = messages && contacts && phone
+    StepScaffold(
+        title = "Messages and contacts",
+        icon = Icons.AutoMirrored.Filled.Message,
+        body = "Tether shows your SMS/MMS conversations on the PC and lets you reply from there. " +
+            "Your Messages app stays the default; Tether only reads the threads and sends what you type. " +
+            "Contacts give names to numbers, and phone state tells the PC which SIM has signal.",
+        primaryLabel = if (all) "Continue" else "Allow messages and contacts",
+        onPrimary = {
+            if (all) onNext() else launcher.launch(Permissions.MESSAGES + Permissions.CONTACTS + Permissions.PHONE_STATE)
+        },
+        secondaryLabel = if (all) null else "Skip for now",
+        onSecondary = if (all) null else onNext,
+        onBack = onBack,
+    ) {
+        PermissionStatus("Messages (SMS/MMS)", messages)
+        PermissionStatus("Contacts", contacts)
+        PermissionStatus("Phone state (SIM and signal)", phone)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Read status is not synced back to the phone and Tether never deletes messages (see the Messages view on the PC).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Photos & files: READ_MEDIA_IMAGES / READ_MEDIA_VIDEO for the gallery; files need nothing extra. */
+@Composable
+fun PhotosFilesScreen(onNext: () -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val tick = rememberResumeTick()
+    var photos by remember(tick) { mutableStateOf(Permissions.photos(context)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        photos = Permissions.photos(context)
+    }
+    StepScaffold(
+        title = "Photos and files",
+        icon = Icons.Filled.PhotoLibrary,
+        body = "Browse this phone's photos, screenshots and videos from the PC and drag them out, " +
+            "and send files in both directions. Files from the PC land in Downloads/Tether. " +
+            "Photo access is read-only; deleting from the PC always asks on the phone unless you grant all-files access in Settings.",
+        primaryLabel = if (photos) "Continue" else "Allow photo and video access",
+        onPrimary = { if (photos) onNext() else launcher.launch(Permissions.PHOTOS) },
+        secondaryLabel = if (photos) null else "Skip for now",
+        onSecondary = if (photos) null else onNext,
+        onBack = onBack,
+    ) {
+        PermissionStatus("Photos and videos", photos)
+        PermissionStatus("File transfer", true, detail = "No permission needed")
+    }
+}
+
+@Composable
+private fun PermissionStatus(label: String, granted: Boolean, detail: String? = null) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(
+            if (granted) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            contentDescription = null,
+            tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.width(12.dp))
+        Column {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            Text(detail ?: if (granted) "Granted" else "Not granted", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }

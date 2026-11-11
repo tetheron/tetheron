@@ -6,12 +6,21 @@
     <string name="channel_status_desc">Persistent notification showing whether Tether is connected to your PC</string>
     <string name="channel_pairing_name">Pairing requests</string>
     <string name="channel_pairing_desc">Shown when a PC asks to pair with this phone</string>
+    <string name="channel_transfers_name">File transfers</string>
+    <string name="channel_transfers_desc">Incoming file offers, transfer progress and confirmations requested by your PC</string>
+    <string name="channel_ring_name">Find my phone</string>
+    <string name="channel_ring_desc">Full-screen alert when your PC rings this phone</string>
     <string name="status_disconnected">Not connected to any PC</string>
     <string name="status_connecting">Looking for your PC…</string>
     <string name="status_connected_one">Connected to %1$s</string>
     <string name="status_connected_many">Connected to %1$d PCs</string>
     <string name="status_no_paired">Tap to pair with a PC</string>
     <string name="action_stop">Stop</string>
+    <string name="action_send_clipboard">Send clipboard</string>
     <string name="pairing_request_title">Pairing request from %1$s</string>
     <string name="pairing_request_text">Open Tether to compare the code and confirm</string>
+    <string name="ring_title">Your PC is ringing this phone</string>
+    <string name="ring_text">Tap Stop to silence it</string>
+    <string name="tile_send_clipboard">Send clipboard</string>
+    <string name="share_target_label">Send to PC</string>
 </resources>

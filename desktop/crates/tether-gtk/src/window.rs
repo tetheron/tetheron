@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Main window: `AdwNavigationSplitView` with the device sidebar on the left
-//! and one [`DevicePage`] per device on the right, plus the "service not
-//! running" status page and pairing prompts.
+//! and one [`DevicePage`] per device on the right (each page brings its own
+//! header bar with the Overview / Messages / Photos / Files switcher), plus
+//! the "service not running" status page and pairing prompts.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,7 +15,7 @@ use tracing::warn;
 use crate::application::TetherApplication;
 use crate::backend::PairState;
 use crate::models::DeviceObject;
-use crate::widgets::{DevicePage, DeviceRow};
+use crate::widgets::{DevicePage, DeviceRow, DeviceTab};
 
 const PAGE_UNAVAILABLE: &str = "unavailable";
 const PAGE_SPLIT: &str = "split";
@@ -153,29 +154,32 @@ impl TetherWindow {
             .build();
 
         // --- Content -------------------------------------------------------
-        let content_header = adw::HeaderBar::new();
+        // Every device page carries its own header bar (with the tab switcher);
+        // the empty state has a plain one.
+        let empty_header = adw::HeaderBar::new();
         let empty = adw::StatusPage::builder()
             .icon_name("org.tether.Tether-symbolic")
             .title("Select a device")
             .description(
-                "Pick a phone or tablet in the sidebar to see its battery and notifications.",
+                "Pick a phone or tablet in the sidebar to see its messages, photos, files and notifications.",
             )
             .build();
-        imp.content_stack.add_named(&empty, Some(CONTENT_EMPTY));
+        let empty_view = adw::ToolbarView::new();
+        empty_view.add_top_bar(&empty_header);
+        empty_view.set_content(Some(&empty));
+        imp.content_stack
+            .add_named(&empty_view, Some(CONTENT_EMPTY));
         imp.content_stack
             .set_transition_type(gtk::StackTransitionType::Crossfade);
         imp.content_stack.set_vexpand(true);
-        let content_view = adw::ToolbarView::new();
-        content_view.add_top_bar(&content_header);
-        content_view.set_content(Some(&imp.content_stack));
         imp.content_page.set_title("Tether");
-        imp.content_page.set_child(Some(&content_view));
+        imp.content_page.set_child(Some(&imp.content_stack));
 
         imp.split.set_sidebar(Some(&sidebar_page));
         imp.split.set_content(Some(&imp.content_page));
         imp.split.set_min_sidebar_width(220.0);
-        imp.split.set_max_sidebar_width(320.0);
-        imp.split.set_sidebar_width_fraction(0.3);
+        imp.split.set_max_sidebar_width(300.0);
+        imp.split.set_sidebar_width_fraction(0.25);
 
         // --- Service unavailable page --------------------------------------
         imp.unavailable_page
@@ -223,10 +227,10 @@ impl TetherWindow {
         imp.toast_overlay.set_child(Some(&imp.main_stack));
         self.set_content(Some(&imp.toast_overlay));
 
-        // Collapse the split view below 640 px.
+        // Collapse the split view below 700 px.
         let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
-            640.0,
+            700.0,
             adw::LengthUnit::Px,
         ));
         bp.add_setter(&imp.split, "collapsed", Some(&true.to_value()));
@@ -263,6 +267,16 @@ impl TetherWindow {
                     if let Some(first) = store.item(0).and_downcast::<DeviceObject>() {
                         win.select_device(&first);
                     }
+                }
+            }
+        });
+
+        // Threads are marked read when they are viewed while focused.
+        let win = self.clone();
+        self.connect_is_active_notify(move |w| {
+            if w.is_active() {
+                if let Some(page) = win.selected_page() {
+                    page.window_focused();
                 }
             }
         });
@@ -307,6 +321,11 @@ impl TetherWindow {
         self.imp().toast_overlay.add_toast(toast);
     }
 
+    /// Show a prebuilt toast (e.g. with a button).
+    pub fn add_toast(&self, toast: adw::Toast) {
+        self.imp().toast_overlay.add_toast(toast);
+    }
+
     fn page_for(&self, dev: &DeviceObject) -> DevicePage {
         let imp = self.imp();
         let id = dev.id();
@@ -326,12 +345,19 @@ impl TetherWindow {
         page
     }
 
+    fn selected_page(&self) -> Option<DevicePage> {
+        let imp = self.imp();
+        let id = imp.selected.borrow().clone()?;
+        imp.pages.borrow().get(&id).cloned()
+    }
+
     fn show_device(&self, dev: &DeviceObject) {
         let imp = self.imp();
         let page = self.page_for(dev);
         imp.content_stack.set_visible_child(&page);
         imp.content_page.set_title(&dev.name());
         *imp.selected.borrow_mut() = Some(dev.id());
+        page.shown();
     }
 
     /// Select a device in the sidebar (and show its page).
@@ -361,6 +387,7 @@ impl TetherWindow {
     pub fn focus_reply(&self, dev: &DeviceObject, key: &str) {
         self.select_device(dev);
         let page = self.page_for(dev);
+        page.show_tab(DeviceTab::Overview);
         let key = key.to_owned();
         // The row may not be realised yet; defer one main-loop iteration.
         glib::idle_add_local_once(move || {
@@ -368,6 +395,40 @@ impl TetherWindow {
                 warn!(key, "ReplyRequested for a notification that is not listed");
             }
         });
+    }
+
+    /// Show a device's Messages tab with `thread_id` open and the composer focused.
+    pub fn open_thread(&self, dev: &DeviceObject, thread_id: &str) {
+        self.select_device(dev);
+        let page = self.page_for(dev);
+        page.open_thread(thread_id);
+    }
+
+    /// Show a device's Messages tab.
+    pub fn show_messages_tab(&self, dev: &DeviceObject) {
+        self.select_device(dev);
+        self.page_for(dev).show_tab(DeviceTab::Messages);
+    }
+
+    /// Show a device's Files tab.
+    pub fn show_files_tab(&self, dev: &DeviceObject) {
+        self.select_device(dev);
+        self.page_for(dev).show_tab(DeviceTab::Files);
+    }
+
+    /// The thread the user is currently looking at for `dev`, if the window
+    /// is focused and that page/tab is visible (used to decide whether an
+    /// incoming message counts as unread).
+    pub fn visible_thread(&self, dev: &DeviceObject) -> Option<String> {
+        if !self.is_active() || !self.is_visible() {
+            return None;
+        }
+        let imp = self.imp();
+        if imp.selected.borrow().as_deref() != Some(dev.id().as_str()) {
+            return None;
+        }
+        let page = imp.pages.borrow().get(&dev.id()).cloned()?;
+        page.visible_thread()
     }
 
     /// Re-evaluate pairing prompts and the header title for a device.

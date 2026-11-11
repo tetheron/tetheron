@@ -6,8 +6,11 @@ use std::collections::HashMap;
 
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 
-/// Bus name of the daemon.
+/// Bus name of the daemon (override with `TETHER_BUS_NAME` for debug instances).
 pub const BUS_NAME: &str = "org.tether.Daemon";
+
+/// `a{sv}` as returned by the daemon.
+pub type Dict = HashMap<String, OwnedValue>;
 
 #[zbus::proxy(
     interface = "org.tether.Daemon1",
@@ -32,6 +35,22 @@ pub trait Daemon {
     fn show_desktop_notifications(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn set_show_desktop_notifications(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn download_dir(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn set_download_dir(&self, dir: &str) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn auto_accept_files(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_auto_accept_files(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn clipboard_sync(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn set_clipboard_sync(&self, mode: &str) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn message_notifications(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_message_notifications(&self, on: bool) -> zbus::Result<()>;
 
     fn list_devices(&self) -> zbus::Result<Vec<OwnedObjectPath>>;
     fn start_discovery(&self) -> zbus::Result<()>;
@@ -39,6 +58,12 @@ pub trait Daemon {
     fn add_manual_address(&self, address: &str) -> zbus::Result<()>;
     fn generate_pairing_qr(&self) -> zbus::Result<String>;
     fn cancel_pairing_qr(&self) -> zbus::Result<()>;
+    fn accept_file_offer(
+        &self,
+        device: &zbus::zvariant::ObjectPath<'_>,
+        transfer_id: &str,
+        accept: bool,
+    ) -> zbus::Result<()>;
 
     #[zbus(signal)]
     fn device_added(&self, path: OwnedObjectPath) -> zbus::Result<()>;
@@ -46,6 +71,13 @@ pub trait Daemon {
     fn device_removed(&self, path: OwnedObjectPath) -> zbus::Result<()>;
     #[zbus(signal)]
     fn qr_pairing_started(&self, path: OwnedObjectPath) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn file_offered(
+        &self,
+        device: OwnedObjectPath,
+        transfer_id: String,
+        files: Vec<(String, u64, String)>,
+    ) -> zbus::Result<()>;
 }
 
 #[zbus::proxy(
@@ -86,6 +118,24 @@ pub trait Device {
     fn capabilities(&self) -> zbus::Result<Vec<String>>;
     #[zbus(property)]
     fn last_seen(&self) -> zbus::Result<u64>;
+    #[zbus(property)]
+    fn held(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn dnd_filter(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn dnd_can_change(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn sims(&self) -> zbus::Result<Vec<(i32, String, String, u32, bool)>>;
+    #[zbus(property)]
+    fn wifi_ssid(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn wifi_level(&self) -> zbus::Result<i32>;
+    #[zbus(property)]
+    fn airplane_mode(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn ringing(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn last_clipboard(&self) -> zbus::Result<String>;
 
     fn request_pair(&self) -> zbus::Result<()>;
     fn confirm_pair(&self) -> zbus::Result<()>;
@@ -93,18 +143,106 @@ pub trait Device {
     fn unpair(&self) -> zbus::Result<()>;
     fn connect(&self) -> zbus::Result<()>;
     fn disconnect(&self) -> zbus::Result<()>;
-    fn get_notifications(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    fn get_notifications(&self) -> zbus::Result<Vec<Dict>>;
     fn activate_notification(&self, key: &str, index: i32, reply_text: &str) -> zbus::Result<()>;
     fn dismiss_notification(&self, key: &str) -> zbus::Result<()>;
     fn get_app_notification_settings(&self) -> zbus::Result<HashMap<String, bool>>;
     fn set_app_notifications_enabled(&self, package: &str, enabled: bool) -> zbus::Result<()>;
 
+    fn get_conversations(&self, limit: u32, offset: u32) -> zbus::Result<Vec<Dict>>;
+    fn get_messages(&self, thread_id: &str, before_ms: u64, limit: u32) -> zbus::Result<Vec<Dict>>;
+    fn get_message(&self, message_id: &str) -> zbus::Result<Dict>;
+    fn send_message(
+        &self,
+        addresses: &[&str],
+        body: &str,
+        sub_id: i32,
+        attachment_paths: &[&str],
+    ) -> zbus::Result<String>;
+    fn mark_thread_read(&self, thread_id: &str) -> zbus::Result<()>;
+    fn request_attachment(&self, part_id: &str) -> zbus::Result<String>;
+    fn refresh_messages(&self) -> zbus::Result<()>;
+    fn search_messages(&self, query: &str, limit: u32) -> zbus::Result<Vec<Dict>>;
+
+    fn get_contacts(&self) -> zbus::Result<Vec<Dict>>;
+    fn lookup_contact(&self, address: &str) -> zbus::Result<Dict>;
+    fn refresh_contacts(&self) -> zbus::Result<()>;
+
+    fn get_media_sessions(&self) -> zbus::Result<Vec<Dict>>;
+    fn media_command(&self, session_id: &str, action: &str, position_ms: u64) -> zbus::Result<()>;
+    fn get_volumes(&self) -> zbus::Result<Vec<(String, u32, u32, bool)>>;
+    fn set_volume(&self, stream: &str, level: u32) -> zbus::Result<()>;
+
+    fn set_dnd(&self, filter: &str) -> zbus::Result<()>;
+    fn ring_phone(&self, start: bool) -> zbus::Result<()>;
+    fn send_clipboard(&self, text: &str) -> zbus::Result<()>;
+
+    fn send_files(&self, paths: &[&str]) -> zbus::Result<String>;
+    fn cancel_transfer(&self, transfer_id: &str) -> zbus::Result<()>;
+    fn get_transfers(&self) -> zbus::Result<Vec<Dict>>;
+
+    fn get_media_items(
+        &self,
+        kind: &str,
+        limit: u32,
+        before_ms: u64,
+        album: &str,
+    ) -> zbus::Result<(Vec<Dict>, bool)>;
+    fn request_thumbnail(&self, id: &str, max_px: u32) -> zbus::Result<String>;
+    fn fetch_media(&self, id: &str) -> zbus::Result<String>;
+    fn delete_media(&self, ids: &[&str]) -> zbus::Result<String>;
+    fn get_albums(&self) -> zbus::Result<Vec<String>>;
+
     #[zbus(signal)]
-    fn notification_posted(&self, notification: HashMap<String, OwnedValue>) -> zbus::Result<()>;
+    fn notification_posted(&self, notification: Dict) -> zbus::Result<()>;
     #[zbus(signal)]
     fn notification_removed(&self, key: String) -> zbus::Result<()>;
     #[zbus(signal)]
     fn reply_requested(&self, key: String) -> zbus::Result<()>;
     #[zbus(signal)]
     fn pairing_finished(&self, success: bool, reason: String) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn conversations_changed(&self) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn message_added(&self, message: Dict) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn message_removed(&self, message_id: String) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn message_send_result(
+        &self,
+        request_id: String,
+        ok: bool,
+        error: String,
+        message_id: String,
+    ) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn attachment_ready(&self, part_id: String, path: String) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn contacts_changed(&self) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn media_sessions_changed(&self, sessions: Vec<Dict>) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn volumes_changed(&self, volumes: Vec<(String, u32, u32, bool)>) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn clipboard_received(&self, text: String) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn share_received(&self, text: String, url: String, open: bool) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn transfer_updated(&self, transfer: Dict) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn file_received(&self, path: String) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn media_items_changed(&self) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn thumbnail_ready(&self, id: String, path: String) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn media_fetched(&self, request_id: String, id: String, path: String) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn media_deleted(
+        &self,
+        request_id: String,
+        deleted: Vec<String>,
+        failed: Vec<String>,
+        needs_confirmation: bool,
+    ) -> zbus::Result<()>;
 }

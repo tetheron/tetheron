@@ -7,13 +7,14 @@ use std::time::{Duration, Instant};
 
 use rustls::pki_types::ServerName;
 use socket2::{Domain, Protocol, Socket, Type};
+use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio_rustls::{TlsAcceptor, TlsConnector, TlsStream};
 use tracing::{debug, info, warn};
 
 use super::Inner;
 use crate::error::{Error, Result};
-use crate::session::{self, Direction, SessionHandle};
+use crate::session::{self, Direction, Inbound, SessionHandle};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const TLS_TIMEOUT: Duration = Duration::from_secs(10);
@@ -78,9 +79,30 @@ async fn handle_inbound(inner: Arc<Inner>, stream: TcpStream, remote: SocketAddr
     let tls = tokio::time::timeout(TLS_TIMEOUT, acceptor.accept(stream))
         .await
         .map_err(|_| Error::HandshakeTimeout)??;
-    inner
-        .handle_connection(TlsStream::Server(tls), Direction::Inbound, remote)
-        .await?;
+    let sid = inner.next_session_id();
+    match session::accept_inbound(TlsStream::Server(tls), inner.our_hello(), remote, sid).await? {
+        Inbound::Session(est) => {
+            inner.start_session(est, Direction::Inbound, remote)?;
+        }
+        Inbound::Stream(mut inbound) => {
+            let paired = inner
+                .trust
+                .lock()
+                .map(|t| t.contains(&inbound.peer_id))
+                .unwrap_or(false);
+            if !paired {
+                warn!(
+                    "stream connection from unpaired {} ({remote}); closing",
+                    &inbound.peer_id[..8]
+                );
+                let _ = inbound.stream.shutdown().await;
+                return Ok(());
+            }
+            // The dialler is reachable at this IP; remember it for streams we send back.
+            inner.note_peer_addr(&inbound.peer_id, remote.ip());
+            inner.on_inbound_stream(*inbound);
+        }
+    }
     Ok(())
 }
 
@@ -156,25 +178,67 @@ impl Inner {
         let tls = tokio::time::timeout(TLS_TIMEOUT, connector.connect(name, tcp))
             .await
             .map_err(|_| Error::HandshakeTimeout)??;
-        self.handle_connection(TlsStream::Client(tls), Direction::Outbound, addr)
-            .await
+        let sid = self.next_session_id();
+        let est = session::handshake_outbound(TlsStream::Client(tls), self.our_hello(), addr, sid)
+            .await?;
+        self.start_session(est, Direction::Outbound, addr)
     }
 
-    /// Shared tail of inbound and outbound connections.
-    pub(crate) async fn handle_connection(
+    /// Open a TLS connection to `addr` for a secondary stream and check that
+    /// the certificate belongs to `expected_peer`.
+    pub(crate) async fn dial_stream(
+        &self,
+        addr: SocketAddr,
+        expected_peer: &str,
+    ) -> Result<TlsStream<TcpStream>> {
+        if self.lock().shutting_down {
+            return Err(Error::ShutDown);
+        }
+        let tcp = tokio::time::timeout(CONNECT_TIMEOUT, TcpStream::connect(addr))
+            .await
+            .map_err(|_| {
+                Error::Io(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    "connect timed out",
+                ))
+            })??;
+        let _ = tcp.set_nodelay(true);
+        let connector = TlsConnector::from(self.tls.client.clone());
+        let name = ServerName::IpAddress(addr.ip().into());
+        let tls = tokio::time::timeout(TLS_TIMEOUT, connector.connect(name, tcp))
+            .await
+            .map_err(|_| Error::HandshakeTimeout)??;
+        let (fp, _) = crate::tls::peer_fingerprint(tls.get_ref().1)?;
+        if fp != expected_peer {
+            return Err(Error::Protocol(format!(
+                "{addr} answered as {} instead of {}",
+                &fp[..8],
+                &expected_peer[..8]
+            )));
+        }
+        Ok(TlsStream::Client(tls))
+    }
+
+    /// Register an established control connection and start driving it.
+    fn start_session(
         self: &Arc<Self>,
-        tls: TlsStream<TcpStream>,
+        est: session::Established,
         direction: Direction,
         remote: SocketAddr,
     ) -> Result<Arc<SessionHandle>> {
-        let sid = self.next_session_id();
-        let est = session::handshake(tls, self.our_hello(), direction, remote, sid).await?;
         let paired = self
             .trust
             .lock()
             .map(|t| t.contains(&est.handle.peer.device_id))
             .unwrap_or(false);
         est.handle.set_paired(paired);
+        if direction == Direction::Outbound {
+            // Even if this session loses the duplicate race below, the address is
+            // one where this peer answers; stream diallers need it.
+            let mut st = self.lock();
+            let rec = st.devices.ensure(&est.handle.peer.device_id);
+            rec.remember_addr(remote);
+        }
         if !self.attach(&est.handle) {
             return Err(Error::Protocol("duplicate session dropped".into()));
         }

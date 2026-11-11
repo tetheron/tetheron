@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!-- FileProvider paths: the MMS PDU handed to SmsManager.sendMultimediaMessage lives in cache/mms. -->
+<paths>
+    <cache-path name="mms" path="mms/" />
+</paths>

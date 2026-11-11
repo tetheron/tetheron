@@ -6,16 +6,16 @@
 mod proxies;
 
 use std::collections::HashMap;
-use std::io::{BufRead, Write};
+use std::io::{BufRead, IsTerminal, Read, Write};
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context};
 use clap::{Parser, Subcommand};
 use futures::StreamExt;
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::zvariant::{OwnedObjectPath, Value};
 use zbus::Connection;
 
-use proxies::{DaemonProxy, DeviceProxy};
+use proxies::{DaemonProxy, DeviceProxy, Dict};
 
 /// `println!` that behaves like a normal Unix CLI when stdout is closed early
 /// (e.g. piped into `head`): exit quietly instead of panicking on EPIPE.
@@ -34,7 +34,8 @@ macro_rules! out {
 #[command(
     name = "tether-cli",
     version,
-    about = "Control the Tether daemon (tetherd)"
+    about = "Control the Tether daemon (tetherd)",
+    after_help = "Device ids may be abbreviated to a unique prefix. Set TETHER_BUS_NAME to talk to a debug daemon."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -47,15 +48,21 @@ enum Cmd {
     Devices,
     /// Stream daemon events until interrupted.
     Watch,
-    /// Request pairing with a device, show the SAS and confirm interactively.
+    /// Request pairing with a device, show the SAS and confirm.
     Pair {
         /// Device id or unique prefix.
         id: String,
+        /// Confirm the code without asking (for scripts).
+        #[arg(long, short = 'y')]
+        yes: bool,
     },
     /// Confirm a pairing the phone initiated (shows the SAS first).
     Confirm {
         /// Device id or unique prefix.
         id: String,
+        /// Confirm the code without asking (for scripts).
+        #[arg(long, short = 'y')]
+        yes: bool,
     },
     /// Reject the pairing in progress.
     Reject {
@@ -67,8 +74,13 @@ enum Cmd {
         /// Device id or unique prefix.
         id: String,
     },
-    /// Dial a device's known addresses now.
+    /// Dial a device's known addresses now (clears a hold).
     Connect {
+        /// Device id or unique prefix.
+        id: String,
+    },
+    /// Disconnect and hold (no automatic reconnect until `connect`).
+    Disconnect {
         /// Device id or unique prefix.
         id: String,
     },
@@ -110,7 +122,211 @@ enum Cmd {
     /// Show the daemon's own identity and settings.
     #[command(name = "self")]
     SelfInfo,
+    /// Read or change a daemon setting (download-dir, auto-accept-files, clipboard-sync, message-notifications, name, discoverable, desktop-notifications).
+    Config {
+        /// Setting name.
+        key: String,
+        /// New value (omit to read).
+        value: Option<String>,
+    },
+    /// List conversations (newest first).
+    Conversations {
+        /// Device id or unique prefix.
+        id: String,
+        /// Maximum number of threads (0 = all).
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        /// Ask the phone for the thread list again first.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// List messages of a thread (newest first).
+    Messages {
+        /// Device id or unique prefix.
+        id: String,
+        /// Thread id (see `conversations`).
+        thread: String,
+        /// Maximum number of messages.
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        /// Mark the thread read afterwards.
+        #[arg(long)]
+        mark_read: bool,
+    },
+    /// Search message bodies.
+    Search {
+        /// Device id or unique prefix.
+        id: String,
+        /// Text to look for.
+        query: String,
+        /// Maximum results.
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+    },
+    /// Send an SMS (or MMS with --attach / several --to) and wait for the result.
+    Send {
+        /// Device id or unique prefix.
+        id: String,
+        /// Recipient phone number.
+        address: String,
+        /// Message text (several words are joined with spaces).
+        text: Vec<String>,
+        /// Extra recipients (makes it a group MMS).
+        #[arg(long = "to")]
+        extra: Vec<String>,
+        /// Attach a file (repeatable; makes it an MMS).
+        #[arg(long)]
+        attach: Vec<String>,
+        /// SIM subscription id (-1 = default).
+        #[arg(long, default_value_t = -1, allow_hyphen_values = true)]
+        sim: i32,
+        /// Return right after queueing.
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// Fetch an MMS attachment into the daemon cache and print its path.
+    Attachment {
+        /// Device id or unique prefix.
+        id: String,
+        /// `part_id` from `messages`.
+        part_id: String,
+    },
+    /// List cached contacts.
+    Contacts {
+        /// Device id or unique prefix.
+        id: String,
+        /// Ask the phone for changes first.
+        #[arg(long)]
+        refresh: bool,
+        /// Look up one phone number or email instead of listing.
+        #[arg(long)]
+        lookup: Option<String>,
+    },
+    /// Show media sessions, or send a command to the active one.
+    Media {
+        /// Device id or unique prefix.
+        id: String,
+        /// play | pause | toggle | next | prev | stop | seek <ms>
+        action: Option<String>,
+        /// Position for `seek` (milliseconds).
+        position_ms: Option<u64>,
+    },
+    /// Show volumes, or set one stream (music|ring|call|notification|alarm).
+    Volume {
+        /// Device id or unique prefix.
+        id: String,
+        /// Stream name.
+        stream: Option<String>,
+        /// New level.
+        level: Option<u32>,
+    },
+    /// Show or set do-not-disturb (all|priority|alarms|none).
+    Dnd {
+        /// Device id or unique prefix.
+        id: String,
+        /// New filter.
+        filter: Option<String>,
+    },
+    /// Ring the phone (or `stop`).
+    Ring {
+        /// Device id or unique prefix.
+        id: String,
+        /// `stop` to end ringing.
+        stop: Option<String>,
+    },
+    /// Clipboard: `send <text>` to the phone, or `get` the last text from it.
+    Clipboard {
+        /// Device id or unique prefix.
+        id: String,
+        /// `send` or `get`.
+        action: String,
+        /// Text for `send` (several words are joined with spaces).
+        text: Vec<String>,
+    },
+    /// Show connectivity (SIMs, Wi-Fi, airplane mode).
+    Status {
+        /// Device id or unique prefix.
+        id: String,
+    },
+    /// Send files to the phone and follow the transfer.
+    SendFile {
+        /// Device id or unique prefix.
+        id: String,
+        /// Files to send.
+        paths: Vec<String>,
+        /// Return right after offering.
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// List transfers (active and recent).
+    Transfers {
+        /// Device id or unique prefix.
+        id: String,
+    },
+    /// Cancel a transfer.
+    CancelTransfer {
+        /// Device id or unique prefix.
+        id: String,
+        /// Transfer id.
+        transfer_id: String,
+    },
+    /// Answer a pending file offer (when AutoAcceptFiles is off).
+    AcceptFile {
+        /// Device id or unique prefix.
+        id: String,
+        /// Transfer id from the FileOffered signal.
+        transfer_id: String,
+        /// Reject instead of accepting.
+        #[arg(long)]
+        reject: bool,
+    },
+    /// List gallery items (all|image|video|screenshot), querying the phone when needed.
+    Photos {
+        /// Device id or unique prefix.
+        id: String,
+        /// Kind filter.
+        #[arg(default_value = "all")]
+        kind: String,
+        /// Maximum items.
+        #[arg(long, default_value_t = 50)]
+        limit: u32,
+        /// Album filter.
+        #[arg(long, default_value = "")]
+        album: String,
+    },
+    /// List album names in the index.
+    Albums {
+        /// Device id or unique prefix.
+        id: String,
+    },
+    /// Fetch a thumbnail and print its path.
+    Thumb {
+        /// Device id or unique prefix.
+        id: String,
+        /// Media item id.
+        media_id: String,
+        /// Longest edge in pixels.
+        #[arg(long, default_value_t = 256)]
+        size: u32,
+    },
+    /// Download an original into the daemon cache and print its path.
+    Fetch {
+        /// Device id or unique prefix.
+        id: String,
+        /// Media item id.
+        media_id: String,
+    },
+    /// Delete gallery items on the phone.
+    DeletePhoto {
+        /// Device id or unique prefix.
+        id: String,
+        /// Media item ids.
+        media_ids: Vec<String>,
+    },
 }
+
+/// Timeout for waits on daemon signals.
+const WAIT: Duration = Duration::from_secs(65);
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -118,12 +334,12 @@ async fn main() -> anyhow::Result<()> {
     let conn = Connection::session()
         .await
         .context("connecting to the session bus")?;
-    let daemon = DaemonProxy::new(&conn).await?;
+    let daemon = daemon_proxy(&conn).await?;
     match cli.cmd {
         Cmd::Devices => devices(&conn, &daemon).await,
         Cmd::Watch => watch(&conn, &daemon).await,
-        Cmd::Pair { id } => pair(&conn, &daemon, &id).await,
-        Cmd::Confirm { id } => confirm(&conn, &daemon, &id).await,
+        Cmd::Pair { id, yes } => pair(&conn, &daemon, &id, yes).await,
+        Cmd::Confirm { id, yes } => confirm(&conn, &daemon, &id, yes).await,
         Cmd::Reject { id } => device(&conn, &daemon, &id)
             .await?
             .reject_pair()
@@ -139,6 +355,12 @@ async fn main() -> anyhow::Result<()> {
             .connect()
             .await
             .map_err(into_anyhow),
+        Cmd::Disconnect { id } => {
+            let d = device(&conn, &daemon, &id).await?;
+            d.disconnect().await.map_err(into_anyhow)?;
+            out!("disconnected; held until `tether-cli connect`");
+            Ok(())
+        }
         Cmd::Qr { invert } => qr(&daemon, invert).await,
         Cmd::Add { address } => daemon
             .add_manual_address(&address)
@@ -161,7 +383,144 @@ async fn main() -> anyhow::Result<()> {
             .await
             .map_err(into_anyhow),
         Cmd::SelfInfo => self_info(&daemon).await,
+        Cmd::Config { key, value } => config(&daemon, &key, value.as_deref()).await,
+        Cmd::Conversations { id, limit, refresh } => {
+            conversations(&conn, &daemon, &id, limit, refresh).await
+        }
+        Cmd::Messages {
+            id,
+            thread,
+            limit,
+            mark_read,
+        } => messages(&conn, &daemon, &id, &thread, limit, mark_read).await,
+        Cmd::Search { id, query, limit } => {
+            let d = device(&conn, &daemon, &id).await?;
+            for m in d
+                .search_messages(&query, limit)
+                .await
+                .map_err(into_anyhow)?
+            {
+                print_message(&m, true);
+            }
+            Ok(())
+        }
+        Cmd::Send {
+            id,
+            address,
+            text,
+            extra,
+            attach,
+            sim,
+            no_wait,
+        } => {
+            send(
+                &conn,
+                &daemon,
+                &id,
+                address,
+                extra,
+                text.join(" "),
+                attach,
+                sim,
+                !no_wait,
+            )
+            .await
+        }
+        Cmd::Attachment { id, part_id } => attachment(&conn, &daemon, &id, &part_id).await,
+        Cmd::Contacts {
+            id,
+            refresh,
+            lookup,
+        } => contacts(&conn, &daemon, &id, refresh, lookup.as_deref()).await,
+        Cmd::Media {
+            id,
+            action,
+            position_ms,
+        } => media(&conn, &daemon, &id, action.as_deref(), position_ms).await,
+        Cmd::Volume { id, stream, level } => {
+            volume(&conn, &daemon, &id, stream.as_deref(), level).await
+        }
+        Cmd::Dnd { id, filter } => dnd(&conn, &daemon, &id, filter.as_deref()).await,
+        Cmd::Ring { id, stop } => {
+            let d = device(&conn, &daemon, &id).await?;
+            let start = !matches!(stop.as_deref(), Some("stop") | Some("off"));
+            d.ring_phone(start).await.map_err(into_anyhow)?;
+            out!(
+                "{}",
+                if start {
+                    "ringing (60 s max)"
+                } else {
+                    "stopped"
+                }
+            );
+            Ok(())
+        }
+        Cmd::Clipboard { id, action, text } => {
+            clipboard(&conn, &daemon, &id, &action, text.join(" ")).await
+        }
+        Cmd::Status { id } => status(&conn, &daemon, &id).await,
+        Cmd::SendFile { id, paths, no_wait } => {
+            send_file(&conn, &daemon, &id, paths, !no_wait).await
+        }
+        Cmd::Transfers { id } => {
+            let d = device(&conn, &daemon, &id).await?;
+            let list = d.get_transfers().await.map_err(into_anyhow)?;
+            if list.is_empty() {
+                out!("no transfers");
+            }
+            for t in list {
+                print_transfer(&t);
+            }
+            Ok(())
+        }
+        Cmd::CancelTransfer { id, transfer_id } => device(&conn, &daemon, &id)
+            .await?
+            .cancel_transfer(&transfer_id)
+            .await
+            .map_err(into_anyhow),
+        Cmd::AcceptFile {
+            id,
+            transfer_id,
+            reject,
+        } => {
+            let d = device(&conn, &daemon, &id).await?;
+            let path = d.inner().path().to_owned();
+            daemon
+                .accept_file_offer(&path, &transfer_id, !reject)
+                .await
+                .map_err(into_anyhow)
+        }
+        Cmd::Photos {
+            id,
+            kind,
+            limit,
+            album,
+        } => photos(&conn, &daemon, &id, &kind, limit, &album).await,
+        Cmd::Albums { id } => {
+            let d = device(&conn, &daemon, &id).await?;
+            for a in d.get_albums().await.map_err(into_anyhow)? {
+                out!("{a}");
+            }
+            Ok(())
+        }
+        Cmd::Thumb { id, media_id, size } => thumb(&conn, &daemon, &id, &media_id, size).await,
+        Cmd::Fetch { id, media_id } => fetch(&conn, &daemon, &id, &media_id).await,
+        Cmd::DeletePhoto { id, media_ids } => delete_photo(&conn, &daemon, &id, media_ids).await,
     }
+}
+
+fn bus_name() -> String {
+    std::env::var("TETHER_BUS_NAME")
+        .ok()
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| proxies::BUS_NAME.to_string())
+}
+
+async fn daemon_proxy(conn: &Connection) -> anyhow::Result<DaemonProxy<'static>> {
+    Ok(DaemonProxy::builder(conn)
+        .destination(bus_name())?
+        .build()
+        .await?)
 }
 
 fn into_anyhow(e: zbus::Error) -> anyhow::Error {
@@ -179,6 +538,7 @@ async fn all_devices(
     let mut out = Vec::new();
     for path in daemon.list_devices().await.map_err(into_anyhow)? {
         let proxy = DeviceProxy::builder(conn)
+            .destination(bus_name())?
             .path(path.clone())?
             .build()
             .await?;
@@ -244,6 +604,8 @@ async fn devices(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<
         };
         let connected = if d.connected().await? {
             "yes"
+        } else if d.held().await? {
+            "held"
         } else if d.reachable().await? {
             "reachable"
         } else {
@@ -302,6 +664,65 @@ async fn self_info(daemon: &DaemonProxy<'_>) -> anyhow::Result<()> {
         "show desktop notifications: {}",
         daemon.show_desktop_notifications().await?
     );
+    out!(
+        "download dir:               {}",
+        daemon.download_dir().await?
+    );
+    out!(
+        "auto accept files:          {}",
+        daemon.auto_accept_files().await?
+    );
+    out!(
+        "clipboard sync:             {}",
+        daemon.clipboard_sync().await?
+    );
+    out!(
+        "message notifications:      {}",
+        daemon.message_notifications().await?
+    );
+    Ok(())
+}
+
+fn parse_bool(v: &str) -> anyhow::Result<bool> {
+    match v.to_ascii_lowercase().as_str() {
+        "1" | "true" | "on" | "yes" => Ok(true),
+        "0" | "false" | "off" | "no" => Ok(false),
+        _ => bail!("expected true/false, got {v:?}"),
+    }
+}
+
+async fn config(daemon: &DaemonProxy<'_>, key: &str, value: Option<&str>) -> anyhow::Result<()> {
+    match (key, value) {
+        ("download-dir", None) => out!("{}", daemon.download_dir().await?),
+        ("download-dir", Some(v)) => daemon.set_download_dir(v).await.map_err(into_anyhow)?,
+        ("auto-accept-files", None) => out!("{}", daemon.auto_accept_files().await?),
+        ("auto-accept-files", Some(v)) => daemon
+            .set_auto_accept_files(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
+        ("clipboard-sync", None) => out!("{}", daemon.clipboard_sync().await?),
+        ("clipboard-sync", Some(v)) => daemon.set_clipboard_sync(v).await.map_err(into_anyhow)?,
+        ("message-notifications", None) => out!("{}", daemon.message_notifications().await?),
+        ("message-notifications", Some(v)) => daemon
+            .set_message_notifications(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
+        ("name", None) => out!("{}", daemon.self_name().await?),
+        ("name", Some(v)) => daemon.set_self_name(v).await.map_err(into_anyhow)?,
+        ("discoverable", None) => out!("{}", daemon.discoverable().await?),
+        ("discoverable", Some(v)) => daemon
+            .set_discoverable(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
+        ("desktop-notifications", None) => out!("{}", daemon.show_desktop_notifications().await?),
+        ("desktop-notifications", Some(v)) => daemon
+            .set_show_desktop_notifications(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
+        _ => bail!(
+            "unknown setting {key:?}; one of download-dir, auto-accept-files, clipboard-sync, message-notifications, name, discoverable, desktop-notifications"
+        ),
+    }
     Ok(())
 }
 
@@ -342,20 +763,72 @@ async fn notifications(
     Ok(())
 }
 
-fn get_str(n: &HashMap<String, OwnedValue>, key: &str) -> String {
+fn get_str(n: &Dict, key: &str) -> String {
     n.get(key)
         .and_then(|v| <&str>::try_from(v).ok())
         .unwrap_or("")
         .to_string()
 }
 
-fn get_bool(n: &HashMap<String, OwnedValue>, key: &str) -> bool {
+fn get_bool(n: &Dict, key: &str) -> bool {
     n.get(key)
         .and_then(|v| bool::try_from(v).ok())
         .unwrap_or(false)
 }
 
-fn print_notification(n: &HashMap<String, OwnedValue>) {
+fn get_u64(n: &Dict, key: &str) -> u64 {
+    match n.get(key) {
+        Some(v) => u64::try_from(v)
+            .ok()
+            .or_else(|| u32::try_from(v).ok().map(u64::from))
+            .or_else(|| i32::try_from(v).ok().map(|i| i.max(0) as u64))
+            .unwrap_or(0),
+        None => 0,
+    }
+}
+
+fn get_i32(n: &Dict, key: &str) -> i32 {
+    n.get(key).and_then(|v| i32::try_from(v).ok()).unwrap_or(0)
+}
+
+fn get_strs(n: &Dict, key: &str) -> Vec<String> {
+    n.get(key)
+        .and_then(|v| <Vec<String>>::try_from(v.clone()).ok())
+        .unwrap_or_default()
+}
+
+fn get_dicts(n: &Dict, key: &str) -> Vec<Dict> {
+    n.get(key)
+        .and_then(|v| <Vec<Dict>>::try_from(v.clone()).ok())
+        .unwrap_or_default()
+}
+
+fn fmt_time(ms: u64) -> String {
+    if ms == 0 {
+        return "-".into();
+    }
+    let secs = (ms / 1000) as i64;
+    // Civil date from days since epoch (Howard Hinnant's algorithm), local time not needed for a CLI.
+    let days = secs.div_euclid(86_400);
+    let rem = secs.rem_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = if m <= 2 { y + 1 } else { y };
+    format!(
+        "{y:04}-{m:02}-{d:02} {:02}:{:02}Z",
+        rem / 3600,
+        (rem % 3600) / 60
+    )
+}
+
+fn print_notification(n: &Dict) {
     out!(
         "[{}] {} — {}{}",
         get_str(n, "key"),
@@ -391,7 +864,7 @@ fn print_notification(n: &HashMap<String, OwnedValue>) {
 }
 
 fn ask_yes(prompt: &str) -> anyhow::Result<bool> {
-    print!("{prompt} [y/N] ");
+    print!("{prompt} [y/N] (Enter = N, reject) ");
     std::io::stdout().flush()?;
     let mut line = String::new();
     std::io::stdin().lock().read_line(&mut line)?;
@@ -450,7 +923,12 @@ async fn wait_finished(
     }
 }
 
-async fn pair(conn: &Connection, daemon: &DaemonProxy<'_>, id: &str) -> anyhow::Result<()> {
+async fn pair(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    yes: bool,
+) -> anyhow::Result<()> {
     let d = device(conn, daemon, id).await?;
     d.request_pair().await.map_err(into_anyhow)?;
     out!(
@@ -458,7 +936,7 @@ async fn pair(conn: &Connection, daemon: &DaemonProxy<'_>, id: &str) -> anyhow::
         d.name().await?
     );
     match wait_sas(&d).await? {
-        Some(sas) => confirm_with_sas(&d, &sas).await,
+        Some(sas) => confirm_with_sas(&d, &sas, yes).await,
         None => {
             out!("paired with {}", d.name().await?);
             Ok(())
@@ -466,7 +944,12 @@ async fn pair(conn: &Connection, daemon: &DaemonProxy<'_>, id: &str) -> anyhow::
     }
 }
 
-async fn confirm(conn: &Connection, daemon: &DaemonProxy<'_>, id: &str) -> anyhow::Result<()> {
+async fn confirm(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    yes: bool,
+) -> anyhow::Result<()> {
     let d = device(conn, daemon, id).await?;
     let sas = d.pairing_sas().await?;
     if sas.is_empty() {
@@ -476,13 +959,23 @@ async fn confirm(conn: &Connection, daemon: &DaemonProxy<'_>, id: &str) -> anyho
             d.pair_state().await?
         );
     }
-    confirm_with_sas(&d, &sas).await
+    confirm_with_sas(&d, &sas, yes).await
 }
 
-async fn confirm_with_sas(d: &DeviceProxy<'_>, sas: &str) -> anyhow::Result<()> {
+async fn confirm_with_sas(d: &DeviceProxy<'_>, sas: &str, yes: bool) -> anyhow::Result<()> {
     out!("\n  Pairing code: {}  {}\n", &sas[..3], &sas[3..]);
     out!("Make sure the same code is shown on {}.", d.name().await?);
-    if ask_yes("Do the codes match?")? {
+    let agreed = if yes {
+        out!("--yes given: confirming without asking");
+        true
+    } else if !std::io::stdin().is_terminal() {
+        bail!(
+            "stdin is not a terminal; pass --yes to confirm the code, or run `tether-cli reject` (nothing was sent)"
+        );
+    } else {
+        ask_yes("Do the codes match?")?
+    };
+    if agreed {
         let finished = d.receive_pairing_finished().await?;
         d.confirm_pair().await.map_err(into_anyhow)?;
         out!("confirmed; waiting for the phone…");
@@ -494,13 +987,694 @@ async fn confirm_with_sas(d: &DeviceProxy<'_>, sas: &str) -> anyhow::Result<()> 
     }
 }
 
+// ----- messages -------------------------------------------------------------
+
+async fn conversations(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    limit: u32,
+    refresh: bool,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    if refresh {
+        let mut changed = d.receive_conversations_changed().await?;
+        d.refresh_messages().await.map_err(into_anyhow)?;
+        out!("refreshing…");
+        let _ = tokio::time::timeout(Duration::from_secs(15), changed.next()).await;
+    }
+    let list = d.get_conversations(limit, 0).await.map_err(into_anyhow)?;
+    if list.is_empty() {
+        out!(
+            "no conversations cached yet (is the device connected with the `messages` capability?)"
+        );
+        return Ok(());
+    }
+    for c in list {
+        let unread = get_u64(&c, "unread_count");
+        out!(
+            "{:>8}  {}  {}{}  {}",
+            get_str(&c, "thread_id"),
+            fmt_time(get_u64(&c, "date_ms")),
+            truncate(&get_str(&c, "display_name"), 28),
+            if unread > 0 {
+                format!(" ({unread} unread)")
+            } else {
+                String::new()
+            },
+            truncate(&get_str(&c, "snippet").replace('\n', " "), 60)
+        );
+    }
+    Ok(())
+}
+
+fn print_message(m: &Dict, with_thread: bool) {
+    let kind = get_str(m, "type");
+    let arrow = match kind.as_str() {
+        "inbox" => "<-",
+        "failed" => "!!",
+        "outbox" | "queued" => "..",
+        _ => "->",
+    };
+    let who = if kind == "inbox" {
+        let name = get_str(m, "sender_name");
+        if name.is_empty() {
+            get_strs(m, "addresses").join(",")
+        } else {
+            name
+        }
+    } else {
+        "me".to_string()
+    };
+    let sim = get_i32(m, "sub_id");
+    out!(
+        "{} {} {}{}{}{}: {}",
+        fmt_time(get_u64(m, "date_ms")),
+        arrow,
+        if with_thread {
+            format!("[t{}] ", get_str(m, "thread_id"))
+        } else {
+            String::new()
+        },
+        who,
+        if get_bool(m, "pending") {
+            " (pending)"
+        } else {
+            ""
+        },
+        if sim >= 0 && with_thread {
+            format!(" [sim {sim}]")
+        } else {
+            String::new()
+        },
+        get_str(m, "body").replace('\n', "\n      ")
+    );
+    for a in get_dicts(m, "attachments") {
+        out!(
+            "      attachment part_id={} {} {} bytes{}",
+            get_str(&a, "part_id"),
+            get_str(&a, "mime"),
+            get_u64(&a, "size"),
+            {
+                let p = get_str(&a, "path");
+                if p.is_empty() {
+                    String::new()
+                } else {
+                    format!(" -> {p}")
+                }
+            }
+        );
+    }
+}
+
+async fn messages(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    thread: &str,
+    limit: u32,
+    mark_read: bool,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let list = d
+        .get_messages(thread, 0, limit)
+        .await
+        .map_err(into_anyhow)?;
+    if list.is_empty() {
+        out!("no messages cached for thread {thread}");
+    }
+    for m in list.iter().rev() {
+        print_message(m, false);
+    }
+    if mark_read {
+        d.mark_thread_read(thread).await.map_err(into_anyhow)?;
+        out!("marked read");
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn send(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    address: String,
+    extra: Vec<String>,
+    body: String,
+    attach: Vec<String>,
+    sim: i32,
+    wait: bool,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let mut addresses = vec![address];
+    addresses.extend(extra);
+    let attach: Vec<String> = attach
+        .iter()
+        .map(|p| {
+            std::fs::canonicalize(p)
+                .map(|c| c.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| p.clone())
+        })
+        .collect();
+    let addr_refs: Vec<&str> = addresses.iter().map(String::as_str).collect();
+    let attach_refs: Vec<&str> = attach.iter().map(String::as_str).collect();
+    let mut results = d.receive_message_send_result().await?;
+    let request_id = d
+        .send_message(&addr_refs, &body, sim, &attach_refs)
+        .await
+        .map_err(into_anyhow)?;
+    out!("queued as {request_id}");
+    if !wait {
+        return Ok(());
+    }
+    let deadline = tokio::time::Instant::now() + WAIT;
+    loop {
+        match tokio::time::timeout_at(deadline, results.next()).await {
+            Ok(Some(sig)) => {
+                let a = sig.args()?;
+                if a.request_id != request_id {
+                    continue;
+                }
+                if a.ok {
+                    out!("sent (message id {})", a.message_id);
+                    return Ok(());
+                }
+                bail!("send failed: {}", a.error);
+            }
+            Ok(None) => bail!("daemon went away"),
+            Err(_) => bail!("no result within {} s", WAIT.as_secs()),
+        }
+    }
+}
+
+async fn attachment(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    part_id: &str,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let mut ready = d.receive_attachment_ready().await?;
+    let path = d.request_attachment(part_id).await.map_err(into_anyhow)?;
+    if !path.is_empty() {
+        out!("{path}");
+        return Ok(());
+    }
+    out!("fetching…");
+    let deadline = tokio::time::Instant::now() + WAIT;
+    loop {
+        match tokio::time::timeout_at(deadline, ready.next()).await {
+            Ok(Some(sig)) => {
+                let a = sig.args()?;
+                if a.part_id != part_id {
+                    continue;
+                }
+                if a.path.is_empty() {
+                    bail!("attachment not available");
+                }
+                out!("{}", a.path);
+                return Ok(());
+            }
+            Ok(None) => bail!("daemon went away"),
+            Err(_) => bail!("timed out"),
+        }
+    }
+}
+
+async fn contacts(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    refresh: bool,
+    lookup: Option<&str>,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    if refresh {
+        let mut changed = d.receive_contacts_changed().await?;
+        d.refresh_contacts().await.map_err(into_anyhow)?;
+        out!("refreshing…");
+        let _ = tokio::time::timeout(Duration::from_secs(30), changed.next()).await;
+    }
+    if let Some(addr) = lookup {
+        let c = d.lookup_contact(addr).await.map_err(into_anyhow)?;
+        if c.is_empty() {
+            out!("no contact for {addr}");
+        } else {
+            print_contact(&c);
+        }
+        return Ok(());
+    }
+    let list = d.get_contacts().await.map_err(into_anyhow)?;
+    out!("{} contacts", list.len());
+    for c in list {
+        print_contact(&c);
+    }
+    Ok(())
+}
+
+fn print_contact(c: &Dict) {
+    let phones = c
+        .get("phones")
+        .and_then(|v| <Vec<(String, String)>>::try_from(v.clone()).ok())
+        .unwrap_or_default();
+    let emails = c
+        .get("emails")
+        .and_then(|v| <Vec<(String, String)>>::try_from(v.clone()).ok())
+        .unwrap_or_default();
+    out!(
+        "{}{}  {}{}",
+        if get_bool(c, "starred") { "* " } else { "  " },
+        truncate(&get_str(c, "display_name"), 30),
+        phones
+            .iter()
+            .map(|(t, n)| if t.is_empty() {
+                n.clone()
+            } else {
+                format!("{n} ({t})")
+            })
+            .chain(emails.iter().map(|(_, e)| e.clone()))
+            .collect::<Vec<_>>()
+            .join(", "),
+        {
+            let p = get_str(c, "photo_path");
+            if p.is_empty() {
+                String::new()
+            } else {
+                format!("  [photo {p}]")
+            }
+        }
+    );
+}
+
+// ----- media, volume, dnd, clipboard, status ---------------------------------
+
+async fn media(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    action: Option<&str>,
+    position_ms: Option<u64>,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    if let Some(action) = action {
+        d.media_command("", action, position_ms.unwrap_or(0))
+            .await
+            .map_err(into_anyhow)?;
+        out!("sent {action}");
+        return Ok(());
+    }
+    let list = d.get_media_sessions().await.map_err(into_anyhow)?;
+    if list.is_empty() {
+        out!("no media sessions");
+    }
+    for (i, s) in list.iter().enumerate() {
+        out!(
+            "{}{} [{}] {} — {} ({}) {}/{} ms{}",
+            if i == 0 { "* " } else { "  " },
+            get_str(s, "app_name"),
+            get_str(s, "id"),
+            get_str(s, "title"),
+            get_str(s, "artist"),
+            get_str(s, "album"),
+            get_u64(s, "position_ms"),
+            get_u64(s, "duration_ms"),
+            if get_bool(s, "playing") {
+                " playing"
+            } else {
+                " paused"
+            }
+        );
+        let art = get_str(s, "art_path");
+        if !art.is_empty() {
+            out!("    art: {art}");
+        }
+    }
+    Ok(())
+}
+
+async fn volume(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    stream: Option<&str>,
+    level: Option<u32>,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    if let (Some(s), Some(l)) = (stream, level) {
+        d.set_volume(s, l).await.map_err(into_anyhow)?;
+        out!("set {s} to {l}");
+        return Ok(());
+    }
+    let list = d.get_volumes().await.map_err(into_anyhow)?;
+    if list.is_empty() {
+        out!("no volume information yet");
+    }
+    for (s, lvl, max, muted) in list {
+        out!("{s:<13} {lvl}/{max}{}", if muted { " (muted)" } else { "" });
+    }
+    Ok(())
+}
+
+async fn dnd(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    filter: Option<&str>,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    if let Some(f) = filter {
+        d.set_dnd(f).await.map_err(into_anyhow)?;
+        out!("requested {f}");
+        return Ok(());
+    }
+    out!(
+        "dnd: {} (can change: {})",
+        d.dnd_filter().await?,
+        d.dnd_can_change().await?
+    );
+    Ok(())
+}
+
+async fn clipboard(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    action: &str,
+    text: String,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    match action {
+        "send" => {
+            let text = if text.is_empty() {
+                let mut buf = String::new();
+                std::io::stdin().lock().read_to_string(&mut buf)?;
+                buf
+            } else {
+                text
+            };
+            d.send_clipboard(&text).await.map_err(into_anyhow)?;
+            out!("sent {} bytes", text.len());
+        }
+        "get" => out!("{}", d.last_clipboard().await?),
+        _ => bail!("clipboard action must be `send <text>` or `get`"),
+    }
+    Ok(())
+}
+
+async fn status(conn: &Connection, daemon: &DaemonProxy<'_>, id: &str) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    out!("name:          {}", d.name().await?);
+    out!(
+        "connected:     {} (held: {})",
+        d.connected().await?,
+        d.held().await?
+    );
+    out!("capabilities:  {}", d.capabilities().await?.join(" "));
+    out!(
+        "wifi:          {:?} level {}",
+        d.wifi_ssid().await?,
+        d.wifi_level().await?
+    );
+    out!("airplane mode: {}", d.airplane_mode().await?);
+    for (sub, carrier, net, level, data) in d.sims().await? {
+        out!(
+            "sim {sub}:         {carrier} {net} {level}/4{}",
+            if data { " (data)" } else { "" }
+        );
+    }
+    out!(
+        "dnd:           {} (can change: {})",
+        d.dnd_filter().await?,
+        d.dnd_can_change().await?
+    );
+    out!("ringing:       {}", d.ringing().await?);
+    Ok(())
+}
+
+// ----- files -----------------------------------------------------------------
+
+fn print_transfer(t: &Dict) {
+    out!(
+        "{} {} {} {}/{} bytes{}",
+        get_str(t, "transfer_id"),
+        get_str(t, "direction"),
+        get_str(t, "state"),
+        get_u64(t, "bytes_done"),
+        get_u64(t, "bytes_total"),
+        {
+            let e = get_str(t, "error");
+            if e.is_empty() {
+                String::new()
+            } else {
+                format!(" ({e})")
+            }
+        }
+    );
+    for f in get_dicts(t, "files") {
+        out!(
+            "    {} {} {}/{}{}",
+            get_str(&f, "name"),
+            get_str(&f, "state"),
+            get_u64(&f, "bytes_done"),
+            get_u64(&f, "size"),
+            {
+                let p = get_str(&f, "path");
+                if p.is_empty() {
+                    String::new()
+                } else {
+                    format!(" -> {p}")
+                }
+            }
+        );
+    }
+}
+
+async fn send_file(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    paths: Vec<String>,
+    wait: bool,
+) -> anyhow::Result<()> {
+    if paths.is_empty() {
+        bail!("no files given");
+    }
+    let d = device(conn, daemon, id).await?;
+    let paths: Vec<String> = paths
+        .iter()
+        .map(|p| {
+            std::fs::canonicalize(p)
+                .map(|c| c.to_string_lossy().into_owned())
+                .map_err(|e| anyhow!("{p}: {e}"))
+        })
+        .collect::<anyhow::Result<_>>()?;
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    let mut updates = d.receive_transfer_updated().await?;
+    let tid = d.send_files(&refs).await.map_err(into_anyhow)?;
+    out!("offered as {tid}");
+    if !wait {
+        return Ok(());
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(3600);
+    loop {
+        match tokio::time::timeout_at(deadline, updates.next()).await {
+            Ok(Some(sig)) => {
+                let a = sig.args()?;
+                let t = &a.transfer;
+                if get_str(t, "transfer_id") != tid {
+                    continue;
+                }
+                let state = get_str(t, "state");
+                out!(
+                    "{state} {}/{} bytes",
+                    get_u64(t, "bytes_done"),
+                    get_u64(t, "bytes_total")
+                );
+                match state.as_str() {
+                    "done" => return Ok(()),
+                    "failed" | "cancelled" | "rejected" => {
+                        bail!("transfer {state}: {}", get_str(t, "error"))
+                    }
+                    _ => {}
+                }
+            }
+            Ok(None) => bail!("daemon went away"),
+            Err(_) => bail!("timed out"),
+        }
+    }
+}
+
+// ----- photos ----------------------------------------------------------------
+
+async fn photos(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    kind: &str,
+    limit: u32,
+    album: &str,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let mut changed = d.receive_media_items_changed().await?;
+    let (mut items, mut more) = d
+        .get_media_items(kind, limit, 0, album)
+        .await
+        .map_err(into_anyhow)?;
+    if items.is_empty() && more {
+        out!("index empty; asking the phone…");
+        if tokio::time::timeout(Duration::from_secs(20), changed.next())
+            .await
+            .is_ok()
+        {
+            (items, more) = d
+                .get_media_items(kind, limit, 0, album)
+                .await
+                .map_err(into_anyhow)?;
+        }
+    }
+    for it in &items {
+        out!(
+            "{:>10}  {}  {:<28} {}x{} {} bytes  {}{}",
+            get_str(it, "id"),
+            fmt_time(get_u64(it, "date_ms")),
+            truncate(&get_str(it, "name"), 28),
+            get_u64(it, "width"),
+            get_u64(it, "height"),
+            get_u64(it, "size"),
+            get_str(it, "album"),
+            {
+                let t = get_str(it, "thumb_path");
+                if t.is_empty() {
+                    String::new()
+                } else {
+                    format!("  [thumb {t}]")
+                }
+            }
+        );
+    }
+    out!(
+        "{} items{}",
+        items.len(),
+        if more { " (more available)" } else { "" }
+    );
+    Ok(())
+}
+
+async fn thumb(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    media_id: &str,
+    size: u32,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let mut ready = d.receive_thumbnail_ready().await?;
+    let path = d
+        .request_thumbnail(media_id, size)
+        .await
+        .map_err(into_anyhow)?;
+    if !path.is_empty() {
+        out!("{path}");
+        return Ok(());
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+    loop {
+        match tokio::time::timeout_at(deadline, ready.next()).await {
+            Ok(Some(sig)) => {
+                let a = sig.args()?;
+                if a.id != media_id {
+                    continue;
+                }
+                if a.path.is_empty() {
+                    bail!("thumbnail not available");
+                }
+                out!("{}", a.path);
+                return Ok(());
+            }
+            Ok(None) => bail!("daemon went away"),
+            Err(_) => bail!("timed out"),
+        }
+    }
+}
+
+async fn fetch(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    media_id: &str,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let mut fetched = d.receive_media_fetched().await?;
+    let rid = d.fetch_media(media_id).await.map_err(into_anyhow)?;
+    out!("fetching ({rid})…");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(600);
+    loop {
+        match tokio::time::timeout_at(deadline, fetched.next()).await {
+            Ok(Some(sig)) => {
+                let a = sig.args()?;
+                if a.request_id != rid {
+                    continue;
+                }
+                if a.path.is_empty() {
+                    bail!("fetch failed");
+                }
+                out!("{}", a.path);
+                return Ok(());
+            }
+            Ok(None) => bail!("daemon went away"),
+            Err(_) => bail!("timed out"),
+        }
+    }
+}
+
+async fn delete_photo(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    media_ids: Vec<String>,
+) -> anyhow::Result<()> {
+    if media_ids.is_empty() {
+        bail!("no ids given");
+    }
+    let d = device(conn, daemon, id).await?;
+    let mut deleted = d.receive_media_deleted().await?;
+    let refs: Vec<&str> = media_ids.iter().map(String::as_str).collect();
+    let rid = d.delete_media(&refs).await.map_err(into_anyhow)?;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+    loop {
+        match tokio::time::timeout_at(deadline, deleted.next()).await {
+            Ok(Some(sig)) => {
+                let a = sig.args()?;
+                if a.request_id != rid {
+                    continue;
+                }
+                if a.needs_confirmation {
+                    out!("the phone asks you to confirm on its screen…");
+                    continue;
+                }
+                out!(
+                    "deleted: {}  failed: {}",
+                    a.deleted.join(", "),
+                    a.failed.join(", ")
+                );
+                return Ok(());
+            }
+            Ok(None) => bail!("daemon went away"),
+            Err(_) => bail!("timed out"),
+        }
+    }
+}
+
+// ----- watch -----------------------------------------------------------------
+
 async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()> {
+    let name = bus_name();
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(proxies::BUS_NAME)?
+        .sender(name.as_str())?
         .build();
     let mut stream = zbus::MessageStream::for_match_rule(rule, conn, Some(256)).await?;
-    out!("watching {} (Ctrl-C to stop)", proxies::BUS_NAME);
+    out!("watching {} (Ctrl-C to stop)", bus_name());
     for (path, d) in all_devices(conn, daemon).await? {
         out!(
             "device {} {} paired={} connected={}",
@@ -538,7 +1712,7 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
                 format!("{} changed: {}", short_path(&path), parts.join(" "))
             }
             ("org.tether.Device1", "NotificationPosted") => {
-                let (n,): (HashMap<String, OwnedValue>,) = body.deserialize()?;
+                let (n,): (Dict,) = body.deserialize()?;
                 format!(
                     "{} notification: [{}] {} — {}: {}",
                     short_path(&path),
@@ -548,8 +1722,95 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
                     get_str(&n, "text")
                 )
             }
+            ("org.tether.Device1", "MessageAdded") => {
+                let (m,): (Dict,) = body.deserialize()?;
+                format!(
+                    "{} message {} [t{}] {} {}: {}",
+                    short_path(&path),
+                    get_str(&m, "id"),
+                    get_str(&m, "thread_id"),
+                    get_str(&m, "type"),
+                    get_strs(&m, "addresses").join(","),
+                    truncate(&get_str(&m, "body").replace('\n', " "), 80)
+                )
+            }
+            ("org.tether.Device1", "TransferUpdated") => {
+                let (t,): (Dict,) = body.deserialize()?;
+                format!(
+                    "{} transfer {} {} {} {}/{}",
+                    short_path(&path),
+                    get_str(&t, "transfer_id"),
+                    get_str(&t, "direction"),
+                    get_str(&t, "state"),
+                    get_u64(&t, "bytes_done"),
+                    get_u64(&t, "bytes_total")
+                )
+            }
+            ("org.tether.Device1", "MediaSessionsChanged") => {
+                let (list,): (Vec<Dict>,) = body.deserialize()?;
+                match list.first() {
+                    Some(s) => format!(
+                        "{} media: {} — {} ({}){}",
+                        short_path(&path),
+                        get_str(s, "title"),
+                        get_str(s, "artist"),
+                        get_str(s, "app_name"),
+                        if get_bool(s, "playing") {
+                            " playing"
+                        } else {
+                            " paused"
+                        }
+                    ),
+                    None => format!("{} media: none", short_path(&path)),
+                }
+            }
+            ("org.tether.Device1", "VolumesChanged") => {
+                let (list,): (Vec<(String, u32, u32, bool)>,) = body.deserialize()?;
+                format!(
+                    "{} volumes: {}",
+                    short_path(&path),
+                    list.iter()
+                        .map(|(s, l, m, _)| format!("{s}={l}/{m}"))
+                        .collect::<Vec<_>>()
+                        .join(" ")
+                )
+            }
+            ("org.tether.Device1", "MessageSendResult") => {
+                let (rid, ok, err, mid): (String, bool, String, String) = body.deserialize()?;
+                format!(
+                    "{} send result {rid}: ok={ok} {err} {mid}",
+                    short_path(&path)
+                )
+            }
+            ("org.tether.Device1", "ShareReceived") => {
+                let (text, url, open): (String, String, bool) = body.deserialize()?;
+                format!(
+                    "{} share: open={open} url={url:?} text={text:?}",
+                    short_path(&path)
+                )
+            }
+            ("org.tether.Device1", "MediaDeleted") => {
+                let (rid, deleted, failed, confirm): (String, Vec<String>, Vec<String>, bool) =
+                    body.deserialize()?;
+                format!(
+                    "{} media deleted {rid}: deleted={deleted:?} failed={failed:?} needs_confirmation={confirm}",
+                    short_path(&path)
+                )
+            }
+            ("org.tether.Device1", "MediaFetched") => {
+                let (rid, id, p): (String, String, String) = body.deserialize()?;
+                format!("{} media fetched {rid} {id}: {p}", short_path(&path))
+            }
+            ("org.tether.Device1", "AttachmentReady")
+            | ("org.tether.Device1", "ThumbnailReady") => {
+                let (id, p): (String, String) = body.deserialize()?;
+                format!("{} {member}: {id} -> {p}", short_path(&path))
+            }
             ("org.tether.Device1", "NotificationRemoved")
-            | ("org.tether.Device1", "ReplyRequested") => {
+            | ("org.tether.Device1", "ReplyRequested")
+            | ("org.tether.Device1", "MessageRemoved")
+            | ("org.tether.Device1", "ClipboardReceived")
+            | ("org.tether.Device1", "FileReceived") => {
                 let (key,): (String,) = body.deserialize()?;
                 format!("{} {member}: {key}", short_path(&path))
             }
@@ -558,6 +1819,25 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
                 format!(
                     "{} PairingFinished: success={ok} {reason}",
                     short_path(&path)
+                )
+            }
+            ("org.tether.Device1", "ConversationsChanged")
+            | ("org.tether.Device1", "ContactsChanged")
+            | ("org.tether.Device1", "MediaItemsChanged") => {
+                format!("{} {member}", short_path(&path))
+            }
+            ("org.tether.Daemon1", "FileOffered") => {
+                let (dev, tid, files): (OwnedObjectPath, String, Vec<(String, u64, String)>) =
+                    body.deserialize()?;
+                format!(
+                    "FileOffered from {}: {tid} {} (accept with `tether-cli accept-file {} {tid}`)",
+                    short(&dev),
+                    files
+                        .iter()
+                        .map(|(n, s, _)| format!("{n} ({s} bytes)"))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    short(&dev)
                 )
             }
             ("org.tether.Daemon1", _) => {
@@ -576,10 +1856,19 @@ fn fmt_value(v: &Value<'_>) -> String {
         Value::Str(s) => format!("{:?}", s.as_str()),
         Value::Bool(b) => b.to_string(),
         Value::I32(i) => i.to_string(),
+        Value::U32(u) => u.to_string(),
         Value::U64(u) => u.to_string(),
         Value::Array(a) => format!(
             "[{}]",
             a.iter().map(fmt_value).collect::<Vec<_>>().join(",")
+        ),
+        Value::Structure(s) => format!(
+            "({})",
+            s.fields()
+                .iter()
+                .map(fmt_value)
+                .collect::<Vec<_>>()
+                .join(",")
         ),
         other => format!("{other:?}"),
     }

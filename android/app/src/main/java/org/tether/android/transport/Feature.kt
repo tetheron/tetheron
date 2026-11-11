@@ -7,6 +7,9 @@ import org.tether.proto.v1.Envelope
 interface EngineContext {
     /** Sessions in the Paired state, snapshot. */
     fun pairedSessions(): List<Session>
+
+    /** The live paired session with [peerId], if any. */
+    fun sessionFor(peerId: String): Session? = pairedSessions().firstOrNull { it.peer?.deviceId == peerId }
 }
 
 /**

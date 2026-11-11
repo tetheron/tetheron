@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package org.tether.android.transport
 
+import android.content.Context
+import org.tether.android.core.Permissions
+import org.tether.android.core.Settings
 import org.tether.proto.v1.DeviceKind
 import org.tether.proto.v1.Envelope
 
@@ -19,10 +22,47 @@ object Protocol {
     const val RECONNECT_MIN_MS = 1_000L
     const val RECONNECT_MAX_MS = 60_000L
 
-    /** Capabilities this app announces in Hello (M1). */
-    val CAPABILITIES: List<String> = listOf(
+    // Secondary streams (docs/protocol.md "Secondary streams", ADR-0014).
+    const val STREAM_ORPHAN_HOLD_MS = 10_000L
+    const val STREAMS_PER_PEER = 4
+    const val PROGRESS_INTERVAL_MS = 500L
+    const val CANCEL_WHOLE_TRANSFER = 0xFFFFFFFFL
+    const val OFFER_TIMEOUT_MS = 60_000L
+    const val CLIPBOARD_MAX_BYTES = 1024 * 1024
+
+    /** Capabilities every build announces regardless of permissions (M1 set). */
+    val BASE_CAPABILITIES: List<String> = listOf(
         "battery", "deviceinfo", "notifications", "notifications.reply", "blobs",
     )
+
+    /**
+     * Capabilities announced in `Hello`, computed per connection (docs/protocol.md
+     * "Capabilities": a capability is advertised only while the permission behind it is
+     * held and the user has the feature switched on).
+     */
+    fun capabilities(context: Context, settings: Settings?): List<String> = buildList {
+        addAll(BASE_CAPABILITIES)
+        add("disconnect")
+        add("streams")
+        if (settings?.syncMessages != false && Permissions.messages(context)) {
+            add("messages")
+            add("messages.mms")
+        }
+        if (settings?.syncContacts != false && Permissions.contacts(context)) add("contacts")
+        if (settings?.syncMedia != false && Permissions.notificationListener(context)) add("media")
+        add("volume")
+        add("dnd")
+        add("ring")
+        if (Permissions.phoneState(context)) add("connectivity")
+        if (settings?.clipboardEnabled != false) add("clipboard")
+        add("files")
+        if (settings?.syncPhotos != false && Permissions.photos(context)) add("photos")
+    }
+
+    private val REF_ID = Regex("[A-Za-z0-9._-]{1,64}")
+
+    /** Peer-supplied request/transfer ids that end up in file names must be plain tokens. */
+    fun isValidRefId(id: String): Boolean = REF_ID.matches(id)
 
     /** Messages an unpaired session may carry (docs/protocol.md, verification rule 3). */
     fun isAllowedUnpaired(env: Envelope): Boolean =
@@ -51,7 +91,7 @@ data class LocalInfo(
     val name: String,
     val appVersion: String,
     val kind: DeviceKind = DeviceKind.DEVICE_KIND_PHONE,
-    val capabilities: List<String> = Protocol.CAPABILITIES,
+    val capabilities: List<String> = Protocol.BASE_CAPABILITIES,
 )
 
 /** What the peer announced in its Hello. */

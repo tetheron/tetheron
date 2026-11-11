@@ -43,10 +43,12 @@ class Identity private constructor(
          */
         fun load(): Identity {
             val ks = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-            if (ks.containsAlias(ALIAS) && !supportsTlsSigning(ks)) {
+            if (ks.containsAlias(ALIAS) && supportsTlsSigning(ks) == false) {
                 // Keys created by early builds only allowed SHA-256. Conscrypt signs the TLS
                 // CertificateVerify through a NONEwithECDSA upcall, which such keys reject with
                 // KeyStoreException "Incompatible digest". Regenerate (nothing can be paired yet).
+                // Only a *positive* "lacks DIGEST_NONE" answer regenerates: a transient KeyStore
+                // error must never throw away an identity that paired desktops trust.
                 TLog.w(TAG, "identity key lacks DIGEST_NONE; regenerating")
                 ks.deleteEntry(ALIAS)
             }
@@ -62,11 +64,15 @@ class Identity private constructor(
             }
         }
 
-        private fun supportsTlsSigning(ks: KeyStore): Boolean = runCatching {
+        /** True/false when the KeyInfo could be read; null when KeyStore failed (keep the key). */
+        private fun supportsTlsSigning(ks: KeyStore): Boolean? = try {
             val key = ks.getKey(ALIAS, null) as PrivateKey
             val info = KeyFactory.getInstance(key.algorithm, KEYSTORE).getKeySpec(key, KeyInfo::class.java)
             info.digests.contains(KeyProperties.DIGEST_NONE)
-        }.getOrDefault(false)
+        } catch (e: Exception) {
+            TLog.w(TAG, "cannot inspect the identity key; keeping it", e)
+            null
+        }
 
         private fun generate() {
             val now = Calendar.getInstance()

@@ -5,30 +5,63 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.tether.android.core.TLog
 import org.tether.proto.v1.Envelope
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.security.cert.X509Certificate
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLSocket
 
+/** The byte pipe under a [Connection]; an [SSLSocket] in production, piped streams in tests. */
+interface ByteTransport {
+    val input: InputStream
+    val output: OutputStream
+    val remoteAddress: InetSocketAddress?
+    val isClosed: Boolean
+    fun setReadTimeout(ms: Int)
+
+    /** Half-close our side if the transport supports it; errors are swallowed by the caller. */
+    fun shutdownOutput()
+    fun close()
+}
+
+class SocketTransport(private val socket: SSLSocket) : ByteTransport {
+    override val input: InputStream = socket.inputStream
+    override val output: OutputStream = socket.outputStream
+    override val remoteAddress: InetSocketAddress? get() = socket.remoteSocketAddress as? InetSocketAddress
+    override val isClosed: Boolean get() = socket.isClosed
+    override fun setReadTimeout(ms: Int) {
+        socket.soTimeout = ms
+    }
+
+    override fun shutdownOutput() = socket.shutdownOutput()
+    override fun close() = socket.close()
+}
+
 /**
  * One established TLS connection: frames in, frames out, with the per-sender `seq`
  * counter. All socket I/O runs on [Dispatchers.IO]; writes are serialised by a mutex.
  */
 class Connection(
-    private val socket: SSLSocket,
+    private val transport: ByteTransport,
     /** True if this side dialled the connection (matters for the dedupe rule). */
     val outbound: Boolean,
     val peerFingerprint: String,
-    val peerCertificate: X509Certificate,
+    /** Null only for test transports; TLS connections always carry the peer's leaf certificate. */
+    val peerCertificate: X509Certificate?,
 ) {
-    private val input = BufferedInputStream(socket.inputStream, 64 * 1024)
-    private val output = BufferedOutputStream(socket.outputStream, 64 * 1024)
+    constructor(socket: SSLSocket, outbound: Boolean, peerFingerprint: String, peerCertificate: X509Certificate) :
+        this(SocketTransport(socket), outbound, peerFingerprint, peerCertificate)
+
+    private val input = BufferedInputStream(transport.input, 64 * 1024)
+    private val output = BufferedOutputStream(transport.output, 64 * 1024)
     private val writeMutex = Mutex()
     private val seq = AtomicLong(0)
     private val closed = AtomicBoolean(false)
@@ -37,20 +70,48 @@ class Connection(
     @Volatile var lastReceivedAt: Long = System.currentTimeMillis(); private set
     @Volatile var lastSeenSeq: Long = 0L; private set
 
-    val remoteAddress: InetSocketAddress? get() = socket.remoteSocketAddress as? InetSocketAddress
-    val isClosed: Boolean get() = closed.get() || socket.isClosed
+    val remoteAddress: InetSocketAddress? get() = transport.remoteAddress
+    val isClosed: Boolean get() = closed.get() || transport.isClosed
+
+    /**
+     * The buffered byte streams behind the framing, for secondary stream connections
+     * (docs/protocol.md "Secondary streams"): after the single `StreamOpen` frame the
+     * raw payload follows on the same connection. Never mix with [send]/[receive].
+     */
+    val rawInput: InputStream get() = input
+    val rawOutput: OutputStream get() = output
+
+    /** Half-closes our side when the transport supports it (Conscrypt may not); errors are ignored. */
+    fun shutdownOutput() {
+        try {
+            output.flush()
+            transport.shutdownOutput()
+        } catch (_: Exception) {
+        }
+    }
 
     /** Read timeout; the session sets this to the keepalive drop interval. */
     fun setReadTimeout(ms: Int) {
-        runCatching { socket.soTimeout = ms }
+        runCatching { transport.setReadTimeout(ms) }
     }
 
-    /** Builds the envelope with the next seq and writes it. */
+    /**
+     * Builds the envelope with the next seq and writes it. A write that does not complete
+     * within [SEND_TIMEOUT_MS] (stalled peer, full socket buffer) closes the connection and
+     * throws, so keepalive and unpair never hang on the write mutex.
+     */
     suspend fun send(build: (seq: Long) -> Envelope) {
         writeMutex.withLock {
             val env = build(seq.incrementAndGet())
-            withContext(Dispatchers.IO) {
-                Framing.write(output, env)
+            val ok = withTimeoutOrNull(SEND_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) {
+                    Framing.write(output, env)
+                }
+            }
+            if (ok == null) {
+                TLog.w(TAG, "send to ${peerFingerprint.take(8)} stalled for ${SEND_TIMEOUT_MS}ms; closing")
+                close()
+                throw IOException("send timed out")
             }
             lastSentAt = System.currentTimeMillis()
         }
@@ -70,7 +131,7 @@ class Connection(
     fun close() {
         if (closed.compareAndSet(false, true)) {
             try {
-                socket.close()
+                transport.close()
             } catch (_: IOException) {
             }
         }
@@ -78,5 +139,6 @@ class Connection(
 
     private companion object {
         const val TAG = "Conn"
+        const val SEND_TIMEOUT_MS = 15_000L
     }
 }

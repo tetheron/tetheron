@@ -9,6 +9,8 @@ import org.tether.android.R
 object NotificationChannels {
     const val STATUS = "status"
     const val PAIRING = "pairing"
+    const val TRANSFERS = "transfers"
+    const val RING = "ring"
 
     fun create(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -21,6 +23,19 @@ object NotificationChannels {
         nm.createNotificationChannel(
             NotificationChannel(PAIRING, context.getString(R.string.channel_pairing_name), NotificationManager.IMPORTANCE_HIGH).apply {
                 description = context.getString(R.string.channel_pairing_desc)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(TRANSFERS, context.getString(R.string.channel_transfers_name), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = context.getString(R.string.channel_transfers_desc)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(RING, context.getString(R.string.channel_ring_name), NotificationManager.IMPORTANCE_HIGH).apply {
+                description = context.getString(R.string.channel_ring_desc)
+                setSound(null, null)
+                enableVibration(false)
+                setBypassDnd(true)
             },
         )
     }

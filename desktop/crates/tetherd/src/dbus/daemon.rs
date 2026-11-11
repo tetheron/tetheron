@@ -8,28 +8,45 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath};
 
 use super::Registry;
-use crate::config::ConfigStore;
+use crate::config::{ConfigStore, CLIPBOARD_MODES};
+use crate::features::Features;
 
 /// Root interface implementation.
 pub struct DaemonIface {
     core: Core,
     config: Arc<ConfigStore>,
     registry: Arc<Registry>,
+    features: Arc<Features>,
 }
 
 impl DaemonIface {
     /// New root object.
-    pub fn new(core: Core, config: Arc<ConfigStore>, registry: Arc<Registry>) -> Self {
+    pub fn new(
+        core: Core,
+        config: Arc<ConfigStore>,
+        registry: Arc<Registry>,
+        features: Arc<Features>,
+    ) -> Self {
         Self {
             core,
             config,
             registry,
+            features,
         }
     }
 }
 
 fn failed(e: impl std::fmt::Display) -> zbus::fdo::Error {
     zbus::fdo::Error::Failed(e.to_string())
+}
+
+/// Device id from `/org/tether/Devices/<id>`.
+fn device_id_of(path: &ObjectPath<'_>) -> zbus::fdo::Result<String> {
+    path.as_str()
+        .strip_prefix("/org/tether/Devices/")
+        .filter(|id| tether_core::pairing::is_device_id(id))
+        .map(str::to_string)
+        .ok_or_else(|| zbus::fdo::Error::InvalidArgs(format!("not a device path: {path}")))
 }
 
 #[zbus::interface(name = "org.tether.Daemon1")]
@@ -83,6 +100,68 @@ impl DaemonIface {
         self.config.update(|c| c.show_desktop_notifications = on);
     }
 
+    /// Where received files land (resolved; default `~/Downloads/Tether`).
+    #[zbus(property)]
+    fn download_dir(&self) -> String {
+        self.config
+            .get()
+            .download_dir()
+            .to_string_lossy()
+            .into_owned()
+    }
+
+    #[zbus(property)]
+    fn set_download_dir(&mut self, dir: String) -> zbus::fdo::Result<()> {
+        let dir = dir.trim().to_string();
+        if !dir.is_empty() && !dir.starts_with('/') && !dir.starts_with("~/") {
+            return Err(zbus::fdo::Error::InvalidArgs(
+                "DownloadDir must be an absolute path (or empty for the default)".into(),
+            ));
+        }
+        self.config.update(|c| c.download_dir = dir);
+        Ok(())
+    }
+
+    /// Accept `FileOffer`s from paired devices without asking.
+    #[zbus(property)]
+    fn auto_accept_files(&self) -> bool {
+        self.config.get().auto_accept_files
+    }
+
+    #[zbus(property)]
+    fn set_auto_accept_files(&mut self, on: bool) {
+        self.config.update(|c| c.auto_accept_files = on);
+    }
+
+    /// `off` / `to_phone` / `from_phone` / `both`.
+    #[zbus(property)]
+    fn clipboard_sync(&self) -> String {
+        self.config.get().clipboard_sync
+    }
+
+    #[zbus(property)]
+    fn set_clipboard_sync(&mut self, mode: String) -> zbus::fdo::Result<()> {
+        if !CLIPBOARD_MODES.contains(&mode.as_str()) {
+            return Err(zbus::fdo::Error::InvalidArgs(format!(
+                "ClipboardSync must be one of {}",
+                CLIPBOARD_MODES.join(", ")
+            )));
+        }
+        self.config.update(|c| c.clipboard_sync = mode);
+        Ok(())
+    }
+
+    /// Post a desktop notification for new incoming messages.
+    #[zbus(property)]
+    fn message_notifications(&self) -> bool {
+        self.config.get().message_notifications
+    }
+
+    #[zbus(property)]
+    fn set_message_notifications(&mut self, on: bool) {
+        self.config.update(|c| c.message_notifications = on);
+    }
+
     /// All known devices (paired, connected or merely discovered).
     fn list_devices(&self) -> Vec<OwnedObjectPath> {
         self.registry.paths()
@@ -122,6 +201,21 @@ impl DaemonIface {
         self.core.cancel_pairing_qr();
     }
 
+    /// Answer a `FileOffered` signal (only needed while `AutoAcceptFiles` is false).
+    async fn accept_file_offer(
+        &self,
+        device: ObjectPath<'_>,
+        transfer_id: String,
+        accept: bool,
+    ) -> zbus::fdo::Result<()> {
+        let id = device_id_of(&device)?;
+        let st = self.features.device(&id).map_err(failed)?;
+        self.features
+            .accept_incoming(&st, &transfer_id, accept)
+            .await
+            .map_err(failed)
+    }
+
     #[zbus(signal)]
     async fn device_added(emitter: &SignalEmitter<'_>, path: ObjectPath<'_>) -> zbus::Result<()>;
 
@@ -132,5 +226,14 @@ impl DaemonIface {
     async fn qr_pairing_started(
         emitter: &SignalEmitter<'_>,
         path: ObjectPath<'_>,
+    ) -> zbus::Result<()>;
+
+    /// A phone offers files and `AutoAcceptFiles` is off; `files` = `(name, size, mime)`.
+    #[zbus(signal)]
+    async fn file_offered(
+        emitter: &SignalEmitter<'_>,
+        device: ObjectPath<'_>,
+        transfer_id: String,
+        files: Vec<(String, u64, String)>,
     ) -> zbus::Result<()>;
 }

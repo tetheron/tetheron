@@ -6,7 +6,7 @@
 //! Without a `StatusNotifierWatcher` on the bus (GNOME without the
 //! AppIndicator extension) [`spawn`] fails and the caller degrades silently.
 
-use ksni::menu::{MenuItem, StandardItem};
+use ksni::menu::{MenuItem, StandardItem, SubMenu};
 use ksni::{Icon, ToolTip, Tray, TrayMethods};
 use tracing::debug;
 
@@ -22,6 +22,11 @@ pub struct TrayDevice {
     pub paired: bool,
     pub battery_level: i32,
     pub battery_charging: bool,
+    /// Desktop-local unread message count.
+    pub unread_messages: u32,
+    pub can_send_files: bool,
+    pub can_send_clipboard: bool,
+    pub has_messages: bool,
 }
 
 /// Actions triggered from the tray menu / icon click.
@@ -29,6 +34,9 @@ pub struct TrayDevice {
 pub enum TrayCommand {
     Open,
     OpenDevice(String),
+    OpenMessages(String),
+    SendFiles(String),
+    SendClipboard(String),
     ShowQr,
     Quit,
 }
@@ -63,7 +71,14 @@ impl TetherTray {
         } else {
             s.push_str(" — not paired");
         }
+        if d.unread_messages > 0 {
+            s.push_str(&format!(" · {} unread", d.unread_messages));
+        }
         s
+    }
+
+    fn total_unread(&self) -> u32 {
+        self.devices.iter().map(|d| d.unread_messages).sum()
     }
 }
 
@@ -98,7 +113,7 @@ impl Tray for TetherTray {
                 .filter(|d| d.connected)
                 .map(Self::device_label)
                 .collect();
-            if connected.is_empty() {
+            let mut text = if connected.is_empty() {
                 if self.devices.iter().any(|d| d.paired) {
                     "No phone connected".to_owned()
                 } else {
@@ -106,7 +121,15 @@ impl Tray for TetherTray {
                 }
             } else {
                 connected.join("\n")
+            };
+            let unread = self.total_unread();
+            if unread > 0 && connected.len() != 1 {
+                text.push_str(&format!(
+                    "\n{unread} unread message{}",
+                    if unread == 1 { "" } else { "s" }
+                ));
             }
+            text
         };
         ToolTip {
             icon_name: String::new(),
@@ -132,18 +155,89 @@ impl Tray for TetherTray {
             items.push(MenuItem::Separator);
             for d in &self.devices {
                 let id = d.id.clone();
-                items.push(
-                    StandardItem {
-                        label: Self::device_label(d),
-                        icon_name: util::battery_icon_name(d.battery_level, d.battery_charging)
-                            .to_owned(),
-                        activate: Box::new(move |t: &mut Self| {
-                            t.send(TrayCommand::OpenDevice(id.clone()))
-                        }),
-                        ..Default::default()
-                    }
-                    .into(),
-                );
+                let mut sub: Vec<MenuItem<Self>> = vec![StandardItem {
+                    label: "Show".into(),
+                    icon_name: "phone-symbolic".into(),
+                    activate: Box::new({
+                        let id = id.clone();
+                        move |t: &mut Self| t.send(TrayCommand::OpenDevice(id.clone()))
+                    }),
+                    ..Default::default()
+                }
+                .into()];
+                if d.has_messages && d.paired {
+                    let label = if d.unread_messages > 0 {
+                        format!("Messages ({} unread)", d.unread_messages)
+                    } else {
+                        "Messages".to_owned()
+                    };
+                    sub.push(
+                        StandardItem {
+                            label,
+                            icon_name: "chat-message-new-symbolic".into(),
+                            activate: Box::new({
+                                let id = id.clone();
+                                move |t: &mut Self| t.send(TrayCommand::OpenMessages(id.clone()))
+                            }),
+                            ..Default::default()
+                        }
+                        .into(),
+                    );
+                }
+                if d.can_send_files {
+                    sub.push(
+                        StandardItem {
+                            label: format!("Send files to {}…", d.name),
+                            icon_name: "document-send-symbolic".into(),
+                            activate: Box::new({
+                                let id = id.clone();
+                                move |t: &mut Self| t.send(TrayCommand::SendFiles(id.clone()))
+                            }),
+                            ..Default::default()
+                        }
+                        .into(),
+                    );
+                }
+                if d.can_send_clipboard {
+                    sub.push(
+                        StandardItem {
+                            label: "Send clipboard".into(),
+                            icon_name: "edit-copy-symbolic".into(),
+                            activate: Box::new({
+                                let id = id.clone();
+                                move |t: &mut Self| t.send(TrayCommand::SendClipboard(id.clone()))
+                            }),
+                            ..Default::default()
+                        }
+                        .into(),
+                    );
+                }
+                if sub.len() == 1 {
+                    // Nothing but "Show": a flat entry is friendlier than a submenu.
+                    items.push(
+                        StandardItem {
+                            label: Self::device_label(d),
+                            icon_name: util::battery_icon_name(d.battery_level, d.battery_charging)
+                                .to_owned(),
+                            activate: Box::new(move |t: &mut Self| {
+                                t.send(TrayCommand::OpenDevice(id.clone()))
+                            }),
+                            ..Default::default()
+                        }
+                        .into(),
+                    );
+                } else {
+                    items.push(
+                        SubMenu {
+                            label: Self::device_label(d),
+                            icon_name: util::battery_icon_name(d.battery_level, d.battery_charging)
+                                .to_owned(),
+                            submenu: sub,
+                            ..Default::default()
+                        }
+                        .into(),
+                    );
+                }
             }
         }
         items.push(MenuItem::Separator);

@@ -224,11 +224,15 @@ class PairingManager(
         if (!sentConfirm || !receivedConfirm) return
         val s = session ?: return
         val peer = s.peer ?: return
+        val cert = s.connection.peerCertificate ?: run {
+            fail(peer, "no certificate")
+            return
+        }
         val record = TrustedDesktop(
             id = peer.deviceId,
             name = peer.name,
             kind = peer.kind.value,
-            certPem = TrustedDesktop.pemOf(s.connection.peerCertificate.encoded),
+            certPem = TrustedDesktop.pemOf(cert.encoded),
             pairedAt = System.currentTimeMillis(),
             lastAddresses = listOfNotNull(s.connection.remoteAddress?.let { "${it.address.hostAddress}:${it.port}" }),
             lastSeen = System.currentTimeMillis(),

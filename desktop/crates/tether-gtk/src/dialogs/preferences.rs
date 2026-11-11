@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Preferences: daemon settings (name, discoverable, desktop notifications)
-//! and desktop integration (autostart, tray).
+//! Preferences: daemon settings (name, discoverable, desktop notifications,
+//! message notifications, download folder, auto-accept, clipboard sync) and
+//! desktop integration (autostart, tray).
 
 use std::cell::Cell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use tracing::warn;
 
 use crate::application::TetherApplication;
+use crate::backend::ClipboardSyncMode;
+use crate::clipboard::ClipboardSync;
 use crate::config;
 
 mod imp {
@@ -20,10 +23,17 @@ mod imp {
         pub name_row: adw::EntryRow,
         pub discoverable_row: adw::SwitchRow,
         pub desktop_notifications_row: adw::SwitchRow,
+        pub message_notifications_row: adw::SwitchRow,
+        pub download_dir_row: adw::ActionRow,
+        pub download_dir_button: gtk::Button,
+        pub auto_accept_row: adw::SwitchRow,
+        pub clipboard_row: adw::ComboRow,
         pub autostart_row: adw::SwitchRow,
         pub tray_row: adw::SwitchRow,
         pub daemon_group: adw::PreferencesGroup,
         pub notifications_group: adw::PreferencesGroup,
+        pub files_group: adw::PreferencesGroup,
+        pub clipboard_group: adw::PreferencesGroup,
         pub version_row: adw::ActionRow,
         /// Guard against feeding programmatic updates back to the daemon.
         pub updating: Cell<bool>,
@@ -130,7 +140,83 @@ impl PreferencesDialog {
                 });
             });
         imp.notifications_group.add(&imp.desktop_notifications_row);
+
+        imp.message_notifications_row
+            .set_title("Notify about new messages");
+        imp.message_notifications_row.set_subtitle(
+            "Desktop notification with a Reply action for incoming SMS/MMS (not while the thread is open)",
+        );
+        let dialog = self.clone();
+        imp.message_notifications_row
+            .connect_active_notify(move |row| {
+                if dialog.imp().updating.get() {
+                    return;
+                }
+                let v = row.is_active();
+                dialog.call(move |b| Box::pin(async move { b.set_message_notifications(v).await }));
+            });
+        imp.notifications_group.add(&imp.message_notifications_row);
         page.add(&imp.notifications_group);
+
+        // --- Files -----------------------------------------------------------
+        imp.files_group.set_title("Files");
+        imp.download_dir_row.set_title("Download folder");
+        imp.download_dir_row
+            .set_subtitle("Files sent from the phone are saved here");
+        imp.download_dir_row.add_css_class("property");
+        imp.download_dir_button
+            .set_icon_name("folder-open-symbolic");
+        imp.download_dir_button.add_css_class("flat");
+        imp.download_dir_button.set_valign(gtk::Align::Center);
+        imp.download_dir_button
+            .set_tooltip_text(Some("Choose a folder"));
+        let dialog = self.clone();
+        imp.download_dir_button
+            .connect_clicked(move |_| dialog.pick_download_dir());
+        imp.download_dir_row.add_suffix(&imp.download_dir_button);
+        imp.download_dir_row
+            .set_activatable_widget(Some(&imp.download_dir_button));
+        imp.files_group.add(&imp.download_dir_row);
+
+        imp.auto_accept_row
+            .set_title("Accept files from paired phones automatically");
+        imp.auto_accept_row
+            .set_subtitle("When off, Tether asks before each incoming transfer");
+        let dialog = self.clone();
+        imp.auto_accept_row.connect_active_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let v = row.is_active();
+            dialog.call(move |b| Box::pin(async move { b.set_auto_accept_files(v).await }));
+        });
+        imp.files_group.add(&imp.auto_accept_row);
+        page.add(&imp.files_group);
+
+        // --- Clipboard ---------------------------------------------------------
+        imp.clipboard_group.set_title("Clipboard");
+        imp.clipboard_group.set_description(Some(if ClipboardSync::is_wayland() {
+            "On Wayland the desktop clipboard can only be read while the Tether window is focused; use “Send clipboard” on the device page or in the tray otherwise."
+        } else {
+            "Text copied on this desktop is pushed to the phone; text the phone shares via the Tether tile lands on this clipboard."
+        }));
+        imp.clipboard_row.set_title("Sync clipboard");
+        let labels: Vec<&str> = ClipboardSyncMode::ALL.iter().map(|m| m.label()).collect();
+        imp.clipboard_row
+            .set_model(Some(&gtk::StringList::new(&labels)));
+        let dialog = self.clone();
+        imp.clipboard_row.connect_selected_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let mode = ClipboardSyncMode::ALL
+                .get(row.selected() as usize)
+                .copied()
+                .unwrap_or_default();
+            dialog.call(move |b| Box::pin(async move { b.set_clipboard_sync(mode).await }));
+        });
+        imp.clipboard_group.add(&imp.clipboard_row);
+        page.add(&imp.clipboard_group);
 
         // --- Desktop integration -------------------------------------------
         let desktop_group = adw::PreferencesGroup::builder()
@@ -176,6 +262,30 @@ impl PreferencesDialog {
         self.add(&page);
     }
 
+    fn pick_download_dir(&self) {
+        let dialog = gtk::FileDialog::builder()
+            .title("Download folder")
+            .modal(true)
+            .build();
+        if let Some(cur) = TetherApplication::default()
+            .daemon_info()
+            .map(|i| i.download_dir)
+            .filter(|d| !d.is_empty())
+        {
+            dialog.set_initial_folder(Some(&gio::File::for_path(cur)));
+        }
+        let root = self.root().and_downcast::<gtk::Window>();
+        let prefs = self.clone();
+        glib::spawn_future_local(async move {
+            if let Ok(folder) = dialog.select_folder_future(root.as_ref()).await {
+                if let Some(path) = folder.path() {
+                    let p = path.to_string_lossy().into_owned();
+                    prefs.call(move |b| Box::pin(async move { b.set_download_dir(&p).await }));
+                }
+            }
+        });
+    }
+
     /// Pull current values from the app (daemon info + gtk.toml).
     pub fn refresh(&self) {
         let imp = self.imp();
@@ -185,6 +295,8 @@ impl PreferencesDialog {
         let available = info.is_some();
         imp.daemon_group.set_sensitive(available);
         imp.notifications_group.set_sensitive(available);
+        imp.files_group.set_sensitive(available);
+        imp.clipboard_group.set_sensitive(available);
         match info {
             Some(info) => {
                 if !imp.name_row.has_focus() {
@@ -193,6 +305,20 @@ impl PreferencesDialog {
                 imp.discoverable_row.set_active(info.discoverable);
                 imp.desktop_notifications_row
                     .set_active(info.show_desktop_notifications);
+                imp.message_notifications_row
+                    .set_active(info.message_notifications);
+                imp.download_dir_row
+                    .set_subtitle(&if info.download_dir.is_empty() {
+                        "~/Downloads/Tether".to_owned()
+                    } else {
+                        info.download_dir.clone()
+                    });
+                imp.auto_accept_row.set_active(info.auto_accept_files);
+                let idx = ClipboardSyncMode::ALL
+                    .iter()
+                    .position(|m| *m == info.clipboard_sync)
+                    .unwrap_or(3);
+                imp.clipboard_row.set_selected(idx as u32);
                 imp.version_row.set_subtitle(&if info.version.is_empty() {
                     "unknown".to_owned()
                 } else {

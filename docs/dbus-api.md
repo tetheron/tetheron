@@ -66,7 +66,7 @@ Methods
 Signals
 - `NotificationPosted(a{sv} notification)`
 - `NotificationRemoved(s key)`
-- `ReplyRequested(s key)` — the user clicked a reply action on a desktop notification; the GTK app should open its reply box for that key.
+- `ReplyRequested(s key)` — the user clicked a reply action on a desktop notification; the GTK app should open its reply box for that key. For the daemon's own *message* notifications (M2) `key` is `thread:<thread_id>` and the app should open that conversation's composer instead.
 - `PairingFinished(b success, s reason)`
 
 ### Notification dict (`a{sv}`)
@@ -148,7 +148,7 @@ Methods
 - `SearchMessages(s query, u limit) -> (aa{sv})`
 
 Signals
-- `ConversationsChanged()` — thread list order/snippets changed; clients re-fetch.
+- `ConversationsChanged()` — thread list order/snippets changed; clients re-fetch. During the initial sync this fires once per stored page instead of one `MessageAdded` per historical message.
 - `MessageAdded(a{sv} message)` — new or updated message (incoming or sent).
 - `MessageRemoved(s message_id)`
 - `MessageSendResult(s request_id, b ok, s error, s message_id)`
@@ -231,7 +231,7 @@ Transfer dict: `transfer_id s`, `direction s` (`in|out`), `files aa{sv}` (`name 
 ### `org.tether.Device1` — photos (`photos`)
 
 Methods
-- `GetMediaItems(s kind, u limit, t before_ms, s album) -> (aa{sv}, b more)` — `kind` ∈ `all|image|video|screenshot`; served from the daemon's index, which it fills from the phone on demand (first call triggers a `MediaQuery`, result arrives via `MediaItemsChanged`).
+- `GetMediaItems(s kind, u limit, t before_ms, s album) -> (aa{sv}, b more)` — `kind` ∈ `all|image|video|screenshot`; served from the daemon's index, which it fills from the phone on demand (first call triggers a `MediaQuery`, result arrives via `MediaItemsChanged`). `before_ms` is inclusive (as on the wire, so items sharing a boundary timestamp are never skipped): when paging with the last item's `date_ms`, the next page starts with that item again and clients de-duplicate by `id`.
 - `RequestThumbnail(s id, u max_px) -> (s path)` — cached path or `""` + later `ThumbnailReady`.
 - `FetchMedia(s id) -> (s request_id)` — downloads the original into the daemon cache; `MediaFetched` carries the path. Clients copy it where the user wants (drag-out, Save as).
 - `DeleteMedia(as ids) -> (s request_id)`

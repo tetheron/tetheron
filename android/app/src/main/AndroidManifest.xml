@@ -23,8 +23,27 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- Milestone 2: messages (ADR-0011, non-default SMS app), contacts, SIM state. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.SEND_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_MMS" />
+    <uses-permission android:name="android.permission.RECEIVE_WAP_PUSH" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <!-- Milestone 2: photos. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+    <!-- Milestone 2: DND control, find-my-phone, deleting gallery items without a per-request prompt (opt-in). -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
 
     <queries>
@@ -62,6 +81,49 @@
             </intent-filter>
         </activity>
 
+        <!-- Share-sheet target: text becomes ShareText, streams become a file transfer. -->
+        <activity
+            android:name=".features.share.ShareReceiverActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/share_target_label"
+            android:theme="@style/Theme.Tether.Translucent">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Reads the clipboard while focused and sends it (tile and notification action). -->
+        <activity
+            android:name=".features.misc.ClipboardSendActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.Tether.Translucent" />
+
+        <!-- Full-screen "find my phone" alert. -->
+        <activity
+            android:name=".features.misc.RingActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+
+        <!-- Hosts MediaStore.createDeleteRequest for a desktop-initiated MediaDelete. -->
+        <activity
+            android:name=".features.photos.MediaDeleteActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Tether.Translucent" />
+
         <service
             android:name=".service.TetherService"
             android:exported="false"
@@ -80,6 +142,21 @@
                 android:value="conversations|alerting|silent|ongoing" />
         </service>
 
+        <!-- Quick Settings tile: send the clipboard to the PC. -->
+        <service
+            android:name=".features.misc.ClipboardTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_tether"
+            android:label="@string/tile_send_clipboard"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="false" />
+        </service>
+
         <receiver
             android:name=".service.BootReceiver"
             android:enabled="true"
@@ -89,5 +166,21 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <!-- Sent-status PendingIntents for SMS/MMS and the file-offer notification actions (explicit intents only). -->
+        <receiver android:name=".features.messages.SmsSentReceiver" android:exported="false" />
+        <receiver android:name=".features.messages.MmsSentReceiver" android:exported="false" />
+        <receiver android:name=".features.files.FileOfferReceiver" android:exported="false" />
+
+        <!-- Hands the MMS PDU to the platform's MMS service. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
     </application>
 </manifest>

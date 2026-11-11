@@ -66,6 +66,11 @@ class Session(
     private val lookupTrusted: (String) -> TrustedDesktop?,
     parentScope: CoroutineScope,
     private val handler: SessionHandler,
+    /**
+     * A frame the engine already read from an inbound connection to tell control
+     * connections (Hello) from secondary streams (StreamOpen). Consumed as the peer's Hello.
+     */
+    private val firstFrame: Envelope? = null,
 ) {
     val peerFingerprint: String get() = connection.peerFingerprint
     val outbound: Boolean get() = connection.outbound
@@ -89,7 +94,7 @@ class Session(
         try {
             sendHello()
             connection.setReadTimeout(Protocol.HELLO_TIMEOUT_MS)
-            val first = connection.receive() ?: throw IOException("peer closed before Hello")
+            val first = firstFrame ?: connection.receive() ?: throw IOException("peer closed before Hello")
             val hello = first.hello ?: throw ProtocolViolation("first frame was not Hello")
             validateHello(hello)
             val info = PeerInfo(

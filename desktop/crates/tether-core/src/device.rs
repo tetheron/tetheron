@@ -13,6 +13,7 @@ use tether_proto::v1::{self as pb, NotificationPosted};
 use tokio::sync::broadcast;
 
 use crate::now_ms;
+use crate::streams::StreamDirection;
 
 /// A device is "reachable" if discovery saw it within this window.
 pub const REACHABLE_WINDOW: Duration = Duration::from_secs(30);
@@ -174,6 +175,8 @@ pub struct Device {
     pub pair_state: PairState,
     /// 6 digits while a SAS is being confirmed.
     pub sas: Option<String>,
+    /// Auto-reconnect is paused after a `Disconnect` from either side (ADR-0012).
+    pub held: bool,
 }
 
 impl Device {
@@ -192,6 +195,7 @@ impl Device {
             last_seen: now_ms(),
             pair_state: PairState::None,
             sas: None,
+            held: false,
         }
     }
 
@@ -290,9 +294,259 @@ pub enum Event {
     BlobReceived {
         /// SHA-256 hex.
         hash: String,
-        /// Path of the stored PNG.
+        /// Path of the stored file (extension from the blob's mime type).
         path: PathBuf,
     },
+    /// The peer sent `Disconnect`; the device is now held (ADR-0012).
+    PeerDisconnected {
+        /// Peer device id.
+        device_id: String,
+        /// Requested hold, 0 = until a user acts.
+        hold_seconds: u32,
+        /// `user`, `shutdown`, ...
+        reason: String,
+    },
+    /// Answer to `ConversationsRequest`.
+    ConversationList {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        list: pb::ConversationList,
+    },
+    /// Answer to `MessagesRequest`.
+    Messages {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        messages: pb::Messages,
+    },
+    /// Live message change pushed by the phone.
+    MessageEvent {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        event: pb::MessageEvent,
+    },
+    /// Result of a `SendMessage`.
+    SendMessageResult {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        result: pb::SendMessageResult,
+    },
+    /// Answer (possibly partial) to `ContactsRequest`.
+    ContactsDelta {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        delta: pb::ContactsDelta,
+    },
+    /// The phone's contacts changed; re-request.
+    ContactsChanged {
+        /// Peer device id.
+        device_id: String,
+    },
+    /// Media sessions snapshot (first = active).
+    MediaSessions {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        sessions: pb::MediaSessions,
+    },
+    /// Volume levels snapshot.
+    PhoneVolume {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        volume: pb::PhoneVolume,
+    },
+    /// Do-not-disturb state.
+    DndState {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        state: pb::DndState,
+    },
+    /// SIM / Wi-Fi / airplane state.
+    Connectivity {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        info: pb::Connectivity,
+    },
+    /// The peer sent its clipboard text.
+    ClipboardReceived {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        clipboard: pb::Clipboard,
+    },
+    /// The peer shared text or a URL.
+    ShareReceived {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        share: pb::ShareText,
+    },
+    /// The peer offers files.
+    FileOffered {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        offer: pb::FileOffer,
+    },
+    /// The peer answered our `FileOffer`.
+    FileAccepted {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        accept: pb::FileAccept,
+    },
+    /// Answer to `MediaQuery`.
+    MediaItems {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        items: pb::MediaItems,
+    },
+    /// Answer to `ThumbnailRequest`.
+    Thumbnail {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        thumbnail: pb::Thumbnail,
+    },
+    /// Answer to `MediaDelete`.
+    MediaDeleteResult {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        result: pb::MediaDeleteResult,
+    },
+    /// The phone's MediaStore changed.
+    MediaChanged {
+        /// Peer device id.
+        device_id: String,
+    },
+    /// The peer asked us for something a phone normally answers (used when
+    /// this endpoint plays the phone role: tests, `fake_phone`).
+    PeerRequest {
+        /// Peer device id.
+        device_id: String,
+        /// The request.
+        request: PeerRequest,
+    },
+    /// An inbound secondary stream matched an expectation and started, or an
+    /// outbound stream connected and started sending.
+    StreamStarted {
+        /// Peer device id.
+        device_id: String,
+        /// Transfer / request id.
+        ref_id: String,
+        /// Index within the transfer.
+        index: u32,
+        /// Direction.
+        direction: StreamDirection,
+        /// Total bytes.
+        size: u64,
+        /// Name hint from `StreamOpen` (incoming) or the local name (outgoing).
+        name: String,
+        /// Mime hint.
+        mime: String,
+    },
+    /// Bytes moved on a stream (at most every 500 ms per stream, plus the final count).
+    StreamProgress {
+        /// Peer device id.
+        device_id: String,
+        /// Transfer / request id.
+        ref_id: String,
+        /// Index within the transfer.
+        index: u32,
+        /// Direction.
+        direction: StreamDirection,
+        /// Bytes transferred so far.
+        bytes: u64,
+        /// Total bytes.
+        total: u64,
+    },
+    /// A stream ended. `path` is the final file for completed incoming
+    /// streams; `error` is set when it failed or was cancelled.
+    StreamFinished {
+        /// Peer device id.
+        device_id: String,
+        /// Transfer / request id.
+        ref_id: String,
+        /// Index within the transfer.
+        index: u32,
+        /// Direction.
+        direction: StreamDirection,
+        /// Destination file of a completed incoming stream.
+        path: Option<PathBuf>,
+        /// Failure reason, `None` on success.
+        error: Option<String>,
+    },
+    /// An inbound stream arrived that no feature expects yet; it is held for
+    /// 10 s waiting for [`crate::Core::expect_stream`].
+    StreamOffered {
+        /// Peer device id.
+        device_id: String,
+        /// The `StreamOpen` header.
+        open: pb::StreamOpen,
+    },
+    /// The peer reported progress on a stream we are sending.
+    TransferProgress {
+        /// Peer device id.
+        device_id: String,
+        /// Transfer / request id.
+        ref_id: String,
+        /// Index within the transfer.
+        index: u32,
+        /// Bytes the peer has received.
+        bytes: u64,
+    },
+    /// The peer cancelled a transfer (or could not provide a requested stream).
+    TransferCancelled {
+        /// Peer device id.
+        device_id: String,
+        /// Transfer / request id.
+        ref_id: String,
+        /// Index, `u32::MAX` = whole transfer.
+        index: u32,
+        /// `user`, `not_found`, `error:<text>`.
+        reason: String,
+    },
+}
+
+/// A request frame received from the peer that this endpoint must answer in
+/// the phone role (see [`Event::PeerRequest`]).
+#[derive(Clone, Debug)]
+pub enum PeerRequest {
+    /// `ConversationsRequest`.
+    Conversations(pb::ConversationsRequest),
+    /// `MessagesRequest`.
+    Messages(pb::MessagesRequest),
+    /// `SendMessage`.
+    SendMessage(pb::SendMessage),
+    /// `AttachmentRequest`.
+    Attachment(pb::AttachmentRequest),
+    /// `ContactsRequest`.
+    Contacts(pb::ContactsRequest),
+    /// `MediaCommand`.
+    MediaCommand(pb::MediaCommand),
+    /// `SetPhoneVolume`.
+    SetVolume(pb::SetPhoneVolume),
+    /// `SetDnd`.
+    SetDnd(pb::SetDnd),
+    /// `RingPhone`.
+    Ring(pb::RingPhone),
+    /// `MediaQuery`.
+    MediaQuery(pb::MediaQuery),
+    /// `ThumbnailRequest`.
+    Thumbnail(pb::ThumbnailRequest),
+    /// `MediaFetch`.
+    MediaFetch(pb::MediaFetch),
+    /// `MediaDelete`.
+    MediaDelete(pb::MediaDelete),
 }
 
 /// Per-device bookkeeping that is not part of the public snapshot.
@@ -304,6 +558,10 @@ pub(crate) struct DeviceRecord {
     pub last_dial: Option<Instant>,
     pub backoff: Duration,
     pub next_dial: Option<Instant>,
+    /// Timed hold expiry (`Disconnect.hold_seconds > 0`); `None` while held means "until a user acts".
+    pub hold_until: Option<Instant>,
+    /// Reason of the current hold (`user`, `shutdown`, ...).
+    pub hold_reason: String,
 }
 
 impl DeviceRecord {
@@ -315,7 +573,32 @@ impl DeviceRecord {
             last_dial: None,
             backoff: Duration::from_secs(1),
             next_dial: None,
+            hold_until: None,
+            hold_reason: String::new(),
         }
+    }
+
+    /// Pause automatic dialling (ADR-0012). `hold_seconds == 0` holds until a user acts.
+    pub fn hold(&mut self, hold_seconds: u32, reason: &str) {
+        self.device.held = true;
+        self.hold_until = (hold_seconds > 0)
+            .then(|| Instant::now() + Duration::from_secs(u64::from(hold_seconds)));
+        self.hold_reason = reason.to_string();
+        self.next_dial = None;
+    }
+
+    /// Lift the hold. Returns whether the device was held.
+    pub fn release_hold(&mut self) -> bool {
+        let was = self.device.held;
+        self.device.held = false;
+        self.hold_until = None;
+        self.hold_reason.clear();
+        was
+    }
+
+    /// Whether the hold has expired on its own.
+    pub fn hold_expired(&self, now: Instant) -> bool {
+        self.device.held && self.hold_until.is_some_and(|t| t <= now)
     }
 
     /// Insert an address at the front, deduplicated and capped.

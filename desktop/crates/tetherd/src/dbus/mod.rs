@@ -4,6 +4,7 @@
 
 pub mod daemon;
 pub mod device;
+pub mod dicts;
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -15,12 +16,30 @@ use zbus::Connection;
 
 use crate::battery::LowBatteryWatcher;
 use crate::config::ConfigStore;
+use crate::features::Features;
 use crate::notify::NotificationMirror;
 use daemon::{DaemonIface, DaemonIfaceSignals};
 use device::{DeviceIface, DeviceIfaceSignals};
 
 /// Well-known bus name.
 pub const BUS_NAME: &str = "org.tether.Daemon";
+
+/// Phone SMS apps whose mirrored notifications would duplicate the messages
+/// feature's own desktop notifications. While `messages` is active for a
+/// device (peer capability, `sync_messages` and `MessageNotifications` on),
+/// the desktop mirror skips these packages; the D-Bus `NotificationPosted`
+/// signal is still emitted so clients can list them. The Android side does
+/// not mark SMS notifications specially, hence the package list.
+pub const SMS_PACKAGES: &[&str] = &[
+    "com.samsung.android.messaging",
+    "com.google.android.apps.messaging",
+    "com.android.mms",
+    "com.android.messaging",
+    "org.fossify.messages",
+    "com.simplemobiletools.smsmessenger",
+    "com.textra",
+    "com.moez.QKSMS",
+];
 /// Root object path.
 pub const DAEMON_PATH: &str = "/org/tether/Daemon";
 
@@ -68,6 +87,7 @@ pub struct Bridge {
     registry: Arc<Registry>,
     packages: KnownPackages,
     mirror: Option<Arc<NotificationMirror>>,
+    features: Arc<Features>,
     battery: LowBatteryWatcher,
     snapshots: HashMap<String, Device>,
 }
@@ -81,6 +101,7 @@ impl Bridge {
         registry: Arc<Registry>,
         packages: KnownPackages,
         mirror: Option<Arc<NotificationMirror>>,
+        features: Arc<Features>,
     ) -> Self {
         Self {
             conn,
@@ -89,9 +110,22 @@ impl Bridge {
             registry,
             packages,
             mirror,
+            features,
             battery: LowBatteryWatcher::default(),
             snapshots: HashMap::new(),
         }
+    }
+
+    /// Whether a mirrored phone notification from `package` should be skipped
+    /// because the messages feature posts its own notification for it.
+    fn suppress_sms_mirror(&self, device_id: &str, package: &str) -> bool {
+        if !SMS_PACKAGES.contains(&package) {
+            return false;
+        }
+        let cfg = self.config.get();
+        cfg.message_notifications
+            && cfg.device(device_id).sync_messages
+            && self.core.peer_has_capability(device_id, "messages")
     }
 
     /// Register existing devices, then forward events until the core stops.
@@ -123,12 +157,32 @@ impl Bridge {
             Event::DeviceAdded(id) => self.add_device(&id).await,
             Event::DeviceRemoved(id) => self.remove_device(&id).await,
             Event::DeviceChanged(id) => self.device_changed(&id).await,
-            Event::PairingSasReady { .. } => {}
+            Event::PairingSasReady {
+                device_id,
+                sas,
+                initiated_by_us,
+            } => {
+                // Desktop notification so the user notices a phone-initiated request
+                // even without the GTK window open.
+                if !initiated_by_us {
+                    if let Some(m) = &self.mirror {
+                        let name = self
+                            .core
+                            .device(&device_id)
+                            .map(|d| d.name)
+                            .unwrap_or_else(|| device_id[..8].to_string());
+                        m.post_pair_request(&device_id, &name, &sas).await;
+                    }
+                }
+            }
             Event::PairingFinished {
                 device_id,
                 success,
                 reason,
             } => {
+                if let Some(m) = &self.mirror {
+                    m.close_pair_request(&device_id).await;
+                }
                 if let Ok(iface) = self
                     .conn
                     .object_server()
@@ -187,7 +241,9 @@ impl Bridge {
                     }
                 }
                 if cfg.show_desktop_notifications {
-                    if let Some(m) = &self.mirror {
+                    if self.suppress_sms_mirror(&device_id, &package) {
+                        debug!("mirror of {package} suppressed: messages feature handles SMS");
+                    } else if let Some(m) = &self.mirror {
                         m.post(&device_id, &notification).await;
                     }
                 }
@@ -209,8 +265,15 @@ impl Bridge {
             }
             Event::NotificationActionRequested { .. }
             | Event::NotificationDismissRequested { .. }
-            | Event::BlobRequested { .. }
-            | Event::BlobReceived { .. } => {}
+            | Event::BlobRequested { .. } => {}
+            Event::PeerDisconnected {
+                device_id, reason, ..
+            } => {
+                info!("{} disconnected on purpose ({reason})", &device_id[..8]);
+                self.device_changed(&device_id).await;
+            }
+            Event::PeerRequest { .. } | Event::StreamOffered { .. } => {}
+            other => self.features.handle(&other).await,
         }
     }
 
@@ -227,12 +290,14 @@ impl Bridge {
             id.to_string(),
             self.config.clone(),
             self.packages.clone(),
+            self.features.clone(),
         );
         match self.conn.object_server().at(&path, iface).await {
             Ok(_) => {
                 self.registry.insert(id);
-                self.snapshots.insert(id.to_string(), dev);
+                self.snapshots.insert(id.to_string(), dev.clone());
                 info!("exported {}", path.as_str());
+                self.features.on_device_changed(None, &dev).await;
                 if let Ok(d) = self
                     .conn
                     .object_server()
@@ -341,6 +406,9 @@ impl Bridge {
                 if prev.last_seen != cur.last_seen {
                     g.last_seen_changed(em).await?;
                 }
+                if prev.held != cur.held {
+                    g.held_changed(em).await?;
+                }
                 Ok(())
             }
             .await;
@@ -359,6 +427,7 @@ impl Bridge {
                 .await;
             }
         }
+        self.features.on_device_changed(Some(&prev), &cur).await;
         self.snapshots.insert(id.to_string(), cur);
     }
 }

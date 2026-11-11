@@ -392,6 +392,7 @@ impl Inner {
             rec.device.pair_state = PairState::None;
             rec.device.sas = None;
             rec.next_dial = None;
+            rec.release_hold();
         }
         st.devices.changed(id);
         info!("unpaired {}", &id[..8]);
@@ -420,6 +421,7 @@ impl Inner {
             rec.device.pair_state = PairState::None;
             rec.device.sas = None;
             rec.next_dial = None;
+            rec.release_hold();
         }
         st.devices.changed(&id);
     }
@@ -458,6 +460,7 @@ impl Inner {
             rec.device.paired = true;
             rec.device.pair_state = PairState::Paired;
             rec.device.sas = None;
+            rec.release_hold();
         }
         st.devices.changed(id);
         st.devices.emit(Event::PairingFinished {

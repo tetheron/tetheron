@@ -10,7 +10,7 @@ use tether_proto::v1::{self as pb, NotificationPosted, NotificationRemoved};
 use tracing::{debug, warn};
 
 use super::Inner;
-use crate::blobs::is_hash;
+use crate::blobs::{is_hash, mime_for_path};
 use crate::device::{BatteryState, DeviceInfoState, Event, Notification};
 use crate::session::SessionHandle;
 
@@ -171,7 +171,7 @@ impl Inner {
             if let Ok(data) = std::fs::read(&path) {
                 s.send(Msg::Blob(pb::Blob {
                     hash: r.hash,
-                    mime: "image/png".into(),
+                    mime: mime_for_path(&path).into(),
                     data,
                     not_found: false,
                 }));
@@ -195,7 +195,7 @@ impl Inner {
             self.blobs.finish_request(&hash);
             None
         } else {
-            match self.blobs.store(&hash, &b.data) {
+            match self.blobs.store_with_mime(&hash, &b.data, &b.mime) {
                 Ok(p) => Some(p),
                 Err(e) => {
                     warn!("rejecting blob from {}: {e}", &s.peer.device_id[..8]);

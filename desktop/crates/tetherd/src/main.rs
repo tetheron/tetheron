@@ -6,7 +6,10 @@
 
 mod battery;
 mod config;
+mod db;
 mod dbus;
+mod features;
+mod mpris;
 mod notify;
 
 use std::sync::Arc;
@@ -20,6 +23,7 @@ use tracing_subscriber::EnvFilter;
 
 use config::ConfigStore;
 use dbus::{Bridge, Registry, BUS_NAME, DAEMON_PATH};
+use features::{FeatureCtx, Features};
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -38,6 +42,22 @@ async fn main() -> anyhow::Result<()> {
     let paths = Paths::from_env();
     let config = Arc::new(ConfigStore::load(&paths.config_file()).context("loading config")?);
     let cfg = config.get();
+    // Debug instances next to an installed daemon: TETHER_BUS_NAME=org.tether.Debug
+    // TETHER_PORT=7362 XDG_DATA_HOME=/tmp/tether-dbg ./target/debug/tetherd
+    let bus_name = std::env::var("TETHER_BUS_NAME")
+        .ok()
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| BUS_NAME.to_string());
+    let port = std::env::var("TETHER_PORT")
+        .ok()
+        .and_then(|p| p.parse::<u16>().ok())
+        .unwrap_or(cfg.port);
+    // Port a phone that dialled us is assumed to listen on (streams dial back to
+    // it); only a fake phone on a non-standard port needs this override.
+    let peer_port = std::env::var("TETHER_PEER_PORT")
+        .ok()
+        .and_then(|p| p.parse::<u16>().ok())
+        .unwrap_or(tether_proto::DEFAULT_PORT);
     info!(
         "tetherd {} starting as {:?} (config {})",
         env!("CARGO_PKG_VERSION"),
@@ -46,27 +66,20 @@ async fn main() -> anyhow::Result<()> {
     );
 
     let mut core_cfg = CoreConfig::new(paths.clone(), cfg.name.clone());
-    core_cfg.port = cfg.port;
-    core_cfg.beacon_port = Some(cfg.port);
+    core_cfg.port = port;
+    core_cfg.beacon_port = Some(port);
     core_cfg.discoverable = cfg.discoverable;
     core_cfg.manual_addresses = cfg.manual_addresses.clone();
+    core_cfg.assume_peer_port = Some(peer_port);
     let core = Core::start(core_cfg).await.context("starting core")?;
 
     let registry = Arc::new(Registry::default());
     let packages: dbus::KnownPackages = Default::default();
     let conn = zbus::connection::Builder::session()
         .context("session bus")?
-        .name(BUS_NAME)
-        .context("bus name")?
-        .serve_at(
-            DAEMON_PATH,
-            dbus::daemon::DaemonIface::new(core.clone(), config.clone(), registry.clone()),
-        )
-        .context("exporting daemon object")?
         .build()
         .await
-        .context("connecting to the session bus (is another tetherd running?)")?;
-    info!("D-Bus: owning {BUS_NAME}");
+        .context("connecting to the session bus")?;
 
     let mirror = match notify::NotificationMirror::new(conn.clone(), core.clone()).await {
         Ok(m) => Some(m),
@@ -75,6 +88,30 @@ async fn main() -> anyhow::Result<()> {
             None
         }
     };
+    let features = Features::new(FeatureCtx {
+        core: core.clone(),
+        conn: conn.clone(),
+        config: config.clone(),
+        mirror: mirror.clone(),
+        paths: paths.clone(),
+    });
+
+    conn.object_server()
+        .at(
+            DAEMON_PATH,
+            dbus::daemon::DaemonIface::new(
+                core.clone(),
+                config.clone(),
+                registry.clone(),
+                features.clone(),
+            ),
+        )
+        .await
+        .context("exporting daemon object")?;
+    conn.request_name(bus_name.as_str())
+        .await
+        .with_context(|| format!("owning {bus_name} (is another tetherd running?)"))?;
+    info!("D-Bus: owning {bus_name}");
 
     let bridge = Bridge::new(
         conn.clone(),
@@ -83,6 +120,7 @@ async fn main() -> anyhow::Result<()> {
         registry,
         packages,
         mirror,
+        features,
     );
     let bridge_task = tokio::spawn(bridge.run());
 

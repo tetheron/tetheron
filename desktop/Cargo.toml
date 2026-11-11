@@ -62,6 +62,7 @@ glib-build-tools = "0.20"
 async-trait = "0.1"
 async-channel = "2"
 ksni = "0.3"
+rusqlite = { version = "0.41", features = ["bundled"] }
 
 [profile.release]
 lto = "thin"

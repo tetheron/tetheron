@@ -5,24 +5,21 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import okio.ByteString.Companion.toByteString
 import org.tether.android.core.SettingsRepository
 import org.tether.android.core.TLog
 import org.tether.android.transport.EngineContext
 import org.tether.android.transport.Feature
 import org.tether.android.transport.Session
-import org.tether.proto.v1.Blob
 import org.tether.proto.v1.Envelope
 import org.tether.proto.v1.NotificationRemoved
 import java.io.IOException
 
 /**
- * Wire side of notification sync: snapshot on connect, live events, blob serving and
- * desktop → phone action/dismiss handling.
+ * Wire side of notification sync: snapshot on connect, live events and desktop → phone
+ * action/dismiss handling. Icons are served by [org.tether.android.features.blobs.BlobFeature].
  */
 class NotificationFeature(
     private val bridge: NotificationBridge,
-    private val icons: IconCache,
     private val settings: SettingsRepository,
     private val scope: CoroutineScope,
 ) : Feature {
@@ -73,18 +70,6 @@ class NotificationFeature(
 
     override suspend fun onMessage(session: Session, envelope: Envelope): Boolean {
         when {
-            envelope.blob_request != null -> {
-                val hash = envelope.blob_request.hash
-                val data = icons.get(hash)
-                session.send { seq ->
-                    Envelope(
-                        seq = seq,
-                        blob = if (data != null) Blob(hash = hash, mime = "image/png", data_ = data.toByteString())
-                        else Blob(hash = hash, not_found = true),
-                    )
-                }
-                return true
-            }
             envelope.notification_action != null -> {
                 val req = envelope.notification_action
                 val ok = bridge.performAction(req.key, req.index, req.reply_text)

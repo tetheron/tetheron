@@ -349,6 +349,51 @@ async fn reject_ends_pairing() {
     phone.shutdown();
 }
 
+#[tokio::test]
+async fn pairing_survives_a_duplicate_connection() {
+    // Both sides dialling each other during a pairing replaces (or quietly drops)
+    // one connection; the pairing must continue on whichever session remains.
+    let tmp = tempfile::tempdir().unwrap();
+    let desk = start_core(tmp.path(), "Desk", DeviceKind::Desktop).await;
+    let phone = start_core(tmp.path(), "Phone", DeviceKind::Phone).await;
+    let mut ed = desk.subscribe();
+    let mut ep = phone.subscribe();
+    connect(&phone, &desk).await;
+    phone.request_pair(desk.self_id()).await.unwrap();
+    wait_for(&mut ed, "sas on desk", |e| {
+        matches!(e, Event::PairingSasReady { .. })
+    })
+    .await;
+    wait_for(&mut ep, "sas on phone", |e| {
+        matches!(e, Event::PairingSasReady { .. })
+    })
+    .await;
+    // The desk now dials the phone too: a duplicate session for the same peer.
+    desk.add_manual_address(&format!("127.0.0.1:{}", phone.listen_port()))
+        .await
+        .unwrap();
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    assert_eq!(
+        desk.device(phone.self_id()).unwrap().pair_state,
+        PairState::RequestedByPeer,
+        "pairing must survive the duplicate connection"
+    );
+    desk.confirm_pair(phone.self_id()).unwrap();
+    phone.confirm_pair(desk.self_id()).unwrap();
+    for (rx, what) in [(&mut ed, "desk paired"), (&mut ep, "phone paired")] {
+        match wait_for(rx, what, |e| matches!(e, Event::PairingFinished { .. })).await {
+            Event::PairingFinished {
+                success, reason, ..
+            } => assert!(success, "{what}: {reason}"),
+            _ => unreachable!(),
+        }
+    }
+    assert!(desk.device(phone.self_id()).unwrap().paired);
+    assert!(phone.device(desk.self_id()).unwrap().paired);
+    desk.shutdown();
+    phone.shutdown();
+}
+
 fn tempfile_paths(root: &std::path::Path, name: &str) -> tether_core::Paths {
     tether_core::Paths::with_root(&root.join(name))
 }

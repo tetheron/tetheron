@@ -23,12 +23,30 @@ import org.tether.android.discovery.BeaconDiscovery
 import org.tether.android.discovery.DiscoveryRepository
 import org.tether.android.discovery.NsdDiscovery
 import org.tether.android.features.battery.BatteryReporter
+import org.tether.android.features.blobs.BlobFeature
+import org.tether.android.features.blobs.BlobStore
+import org.tether.android.features.contacts.ContactsFeature
+import org.tether.android.features.contacts.ContactsRepository
 import org.tether.android.features.deviceinfo.DeviceInfoFeature
-import org.tether.android.features.notifications.IconCache
+import org.tether.android.features.files.FilesFeature
+import org.tether.android.features.media.MediaSessionsFeature
+import org.tether.android.features.media.VolumeFeature
+import org.tether.android.features.messages.MessagesFeature
+import org.tether.android.features.messages.MmsSender
+import org.tether.android.features.messages.SmsRepository
+import org.tether.android.features.messages.SmsSender
+import org.tether.android.features.misc.ClipboardFeature
+import org.tether.android.features.misc.ConnectivityFeature
+import org.tether.android.features.misc.DndFeature
+import org.tether.android.features.misc.RingController
 import org.tether.android.features.notifications.NotificationBridge
 import org.tether.android.features.notifications.NotificationFeature
+import org.tether.android.features.photos.PhotosFeature
+import org.tether.android.features.photos.PhotosRepository
 import org.tether.android.pairing.PairingManager
 import org.tether.android.service.NotificationChannels
+import org.tether.android.transport.Protocol
+import org.tether.android.transport.StreamManager
 import org.tether.android.transport.TetherEngine
 import org.tether.android.ui.MainActivity
 import java.io.File
@@ -53,14 +71,35 @@ object AppGraph {
     lateinit var identity: Deferred<Identity>
         private set
 
+    // ---- Core ----------------------------------------------------------------------------
     val settings: SettingsRepository by lazy { SettingsRepository(app, scope) }
     val trust: TrustedDesktopStore by lazy { TrustedDesktopStore(File(app.filesDir, "trusted_desktops.json"), scope) }
     val discovery: DiscoveryRepository by lazy { DiscoveryRepository(scope) }
-    val icons: IconCache by lazy { IconCache(app) }
-    val notifications: NotificationBridge by lazy { NotificationBridge(app, settings, icons, scope) }
+    val blobs: BlobStore by lazy { BlobStore(app) }
+
+    // ---- M1 features -----------------------------------------------------------------------
+    val notifications: NotificationBridge by lazy { NotificationBridge(app, settings, blobs, scope) }
     val battery: BatteryReporter by lazy { BatteryReporter(app, scope) }
     val deviceInfo: DeviceInfoFeature by lazy { DeviceInfoFeature(app) }
-    val notificationFeature: NotificationFeature by lazy { NotificationFeature(notifications, icons, settings, scope) }
+    val notificationFeature: NotificationFeature by lazy { NotificationFeature(notifications, settings, scope) }
+    val blobFeature: BlobFeature by lazy { BlobFeature(blobs) }
+
+    // ---- M2 features -----------------------------------------------------------------------
+    val streams: StreamManager by lazy { StreamManager(scope, engine = { engine }, dialer = { engine.dialStream(it) }) }
+    val smsRepo: SmsRepository by lazy { SmsRepository(app) }
+    val smsSender: SmsSender by lazy { SmsSender(app, smsRepo) }
+    val mmsSender: MmsSender by lazy { MmsSender(app) }
+    val messages: MessagesFeature by lazy { MessagesFeature(app, smsRepo, smsSender, mmsSender, streams, settings, scope) }
+    val contacts: ContactsFeature by lazy { ContactsFeature(app, ContactsRepository(app), settings, scope) }
+    val media: MediaSessionsFeature by lazy { MediaSessionsFeature(app, blobs, settings, scope) }
+    val volume: VolumeFeature by lazy { VolumeFeature(app, scope) }
+    val dnd: DndFeature by lazy { DndFeature(app, scope) }
+    val ring: RingController by lazy { RingController(app, scope) }
+    val connectivity: ConnectivityFeature by lazy { ConnectivityFeature(app, scope) }
+    val clipboard: ClipboardFeature by lazy { ClipboardFeature(app, settings) }
+    val files: FilesFeature by lazy { FilesFeature(app, streams, settings, scope) }
+    val photosRepo: PhotosRepository by lazy { PhotosRepository(app) }
+    val photos: PhotosFeature by lazy { PhotosFeature(app, photosRepo, streams, settings, scope) }
 
     val pairing: PairingManager by lazy {
         PairingManager(
@@ -78,7 +117,12 @@ object AppGraph {
             trust = trust,
             discovery = discovery,
             pairing = pairing,
-            features = listOf(deviceInfo, battery, notificationFeature),
+            features = listOf(
+                deviceInfo, battery, notificationFeature, blobFeature,
+                messages, contacts, media, volume, dnd, ring, connectivity, clipboard, files, photos,
+            ),
+            streams = streams,
+            capabilities = { Protocol.capabilities(app, settings.state.value) },
             appVersion = BuildConfig.VERSION_NAME,
             parentScope = scope,
         )

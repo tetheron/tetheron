@@ -32,6 +32,14 @@ data class Settings(
     /** Packages that have posted notifications recently (for the per-app list). */
     val recentPackages: Set<String> = emptySet(),
     val onboardingDone: Boolean = false,
+    // ---- Milestone 2 feature toggles. Each gates the capability the phone advertises. ----
+    val syncMessages: Boolean = true,
+    val syncContacts: Boolean = true,
+    val syncMedia: Boolean = true,
+    val syncPhotos: Boolean = true,
+    /** Accept incoming file offers from paired PCs without asking. */
+    val autoAcceptFiles: Boolean = true,
+    val clipboardEnabled: Boolean = true,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -45,6 +53,12 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val blockedPackages = stringSetPreferencesKey("blocked_packages")
         val recentPackages = stringSetPreferencesKey("recent_packages")
         val onboardingDone = booleanPreferencesKey("onboarding_done")
+        val syncMessages = booleanPreferencesKey("sync_messages")
+        val syncContacts = booleanPreferencesKey("sync_contacts")
+        val syncMedia = booleanPreferencesKey("sync_media")
+        val syncPhotos = booleanPreferencesKey("sync_photos")
+        val autoAcceptFiles = booleanPreferencesKey("auto_accept_files")
+        val clipboardEnabled = booleanPreferencesKey("clipboard_enabled")
     }
 
     private val defaultName: String by lazy { defaultDeviceName(context) }
@@ -58,6 +72,12 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             blockedPackages = p[Keys.blockedPackages] ?: emptySet(),
             recentPackages = p[Keys.recentPackages] ?: emptySet(),
             onboardingDone = p[Keys.onboardingDone] ?: false,
+            syncMessages = p[Keys.syncMessages] ?: true,
+            syncContacts = p[Keys.syncContacts] ?: true,
+            syncMedia = p[Keys.syncMedia] ?: true,
+            syncPhotos = p[Keys.syncPhotos] ?: true,
+            autoAcceptFiles = p[Keys.autoAcceptFiles] ?: true,
+            clipboardEnabled = p[Keys.clipboardEnabled] ?: true,
         )
     }
 
@@ -71,6 +91,12 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setSyncNotifications(v: Boolean) = store.edit { it[Keys.syncNotifications] = v }
     suspend fun setIncludeOngoing(v: Boolean) = store.edit { it[Keys.includeOngoing] = v }
     suspend fun setOnboardingDone(v: Boolean) = store.edit { it[Keys.onboardingDone] = v }
+    suspend fun setSyncMessages(v: Boolean) = store.edit { it[Keys.syncMessages] = v }
+    suspend fun setSyncContacts(v: Boolean) = store.edit { it[Keys.syncContacts] = v }
+    suspend fun setSyncMedia(v: Boolean) = store.edit { it[Keys.syncMedia] = v }
+    suspend fun setSyncPhotos(v: Boolean) = store.edit { it[Keys.syncPhotos] = v }
+    suspend fun setAutoAcceptFiles(v: Boolean) = store.edit { it[Keys.autoAcceptFiles] = v }
+    suspend fun setClipboardEnabled(v: Boolean) = store.edit { it[Keys.clipboardEnabled] = v }
 
     suspend fun setPackageEnabled(pkg: String, enabled: Boolean) = store.edit { p ->
         val cur = p[Keys.blockedPackages] ?: emptySet()

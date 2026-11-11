@@ -9,13 +9,40 @@ use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
 
+fn yes() -> bool {
+    true
+}
+
 /// Per-device settings.
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(default)]
 pub struct DeviceConfig {
     /// Android package names whose notifications are not mirrored.
     pub blocked_packages: Vec<String>,
+    /// Sync SMS/MMS threads (default true).
+    #[serde(default = "yes")]
+    pub sync_messages: bool,
+    /// Sync contacts (default true).
+    #[serde(default = "yes")]
+    pub sync_contacts: bool,
+    /// Index the photo gallery on demand (default true).
+    #[serde(default = "yes")]
+    pub sync_photos: bool,
 }
+
+impl Default for DeviceConfig {
+    fn default() -> Self {
+        Self {
+            blocked_packages: Vec::new(),
+            sync_messages: true,
+            sync_contacts: true,
+            sync_photos: true,
+        }
+    }
+}
+
+/// Clipboard sync directions (`ClipboardSync` on D-Bus).
+pub const CLIPBOARD_MODES: &[&str] = &["off", "to_phone", "from_phone", "both"];
 
 /// Daemon configuration.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -31,6 +58,14 @@ pub struct Config {
     pub manual_addresses: Vec<String>,
     /// TCP/UDP port (7360 unless you run several daemons on one host).
     pub port: u16,
+    /// Where received files land; empty = `~/Downloads/Tether`.
+    pub download_dir: String,
+    /// Accept `FileOffer`s from paired devices without asking.
+    pub auto_accept_files: bool,
+    /// `off` / `to_phone` / `from_phone` / `both`.
+    pub clipboard_sync: String,
+    /// Post a desktop notification for new incoming messages.
+    pub message_notifications: bool,
     /// Per-device settings keyed by device id.
     pub devices: BTreeMap<String, DeviceConfig>,
 }
@@ -43,6 +78,10 @@ impl Default for Config {
             show_desktop_notifications: true,
             manual_addresses: Vec::new(),
             port: tether_proto::DEFAULT_PORT,
+            download_dir: String::new(),
+            auto_accept_files: true,
+            clipboard_sync: "both".into(),
+            message_notifications: true,
             devices: BTreeMap::new(),
         }
     }
@@ -57,12 +96,53 @@ pub fn default_name() -> String {
         .unwrap_or_else(|| "Linux".to_string())
 }
 
+/// `~/Downloads/Tether`, honouring `XDG_DOWNLOAD_DIR` when set.
+pub fn default_download_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("XDG_DOWNLOAD_DIR").filter(|v| !v.is_empty()) {
+        return PathBuf::from(d).join("Tether");
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    home.join("Downloads").join("Tether")
+}
+
 impl Config {
     /// Whether notifications from `package` on `device` are blocked.
     pub fn is_blocked(&self, device: &str, package: &str) -> bool {
         self.devices
             .get(device)
             .is_some_and(|d| d.blocked_packages.iter().any(|p| p == package))
+    }
+
+    /// Per-device settings (defaults when absent).
+    pub fn device(&self, device: &str) -> DeviceConfig {
+        self.devices.get(device).cloned().unwrap_or_default()
+    }
+
+    /// Resolved download directory (`~` expanded, default applied).
+    pub fn download_dir(&self) -> PathBuf {
+        let raw = self.download_dir.trim();
+        if raw.is_empty() {
+            return default_download_dir();
+        }
+        if let Some(rest) = raw.strip_prefix("~/") {
+            let home = std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("/tmp"));
+            return home.join(rest);
+        }
+        PathBuf::from(raw)
+    }
+
+    /// Desktop → phone clipboard allowed.
+    pub fn clipboard_to_phone(&self) -> bool {
+        matches!(self.clipboard_sync.as_str(), "to_phone" | "both")
+    }
+
+    /// Phone → desktop clipboard allowed.
+    pub fn clipboard_from_phone(&self) -> bool {
+        matches!(self.clipboard_sync.as_str(), "from_phone" | "both")
     }
 }
 
@@ -143,11 +223,48 @@ mod tests {
                 .or_default()
                 .blocked_packages
                 .push("com.spam".into());
+            c.devices.get_mut(&"ab".repeat(32)).unwrap().sync_photos = false;
         });
         let again = ConfigStore::load(&path).unwrap().get();
         assert_eq!(again.name, "Desk");
         assert!(again.is_blocked(&"ab".repeat(32), "com.spam"));
         assert!(!again.is_blocked(&"ab".repeat(32), "com.ok"));
         assert_eq!(again.port, 7360);
+        let dc = again.device(&"ab".repeat(32));
+        assert!(dc.sync_messages && dc.sync_contacts && !dc.sync_photos);
+        assert!(again.device("other").sync_photos);
+        assert!(again.auto_accept_files && again.message_notifications);
+        assert!(again.clipboard_to_phone() && again.clipboard_from_phone());
+    }
+
+    #[test]
+    fn legacy_file_without_m2_keys_gets_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(
+            &path,
+            "name = \"Old\"\n[devices.abc]\nblocked_packages = [\"x\"]\n",
+        )
+        .unwrap();
+        let cfg = ConfigStore::load(&path).unwrap().get();
+        assert_eq!(cfg.name, "Old");
+        assert_eq!(cfg.clipboard_sync, "both");
+        assert!(cfg.device("abc").sync_messages);
+        assert!(cfg.download_dir().ends_with("Downloads/Tether"));
+    }
+
+    #[test]
+    fn download_dir_expands_tilde() {
+        let cfg = Config {
+            download_dir: "~/Inbox".into(),
+            ..Default::default()
+        };
+        assert!(cfg.download_dir().ends_with("Inbox"));
+        assert!(!cfg.download_dir().to_string_lossy().contains('~'));
+        let off = Config {
+            clipboard_sync: "from_phone".into(),
+            ..Default::default()
+        };
+        assert!(!off.clipboard_to_phone() && off.clipboard_from_phone());
     }
 }

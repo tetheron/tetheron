@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Mirrors phone notifications to `org.freedesktop.Notifications` and routes
 //! desktop interactions (actions, replies, dismissals) back to the phone.
+//! Also posts the daemon's own notifications: new messages (with a Reply
+//! action), received files (Open folder), pairing requests (Confirm/Reject).
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use futures::StreamExt;
@@ -46,13 +49,28 @@ trait Notifications {
     fn notification_replied(&self, id: u32, text: String) -> zbus::Result<()>;
 }
 
-/// One mirrored notification.
+/// What a desktop notification stands for.
+#[derive(Clone, Debug)]
+enum Kind {
+    /// A mirrored phone notification.
+    Phone {
+        /// Index of the remote-input action used for inline replies, if any.
+        reply_index: Option<i32>,
+    },
+    /// A new incoming message of a thread (`key` = `thread:<thread_id>`).
+    Message,
+    /// A received file.
+    File { path: PathBuf },
+    /// A pairing request from the phone (`key` = `pair`).
+    Pair,
+}
+
+/// One desktop notification posted by the daemon.
 #[derive(Clone, Debug)]
 struct Mirrored {
     device_id: String,
     key: String,
-    /// Index of the remote-input action used for inline replies, if any.
-    reply_index: Option<i32>,
+    kind: Kind,
 }
 
 #[derive(Default)]
@@ -185,12 +203,152 @@ impl NotificationMirror {
                     Mirrored {
                         device_id: device_id.to_string(),
                         key: p.key.clone(),
-                        reply_index,
+                        kind: Kind::Phone { reply_index },
                     },
                 );
             }
             Err(e) => warn!("desktop Notify failed: {e}"),
         }
+    }
+
+    /// Post (or replace) a notification keyed by `(device_id, key)`.
+    #[allow(clippy::too_many_arguments)]
+    async fn post_keyed(
+        &self,
+        device_id: &str,
+        key: &str,
+        kind: Kind,
+        icon: &str,
+        summary: &str,
+        body: &str,
+        actions: &[&str],
+        mut hints: HashMap<&str, Value<'_>>,
+        timeout: i32,
+    ) {
+        let replaces = self
+            .lock()
+            .by_key
+            .get(&(device_id.to_string(), key.to_string()))
+            .copied()
+            .unwrap_or(0);
+        hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
+        match self
+            .proxy
+            .notify(
+                "Tether", replaces, icon, summary, body, actions, hints, timeout,
+            )
+            .await
+        {
+            Ok(id) => {
+                debug!("posted desktop notification {id} ({key}): {summary}");
+                let mut st = self.lock();
+                if replaces != 0 && replaces != id {
+                    st.by_id.remove(&replaces);
+                }
+                st.by_key
+                    .insert((device_id.to_string(), key.to_string()), id);
+                st.by_id.insert(
+                    id,
+                    Mirrored {
+                        device_id: device_id.to_string(),
+                        key: key.to_string(),
+                        kind,
+                    },
+                );
+            }
+            Err(e) => warn!("desktop Notify failed: {e}"),
+        }
+    }
+
+    /// New incoming message: one notification per thread, with a Reply
+    /// action that emits `ReplyRequested("thread:<thread_id>")`.
+    pub async fn post_message(
+        &self,
+        device_id: &str,
+        thread_id: &str,
+        sender: &str,
+        snippet: &str,
+        icon_path: &str,
+    ) {
+        let key = format!("thread:{thread_id}");
+        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
+        hints.insert("category", Value::from("im.received"));
+        if !icon_path.is_empty() {
+            hints.insert("image-path", Value::from(icon_path.to_string()));
+        }
+        let icon = if icon_path.is_empty() {
+            "mail-message-new"
+        } else {
+            icon_path
+        };
+        self.post_keyed(
+            device_id,
+            &key,
+            Kind::Message,
+            icon,
+            sender,
+            snippet,
+            &["default", "Open", "reply", "Reply"],
+            hints,
+            0,
+        )
+        .await;
+    }
+
+    /// A file landed in the download directory.
+    pub async fn post_file_received(&self, phone_name: &str, path: &Path) {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let key = format!("file:{}", path.display());
+        let hints: HashMap<&str, Value<'_>> = HashMap::new();
+        self.post_keyed(
+            "",
+            &key,
+            Kind::File {
+                path: path.to_path_buf(),
+            },
+            "document-save",
+            &format!("File received from {phone_name}"),
+            &name,
+            &["default", "Open", "open-folder", "Open folder"],
+            hints,
+            -1,
+        )
+        .await;
+    }
+
+    /// The phone asks to pair; show the code with Confirm/Reject.
+    pub async fn post_pair_request(&self, device_id: &str, name: &str, sas: &str) {
+        let body = if sas.len() == 6 {
+            format!(
+                "Code {} {}. Confirm if {name} shows the same code.",
+                &sas[..3],
+                &sas[3..]
+            )
+        } else {
+            format!("Code {sas}. Confirm if {name} shows the same code.")
+        };
+        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
+        hints.insert("urgency", Value::U8(2));
+        self.post_keyed(
+            device_id,
+            "pair",
+            Kind::Pair,
+            "phone",
+            &format!("Pairing request from {name}"),
+            &body,
+            &["confirm", "Confirm", "reject", "Reject"],
+            hints,
+            0,
+        )
+        .await;
+    }
+
+    /// Pairing ended: withdraw the request notification.
+    pub async fn close_pair_request(&self, device_id: &str) {
+        self.close(device_id, "pair").await;
     }
 
     /// The phone removed a notification: close the desktop one.
@@ -270,30 +428,61 @@ impl NotificationMirror {
         };
         debug!(
             "desktop action {action:?} on {} / {}",
-            &m.device_id[..8],
+            &m.device_id[..m.device_id.len().min(8)],
             m.key
         );
-        if action == "default" {
-            self.consume(id);
-            if let Err(e) = self
-                .core
-                .activate_notification(&m.device_id, &m.key, -1, "")
-            {
-                warn!("open on phone failed: {e}");
+        match &m.kind {
+            Kind::Phone { .. } => {
+                if action == "default" {
+                    self.consume(id);
+                    if let Err(e) = self
+                        .core
+                        .activate_notification(&m.device_id, &m.key, -1, "")
+                    {
+                        warn!("open on phone failed: {e}");
+                    }
+                } else if let Some(i) = action
+                    .strip_prefix("action-")
+                    .and_then(|s| s.parse::<i32>().ok())
+                {
+                    self.consume(id);
+                    if let Err(e) = self.core.activate_notification(&m.device_id, &m.key, i, "") {
+                        warn!("notification action failed: {e}");
+                    }
+                } else if action.starts_with("reply-") {
+                    self.consume(id);
+                    self.emit_reply_requested(&m).await;
+                } else if action == "inline-reply" {
+                    // KDE delivers the text through NotificationReplied; nothing to do here.
+                }
             }
-        } else if let Some(i) = action
-            .strip_prefix("action-")
-            .and_then(|s| s.parse::<i32>().ok())
-        {
-            self.consume(id);
-            if let Err(e) = self.core.activate_notification(&m.device_id, &m.key, i, "") {
-                warn!("notification action failed: {e}");
+            Kind::Message => {
+                // Both "Open" and "Reply" hand the thread to the GTK app.
+                self.consume(id);
+                self.emit_reply_requested(&m).await;
             }
-        } else if action.starts_with("reply-") {
-            self.consume(id);
-            self.emit_reply_requested(&m).await;
-        } else if action == "inline-reply" {
-            // KDE delivers the text through NotificationReplied; nothing to do here.
+            Kind::File { path } => {
+                self.consume(id);
+                let target = if action == "open-folder" {
+                    path.parent()
+                        .map(Path::to_path_buf)
+                        .unwrap_or_else(|| path.clone())
+                } else {
+                    path.clone()
+                };
+                open_with_xdg(&target);
+            }
+            Kind::Pair => {
+                self.consume(id);
+                let r = if action == "confirm" {
+                    self.core.confirm_pair(&m.device_id)
+                } else {
+                    self.core.reject_pair(&m.device_id)
+                };
+                if let Err(e) = r {
+                    warn!("pairing action {action:?} failed: {e}");
+                }
+            }
         }
     }
 
@@ -302,7 +491,11 @@ impl NotificationMirror {
             return;
         };
         self.consume(id);
-        let index = m.reply_index.unwrap_or(0);
+        let Kind::Phone { reply_index } = m.kind else {
+            debug!("inline reply on a non-phone notification ignored");
+            return;
+        };
+        let index = reply_index.unwrap_or(0);
         if let Err(e) = self
             .core
             .activate_notification(&m.device_id, &m.key, index, text)
@@ -321,7 +514,7 @@ impl NotificationMirror {
             m
         };
         let Some(m) = m else { return };
-        if reason == 2 {
+        if reason == 2 && matches!(m.kind, Kind::Phone { .. }) {
             debug!("desktop dismissed {} / {}", &m.device_id[..8], m.key);
             if let Err(e) = self.core.dismiss_notification(&m.device_id, &m.key) {
                 debug!("dismiss on phone failed: {e}");
@@ -354,5 +547,23 @@ impl NotificationMirror {
             }
             Err(e) => debug!("no D-Bus object for device: {e}"),
         }
+    }
+}
+
+/// Open a file or folder with the desktop's default handler (detached).
+fn open_with_xdg(path: &Path) {
+    match tokio::process::Command::new("xdg-open")
+        .arg(path)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    {
+        Ok(mut child) => {
+            tokio::spawn(async move {
+                let _ = child.wait().await;
+            });
+        }
+        Err(e) => warn!("xdg-open {}: {e}", path.display()),
     }
 }

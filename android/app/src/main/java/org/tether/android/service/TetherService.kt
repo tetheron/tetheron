@@ -25,6 +25,7 @@ import kotlinx.coroutines.launch
 import org.tether.android.AppGraph
 import org.tether.android.R
 import org.tether.android.core.TLog
+import org.tether.android.features.misc.ClipboardSendActivity
 import org.tether.android.transport.SessionState
 import org.tether.android.ui.MainActivity
 
@@ -127,6 +128,12 @@ class TetherService : Service() {
             this, 1, Intent(this, TetherService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        // Android 10+ only lets a focused window read the clipboard, so this opens a translucent
+        // activity that reads it and sends it (docs/protocol.md "Clipboard and share").
+        val sendClipboard = PendingIntent.getActivity(
+            this, 3, Intent(this, ClipboardSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         return NotificationCompat.Builder(this, NotificationChannels.STATUS)
             .setSmallIcon(R.drawable.ic_stat_tether)
             .setContentTitle(getString(R.string.app_name))
@@ -138,6 +145,7 @@ class TetherService : Service() {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(0, getString(R.string.action_send_clipboard), sendClipboard)
             .addAction(0, getString(R.string.action_stop), stop)
             .build()
     }

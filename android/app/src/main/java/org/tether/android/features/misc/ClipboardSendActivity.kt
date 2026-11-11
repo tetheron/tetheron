@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package org.tether.android.features.misc
+
+import android.content.ClipboardManager
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import org.tether.android.AppGraph
+import org.tether.android.core.TLog
+import org.tether.android.transport.Session
+import org.tether.android.ui.components.DesktopPickerDialog
+import org.tether.android.ui.theme.TetherTheme
+
+/**
+ * Translucent activity that reads the clipboard once it has window focus (the only
+ * moment Android 10+ allows it), sends it to the paired desktop(s) and finishes.
+ * Launched from the Quick Settings tile and the service notification action.
+ */
+class ClipboardSendActivity : ComponentActivity() {
+    private var handled = false
+    private var pendingText by mutableStateOf<String?>(null)
+    private var choices by mutableStateOf<List<Session>>(emptyList())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            TetherTheme {
+                val text = pendingText
+                if (text != null && choices.size > 1) {
+                    DesktopPickerDialog(
+                        title = "Send clipboard to",
+                        sessions = choices,
+                        onPick = { s -> send(text, s) },
+                        onDismiss = { finish() },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (!hasFocus || handled) return
+        handled = true
+        val cm = getSystemService(ClipboardManager::class.java)
+        val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        if (text.isNullOrEmpty()) {
+            toast("Clipboard is empty")
+            finish()
+            return
+        }
+        val targets = AppGraph.clipboard.targets()
+        when (targets.size) {
+            0 -> {
+                toast("No PC connected")
+                finish()
+            }
+            1 -> send(text, targets[0])
+            else -> {
+                pendingText = text
+                choices = targets
+            }
+        }
+    }
+
+    private fun send(text: String, target: Session) {
+        lifecycleScope.launch {
+            val n = AppGraph.clipboard.sendClipboard(text, target)
+            TLog.i("Clipboard", "sent clipboard to ${target.peer?.name}: $n")
+            toast(if (n > 0) "Clipboard sent to ${target.peer?.name ?: "PC"}" else "Nothing sent")
+            finish()
+        }
+    }
+
+    private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+}
