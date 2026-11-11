@@ -71,6 +71,7 @@ fun HomeScreen(onAddPc: () -> Unit, onSettings: () -> Unit) {
     val battery by AppGraph.battery.battery.collectAsStateWithLifecycle()
     val settings by AppGraph.settings.state.collectAsStateWithLifecycle()
     val listenerConnected by AppGraph.notifications.listenerConnected.collectAsStateWithLifecycle()
+    val btStatus by AppGraph.bluetooth.status.collectAsStateWithLifecycle()
     val tick = rememberResumeTick()
     val listenerEnabled = remember(tick, listenerConnected) { PlatformChecks.notificationListenerEnabled(context) }
     var unpairTarget by remember { mutableStateOf<TrustedDesktop?>(null) }
@@ -145,6 +146,7 @@ fun HomeScreen(onAddPc: () -> Unit, onSettings: () -> Unit) {
                     dialing = d.id in dialing,
                     hold = holds[d.id],
                     batteryText = battery?.let { "${it.level}%${if (it.charging) ", charging" else ""}" },
+                    bluetoothText = btStatus[d.id]?.let { bluetoothLine(it) },
                     onConnect = { AppGraph.engine.reconnect(d.id); TetherService.start(context) },
                     onDisconnect = { AppGraph.engine.disconnect(d.id) },
                     onUnpair = { unpairTarget = d },
@@ -202,6 +204,7 @@ private fun DesktopCard(
     dialing: Boolean,
     hold: Hold?,
     batteryText: String?,
+    bluetoothText: String?,
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onUnpair: () -> Unit,
@@ -241,6 +244,7 @@ private fun DesktopCard(
             Spacer(Modifier.height(8.dp))
             val details = buildList {
                 if (connected && batteryText != null) add("Battery sent: $batteryText")
+                if (connected && bluetoothText != null) add(bluetoothText)
                 val seen = if (desktop.lastSeen > 0) DateUtils.getRelativeTimeSpanString(desktop.lastSeen).toString() else "never"
                 add(if (connected) "Online now" else "Last seen $seen")
                 desktop.lastAddresses.firstOrNull()?.let { add("Address $it") }
@@ -258,4 +262,13 @@ private fun DesktopCard(
             }
         }
     }
+}
+
+/** One line for the PC card: Bluetooth bond / call-audio state as reported to that PC (ADR-0015). */
+private fun bluetoothLine(s: org.tether.android.features.bluetooth.BluetoothFeature.Status): String = when {
+    !s.permission -> "Bluetooth: permission missing"
+    !s.adapterOn -> "Bluetooth: off"
+    s.hfpConnected -> "Bluetooth: connected, calls can play on the PC"
+    s.bonded -> "Bluetooth: paired, call audio not connected"
+    else -> "Bluetooth: not paired${if (s.pcName.isNotBlank()) " with ${s.pcName}" else ""}"
 }

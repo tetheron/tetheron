@@ -24,6 +24,7 @@ import org.tether.android.pairing.QrPairing
 import org.tether.android.service.TetherService
 import org.tether.android.ui.home.HomeScreen
 import org.tether.android.ui.onboarding.BatteryOptimizationScreen
+import org.tether.android.ui.onboarding.CallsScreen
 import org.tether.android.ui.onboarding.CdmScreen
 import org.tether.android.ui.onboarding.DoneScreen
 import org.tether.android.ui.onboarding.FindPcScreen
@@ -45,6 +46,7 @@ object Routes {
     const val SAMSUNG = "samsung"
     const val PERM_MESSAGES = "perm_messages"
     const val PERM_PHOTOS = "perm_photos"
+    const val PERM_CALLS = "perm_calls"
     const val FIND_PC = "find_pc"
     const val QR_SCAN = "qr_scan"
     const val SAS = "sas"
@@ -131,7 +133,10 @@ fun TetherNavHost(
             MessagesContactsScreen(onNext = { nav.navigate(Routes.PERM_PHOTOS) }, onBack = { nav.popBackStack() })
         }
         composable(Routes.PERM_PHOTOS) {
-            PhotosFilesScreen(onNext = { nav.navigate(Routes.FIND_PC) }, onBack = { nav.popBackStack() })
+            PhotosFilesScreen(onNext = { nav.navigate(Routes.PERM_CALLS) }, onBack = { nav.popBackStack() })
+        }
+        composable(Routes.PERM_CALLS) {
+            CallsScreen(onNext = { nav.navigate(Routes.FIND_PC) }, onBack = { nav.popBackStack() })
         }
         composable(Routes.FIND_PC) {
             FindPcScreen(

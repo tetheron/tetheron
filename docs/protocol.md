@@ -346,6 +346,34 @@ the resulting `CallState`.
 In-call DTMF is not available to non-dialer apps and is not part of the
 protocol (documented gap, ADR-0015).
 
+Android implementation (deviations from the table above, M3):
+
+- When Telecom binds the phone's call-companion `InCallService` (One UI 8.5
+  has no `CALL_COMPANION` role; enabling it takes `adb shell telecom
+  add-or-remove-call-companion-app org.tether.android 1`), ANSWER/REJECT/HANGUP
+  act on the addressed `Call` (`answer`, `reject`, `disconnect`), MUTE uses
+  `InCallService.setMuted` and ROUTE uses `InCallService.requestCallEndpointChange`
+  (BLUETOOTH prefers the endpoint named like the desktop's `BtIdentity.name`).
+- Without the companion service, ROUTE answers `ok = false, error =
+  "route_unsupported"` (`setCommunicationDevice` only routes the app's own
+  audio, ADR-0015); MUTE uses `AudioManager.setMicrophoneMute`; HANGUP ends the
+  foreground call whatever `call_id` says (`TelecomManager.endCall`).
+- SILENCE: `silenceRinger()` needs `MODIFY_PHONE_STATE` or the dialer role; on
+  `SecurityException` the phone mutes the ring stream if it has DND access
+  (restored when ringing stops), else `error = "silence_unsupported"`.
+- Fallback call state (no companion service) comes from the aggregate
+  IDLE/RINGING/OFFHOOK telephony state per SIM: an outgoing call is `ACTIVE`
+  with `connected_ms` = off-hook time (the far end answering is not visible),
+  and a waiting call leaving RINGING is assumed answered.
+- Error strings used in `CallCommandResult.error`: `calls_disabled`,
+  `dial_disabled`, `permission_denied`, `unknown_call`, `no_call`,
+  `not_ringing`, `invalid_number`, `route_unsupported`, `route_unavailable`,
+  `route_timeout`, `route_failed: …`, `mute_failed`, `end_call_failed`,
+  `silence_unsupported`, `unsupported_action`, `error: …`.
+- `ACTION_REQUEST_DISCOVERABLE` for `BtRequest{PAIR}` additionally needs
+  `BLUETOOTH_ADVERTISE`; without it the guidance opens Bluetooth settings
+  (One UI is discoverable while that screen is open).
+
 ### Call log
 
 `CallLogRequest{request_id, since_ms, before_ms, limit ≤ 500}` →

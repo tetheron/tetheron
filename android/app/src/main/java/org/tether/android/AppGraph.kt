@@ -24,6 +24,12 @@ import org.tether.android.discovery.DiscoveryRepository
 import org.tether.android.discovery.NsdDiscovery
 import org.tether.android.features.battery.BatteryReporter
 import org.tether.android.features.blobs.BlobFeature
+import org.tether.android.features.bluetooth.BluetoothFeature
+import org.tether.android.features.calls.CallLogFeature
+import org.tether.android.features.calls.CallLogRepository
+import org.tether.android.features.calls.CallerLookup
+import org.tether.android.features.calls.CallsFeature
+import org.tether.android.features.calls.SubIds
 import org.tether.android.features.blobs.BlobStore
 import org.tether.android.features.contacts.ContactsFeature
 import org.tether.android.features.contacts.ContactsRepository
@@ -101,6 +107,13 @@ object AppGraph {
     val photosRepo: PhotosRepository by lazy { PhotosRepository(app) }
     val photos: PhotosFeature by lazy { PhotosFeature(app, photosRepo, streams, settings, scope) }
 
+    // ---- M3 features (ADR-0015) --------------------------------------------------------------
+    val subIds: SubIds by lazy { SubIds(app) }
+    val callerLookup: CallerLookup by lazy { CallerLookup(app, blobs, settings) }
+    val bluetooth: BluetoothFeature by lazy { BluetoothFeature(app, settings, scope) }
+    val calls: CallsFeature by lazy { CallsFeature(app, callerLookup, subIds, settings, scope, peerBtName = { bluetooth.peerName(it) }) }
+    val callLog: CallLogFeature by lazy { CallLogFeature(app, CallLogRepository(app, subIds, callerLookup), settings, scope) }
+
     val pairing: PairingManager by lazy {
         PairingManager(
             localDeviceId = { _identity.value?.deviceId ?: "" },
@@ -120,6 +133,7 @@ object AppGraph {
             features = listOf(
                 deviceInfo, battery, notificationFeature, blobFeature,
                 messages, contacts, media, volume, dnd, ring, connectivity, clipboard, files, photos,
+                calls, callLog, bluetooth,
             ),
             streams = streams,
             capabilities = { Protocol.capabilities(app, settings.state.value) },

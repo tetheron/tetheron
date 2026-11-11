@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.BatteryChargingFull
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -268,6 +269,47 @@ fun PhotosFilesScreen(onNext: () -> Unit, onBack: () -> Unit) {
     ) {
         PermissionStatus("Photos and videos", photos)
         PermissionStatus("File transfer", true, detail = "No permission needed")
+    }
+}
+
+/** Calls (M3, ADR-0015): phone state, answer/end, call log, dialling, Bluetooth "nearby devices". */
+@Composable
+fun CallsScreen(onNext: () -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val tick = rememberResumeTick()
+    var calls by remember(tick) { mutableStateOf(Permissions.calls(context)) }
+    var log by remember(tick) { mutableStateOf(Permissions.callLog(context)) }
+    var dial by remember(tick) { mutableStateOf(Permissions.callPhone(context)) }
+    var bt by remember(tick) { mutableStateOf(Permissions.bluetooth(context)) }
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        calls = Permissions.calls(context)
+        log = Permissions.callLog(context)
+        dial = Permissions.callPhone(context)
+        bt = Permissions.bluetooth(context)
+    }
+    val all = calls && log && dial && bt
+    StepScaffold(
+        title = "Calls",
+        icon = Icons.Filled.Call,
+        body = "See who is calling on your PC, answer, decline or hang up from there, dial numbers and browse your call history. " +
+            "Call audio can play through the PC once it is paired with this phone over Bluetooth, like a car kit. " +
+            "Tether never records calls.",
+        primaryLabel = if (all) "Continue" else "Allow calls",
+        onPrimary = { if (all) onNext() else launcher.launch(Permissions.CALLS + Permissions.BLUETOOTH) },
+        secondaryLabel = if (all) null else "Skip for now",
+        onSecondary = if (all) null else onNext,
+        onBack = onBack,
+    ) {
+        PermissionStatus("Incoming and ongoing calls", calls, detail = if (calls) null else "Phone state and answering calls")
+        PermissionStatus("Call history and caller numbers", log)
+        PermissionStatus("Dial from the PC", dial)
+        PermissionStatus("Bluetooth (nearby devices)", bt, detail = if (bt) null else "Lets the PC check that call audio is connected")
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "To hear calls on the PC, pair it with this phone over Bluetooth when the PC asks; you can do this later from Settings.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

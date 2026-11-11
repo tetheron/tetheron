@@ -40,6 +40,10 @@ data class Settings(
     /** Accept incoming file offers from paired PCs without asking. */
     val autoAcceptFiles: Boolean = true,
     val clipboardEnabled: Boolean = true,
+    // ---- Milestone 3 feature toggles (ADR-0015). ----
+    val syncCalls: Boolean = true,
+    val syncCallLog: Boolean = true,
+    val bluetoothEnabled: Boolean = true,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -59,6 +63,9 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val syncPhotos = booleanPreferencesKey("sync_photos")
         val autoAcceptFiles = booleanPreferencesKey("auto_accept_files")
         val clipboardEnabled = booleanPreferencesKey("clipboard_enabled")
+        val syncCalls = booleanPreferencesKey("sync_calls")
+        val syncCallLog = booleanPreferencesKey("sync_call_log")
+        val bluetoothEnabled = booleanPreferencesKey("bluetooth_enabled")
     }
 
     private val defaultName: String by lazy { defaultDeviceName(context) }
@@ -78,6 +85,9 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             syncPhotos = p[Keys.syncPhotos] ?: true,
             autoAcceptFiles = p[Keys.autoAcceptFiles] ?: true,
             clipboardEnabled = p[Keys.clipboardEnabled] ?: true,
+            syncCalls = p[Keys.syncCalls] ?: true,
+            syncCallLog = p[Keys.syncCallLog] ?: true,
+            bluetoothEnabled = p[Keys.bluetoothEnabled] ?: true,
         )
     }
 
@@ -97,6 +107,9 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setSyncPhotos(v: Boolean) = store.edit { it[Keys.syncPhotos] = v }
     suspend fun setAutoAcceptFiles(v: Boolean) = store.edit { it[Keys.autoAcceptFiles] = v }
     suspend fun setClipboardEnabled(v: Boolean) = store.edit { it[Keys.clipboardEnabled] = v }
+    suspend fun setSyncCalls(v: Boolean) = store.edit { it[Keys.syncCalls] = v }
+    suspend fun setSyncCallLog(v: Boolean) = store.edit { it[Keys.syncCallLog] = v }
+    suspend fun setBluetoothEnabled(v: Boolean) = store.edit { it[Keys.bluetoothEnabled] = v }
 
     suspend fun setPackageEnabled(pkg: String, enabled: Boolean) = store.edit { p ->
         val cur = p[Keys.blockedPackages] ?: emptySet()

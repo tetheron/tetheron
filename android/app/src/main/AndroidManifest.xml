@@ -47,7 +47,20 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
         tools:ignore="ScopedStorage" />
 
+    <!-- Milestone 3: calls, call log, Bluetooth (ADR-0015). -->
+    <uses-permission android:name="android.permission.READ_CALL_LOG" />
+    <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- AudioManager.setMicrophoneMute for MUTE without the companion InCallService. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- Normal permission; makes the app eligible as a call companion (TetherInCallService). -->
+    <uses-permission android:name="android.permission.CALL_COMPANION_APP" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- Only for ACTION_REQUEST_DISCOVERABLE while the PC pairs over Bluetooth. -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
@@ -147,6 +160,24 @@
             <meta-data
                 android:name="android.service.notification.default_filter_types"
                 android:value="conversations|alerting|silent|ongoing" />
+        </service>
+
+        <!-- Call-companion InCallService (ADR-0015). Telecom binds it only for enabled call
+             companion apps; on One UI that takes `adb shell telecom add-or-remove-call-companion-app`.
+             Guarded by BIND_INCALL_SERVICE so only Telecom can bind it. -->
+        <service
+            android:name=".features.calls.TetherInCallService"
+            android:exported="true"
+            android:permission="android.permission.BIND_INCALL_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.InCallService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.telecom.IN_CALL_SERVICE_COMPANION_APP"
+                android:value="true" />
+            <meta-data
+                android:name="android.telecom.IN_CALL_SERVICE_UI"
+                android:value="false" />
         </service>
 
         <!-- Quick Settings tile: send the clipboard to the PC. -->

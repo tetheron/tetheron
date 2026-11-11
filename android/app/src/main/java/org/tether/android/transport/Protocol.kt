@@ -57,7 +57,19 @@ object Protocol {
         if (settings?.clipboardEnabled != false) add("clipboard")
         add("files")
         if (settings?.syncPhotos != false && Permissions.photos(context)) add("photos")
+        // Milestone 3 (docs/protocol.md "Calls", ADR-0015).
+        if (settings?.syncCalls != false && Permissions.calls(context)) {
+            add("calls")
+            if (Permissions.callPhone(context)) add("calls.dial")
+        }
+        if (settings?.syncCallLog != false && Permissions.callLog(context)) add("calllog")
+        if (settings?.bluetoothEnabled != false && Permissions.bluetooth(context)) add("bluetooth")
     }
+
+    /** Throttles from docs/protocol.md "Calls". */
+    const val CALL_STATE_MIN_INTERVAL_MS = 200L
+    const val CALL_LOG_PUSH_INTERVAL_MS = 2_000L
+    const val CALL_LOG_MAX_PAGE = 500
 
     private val REF_ID = Regex("[A-Za-z0-9._-]{1,64}")
 

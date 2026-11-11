@@ -5,7 +5,7 @@
     <string name="channel_status_name">Connection status</string>
     <string name="channel_status_desc">Persistent notification showing whether Tether is connected to your PC</string>
     <string name="channel_pairing_name">Pairing requests</string>
-    <string name="channel_pairing_desc">Shown when a PC asks to pair with this phone</string>
+    <string name="channel_pairing_desc">Shown when a PC asks to pair with this phone, over Tether or Bluetooth</string>
     <string name="channel_transfers_name">File transfers</string>
     <string name="channel_transfers_desc">Incoming file offers, transfer progress and confirmations requested by your PC</string>
     <string name="channel_ring_name">Find my phone</string>
@@ -23,4 +23,10 @@
     <string name="ring_text">Tap Stop to silence it</string>
     <string name="tile_send_clipboard">Send clipboard</string>
     <string name="share_target_label">Send to PC</string>
+    <string name="bt_pair_title">Pair with %1$s over Bluetooth</string>
+    <string name="bt_pair_text">%1$s wants to use this phone for calls. Tap to make the phone visible, then accept the pairing request and check that the codes match on both screens.</string>
+    <string name="bt_turn_on_title">Turn on Bluetooth for calls</string>
+    <string name="bt_turn_on_text">%1$s needs Bluetooth to play call audio. Tap to turn it on.</string>
+    <string name="bt_connect_title">Connect call audio to %1$s</string>
+    <string name="bt_connect_text">Open Bluetooth settings and tap %1$s to connect it, so calls can play through the PC.</string>
 </resources>

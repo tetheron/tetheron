@@ -76,6 +76,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     val hasPolicy = remember(tick, permTick) { Permissions.notificationPolicy(context) }
     val hasAllFiles = remember(tick, permTick) { Permissions.allFilesAccess() }
     val hasFullScreen = remember(tick, permTick) { Permissions.fullScreenIntent(context) }
+    val hasCalls = remember(tick, permTick) { Permissions.calls(context) }
+    val hasCallLog = remember(tick, permTick) { Permissions.callLog(context) }
+    val hasBluetooth = remember(tick, permTick) { Permissions.bluetooth(context) }
 
     fun saveName() {
         val trimmed = name.trim()
@@ -178,6 +181,29 @@ fun SettingsScreen(onBack: () -> Unit) {
                 subtitle = "Let the PC set this phone's clipboard; send yours from the Quick Settings tile",
                 checked = settings?.clipboardEnabled ?: true,
             ) { v -> scope.launch { AppGraph.settings.setClipboardEnabled(v) } }
+            SwitchRow(
+                title = "Calls",
+                subtitle = if (hasCalls) "Incoming call alerts, answer, decline, hang up, mute and dial from the PC" else "Permission missing – tap to grant",
+                checked = (settings?.syncCalls ?: true) && hasCalls,
+                onTap = if (hasCalls) null else ({ permissionLauncher.launch(Permissions.CALLS) }),
+            ) { v -> if (hasCalls) scope.launch { AppGraph.settings.setSyncCalls(v) } else permissionLauncher.launch(Permissions.CALLS) }
+            SwitchRow(
+                title = "Call history",
+                subtitle = if (hasCallLog) "Recent, missed and dialled calls on the PC" else "Permission missing – tap to grant",
+                checked = (settings?.syncCallLog ?: true) && hasCallLog,
+                onTap = if (hasCallLog) null else ({ permissionLauncher.launch(arrayOf(android.Manifest.permission.READ_CALL_LOG)) }),
+            ) { v -> if (hasCallLog) scope.launch { AppGraph.settings.setSyncCallLog(v) } else permissionLauncher.launch(arrayOf(android.Manifest.permission.READ_CALL_LOG)) }
+            SwitchRow(
+                title = "Bluetooth for calls",
+                subtitle = if (hasBluetooth) "Let the PC see this phone's Bluetooth pairing and call-audio status" else "Nearby devices permission missing – tap to grant",
+                checked = (settings?.bluetoothEnabled ?: true) && hasBluetooth,
+                onTap = if (hasBluetooth) null else ({ permissionLauncher.launch(Permissions.BLUETOOTH) }),
+            ) { v -> if (hasBluetooth) scope.launch { AppGraph.settings.setBluetoothEnabled(v) } else permissionLauncher.launch(Permissions.BLUETOOTH) }
+            LinkRow(
+                title = "Make the PC the call audio device",
+                subtitle = "Pair the PC in Bluetooth settings and keep it connected; Android then plays calls through the PC. " +
+                    "Disconnect earbuds or other headsets if calls should go to the PC.",
+            ) { open(Settings.ACTION_BLUETOOTH_SETTINGS, withPackage = false) }
             if (!hasPhoneState) {
                 LinkRow(
                     title = "Signal and SIM status",
