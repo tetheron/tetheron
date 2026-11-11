@@ -250,3 +250,61 @@ Media item dict: `id s`, `name s`, `mime s`, `date_ms t`, `size t`, `width u`, `
 - Per-device cache: `$XDG_DATA_HOME/tether/devices/<id>/cache.db` (SQLite: threads, messages, attachments index, contacts, media index, transfers) and `$XDG_CACHE_HOME/tether/devices/<id>/{attachments,thumbs,media,contacts}/`.
 - Received files: `DownloadDir` (default `~/Downloads/Tether/`).
 - Config additions in `config.toml`: `download_dir`, `auto_accept_files`, `clipboard_sync`, `message_notifications`, per-device `sync_messages`, `sync_contacts`, `sync_photos` (all default true).
+
+
+## Milestone 3 additions (calls)
+
+### `org.tether.Device1` — calls (`calls`, `calls.dial`, `calllog`, `bluetooth`)
+
+Properties
+| Name | Type | Meaning |
+|---|---|---|
+| `Calls` | `aa{sv}` | current calls (call dict below); empty when idle |
+| `CanControlCalls` | `b` | phone can answer/reject/hang up |
+| `CanDial` | `b` | phone can place calls |
+| `BtAddress` | `s` | the phone's BlueZ address if known (`""` otherwise) |
+| `BtState` | `s` | `unavailable` (no adapter/BlueZ), `off` (adapter powered off or rfkill), `unpaired`, `paired` (bonded, HFP not connected), `connected` (HFP connected, PC is hands-free) |
+| `CallAudio` | `s` | where call audio currently plays: `phone`, `pc`, `none` |
+| `MissedCalls` | `u` | unseen missed calls (desktop-local) |
+
+Methods
+- `AnswerCall(s call_id)`, `RejectCall(s call_id)`, `HangUpCall(s call_id)`, `SilenceCall(s call_id)`
+- `Dial(s number, i sub_id) -> (s request_id)`
+- `SetCallMuted(s call_id, b muted)`
+- `SetCallAudio(s call_id, s target)` — `target` ∈ `pc|phone|speaker`; `pc` routes to Bluetooth and makes the daemon switch the default PipeWire sink/source to the HFP nodes; `phone` routes back.
+- `GetCallLog(t before_ms, u limit) -> (aa{sv})` — newest first; `before_ms = 0` = newest.
+- `MarkCallsSeen()` — clears `MissedCalls`.
+- `PairBluetooth()` — starts the guided Bluetooth pairing (power on adapter if allowed, discover the phone, pair, trust, connect HFP). Progress via `BtState` and `BluetoothPairing`.
+- `ConnectBluetooth()` / `DisconnectBluetooth()`
+
+Signals
+- `CallStateChanged(aa{sv} calls)` — also reflected in `Calls` via PropertiesChanged.
+- `CallCommandFailed(s request_id, s error)`
+- `IncomingCall(a{sv} call)` — emitted once per ringing call (the GTK app shows its banner).
+- `CallLogChanged()`
+- `BluetoothPairing(s stage, s detail)` — `stage` ∈ `powering|discovering|pairing|confirm|connecting|done|failed`; at `confirm`, `detail` is the 6-digit passkey to compare.
+
+Call dict: `id s`, `number s`, `display_name s`, `photo_path s`, `status s` (`ringing|dialing|active|holding|ended`), `direction s` (`incoming|outgoing`), `start_ms t`, `connected_ms t`, `sub_id i`, `muted b`, `route s` (`phone|speaker|bluetooth`), `audio_on_pc b`.
+
+Call log dict: `id s`, `number s`, `name s` (contact name, falls back to the log's cached name), `photo_path s`, `type s` (`incoming|outgoing|missed|rejected|blocked|voicemail`), `date_ms t`, `duration_s u`, `sub_id i`, `new b`.
+
+### Daemon behaviour during calls
+
+- On `IncomingCall` the daemon posts a freedesktop notification with **Answer**
+  and **Decline** actions (urgency critical, category `call.incoming`) and plays
+  the ringtone (`/usr/share/sounds/freedesktop/stereo/phone-incoming-call.oga`
+  through PipeWire) unless the phone is silenced or a desktop DND is active;
+  both stop when the call leaves `ringing`.
+- MPRIS players on the desktop (other than Tether's own) are paused on `ringing`
+  and resumed when all calls ended, if they were playing before.
+- When a call becomes active with `CallAudio = pc`, the default sink/source are
+  switched to the phone's HFP nodes and restored afterwards.
+- Missed calls post a notification ("Missed call from …") with **Call back**.
+
+### Daemon properties
+
+| Name | Type | Access | Meaning |
+|---|---|---|---|
+| `CallAudioOnPc` | `b` | read/write | route call audio to the PC automatically on answer (default true when `BtState = connected`) |
+| `CallRingtone` | `b` | read/write | play a ringtone on the PC for incoming calls (default true) |
+| `PauseMediaOnCall` | `b` | read/write | pause desktop MPRIS players while ringing/in call (default true) |

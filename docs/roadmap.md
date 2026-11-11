@@ -30,6 +30,7 @@ Research (three parallel agents, Nov 2026) and the Q&A below fixed the strategy.
 | 0011 | SMS | Non-default SMS app (read/send/receive; no mark-read/delete), like Phone Link. |
 | 0012 | Disconnect | `Disconnect{hold_seconds}` frame; both sides hold auto-reconnect until the user acts or the peer dials in. |
 | 0013 | Desktop data layer (M2) | SQLite cache per device inside `tetherd`, paged D-Bus getters + change signals, MPRIS player per phone, clipboard set by the GTK app (Wayland best-effort). |
+| 0015 | Calls | Control/call log over Tether; audio via PipeWire native HFP HF (BlueZ pairing + PipeWire links); fallback audio on phone. |
 | 0014 | Bulk streams | One secondary TLS connection per stream: `StreamOpen` header + raw bytes; 10 s out-of-order window; 4 concurrent per peer. |
 
 User answers that drove these: greenfield protocol; adb-only mirroring; LAN-first relay-ready; full calls in v1; sideload-only; Rust+GTK4; .deb; GPL-3; Samsung One UI test phone (Xiaomi later); Cinnamon X11 now, GNOME Wayland preferred going forward; Milestone 1 = pairing + notifications + battery; name **Tether**; opportunistic shell helper; minSdk 34; solo, aggressive full-time pace, heavy parallel subagents, ADRs, finish M1 this session.

@@ -28,3 +28,4 @@ typo fixes and cross-links. See [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)
 | [0012](0012-disconnect-hold.md) | Intentional disconnect: `Disconnect` frame with hold semantics | accepted |
 | [0013](0013-desktop-data-layer-m2.md) | Desktop data layer for M2: SQLite cache in `tetherd`, MPRIS, clipboard model | accepted (amended 2026-11-11) |
 | [0014](0014-secondary-streams.md) | Bulk transfer over secondary TLS connections | accepted |
+| [0015](0015-calls-and-hfp-audio.md) | Calls: control over Tether, audio over PipeWire's native HFP hands-free role | accepted |

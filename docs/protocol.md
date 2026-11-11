@@ -1,6 +1,6 @@
 # Tether wire protocol v1
 
-Status: normative for Milestones 1 and 2. Changes require an ADR and a bump of
+Status: normative for Milestones 1–3. Changes require an ADR and a bump of
 `protocol_version` only when incompatible. Milestone 2 additions are purely
 additive (new `Envelope` fields 13 and 70–127, new capabilities); a v1 peer
 that lacks a capability never receives the corresponding frames.
@@ -147,6 +147,10 @@ A feature is active only when both sides list the required capability.
 | `clipboard` | M2 | `Clipboard`, `ShareText` |
 | `files` | M2 | `FileOffer`, `FileAccept` (requires `streams`) |
 | `photos` | M2 | `MediaQuery/Items`, `ThumbnailRequest/Thumbnail`, `MediaFetch`, `MediaDelete`, `MediaChanged` |
+| `calls` | M3 | `CallState`, `CallCommand` (answer/reject/hang up/mute/route/silence), `CallCommandResult` |
+| `calls.dial` | M3 | `CallCommand{DIAL}` |
+| `calllog` | M3 | `CallLogRequest`, `CallLog`, `CallLogChanged` |
+| `bluetooth` | M3 | `BtIdentity`, `BtRequest` |
 
 The phone advertises a capability only when it holds the permission the feature
 needs (e.g. `messages` requires `READ_SMS`); it re-sends nothing when a
@@ -297,6 +301,73 @@ failed, needs_confirmation}`; when Android requires on-phone confirmation the
 phone sends a first result with `needs_confirmation = true` and a final one when
 the user answered. `MediaChanged{}` pushed (throttled to one per 5 s) when
 MediaStore changes.
+
+## Calls (M3, ADR-0015)
+
+Call **control** uses the Tether connection; call **audio** uses Bluetooth HFP
+with the desktop as hands-free unit and the phone as audio gateway. The two are
+independent: without a Bluetooth link the desktop can still see, answer, reject,
+hang up, mute and dial, and audio stays on the phone.
+
+Capabilities: the phone advertises `calls` when `READ_PHONE_STATE` and
+`ANSWER_PHONE_CALLS` are granted (numbers additionally need `READ_CALL_LOG`),
+`calls.dial` with `CALL_PHONE`, `calllog` with `READ_CALL_LOG`, `bluetooth` with
+`BLUETOOTH_CONNECT`. The desktop advertises all four; it advertises `bluetooth`
+only when BlueZ is present.
+
+### Call state
+
+The phone pushes `CallState{calls, can_control, can_dial}` on connect when any
+call exists, and on every change (new call, status, mute, route), at most every
+200 ms. It is always the full list. A call that ends is sent once with status
+`ENDED` and omitted afterwards. `Call.id` is stable for the call's lifetime.
+`photo_hash` refers to a contact photo fetchable with `BlobRequest`.
+
+The phone pushes the state within **500 ms** of `RINGING` so the desktop banner
+appears in about a second. An incoming call on a session with no `calls`
+capability on the desktop still produces the normal notification mirror.
+
+### Commands
+
+`CallCommand{request_id, call_id, action, number, sub_id, on, route}` →
+`CallCommandResult{request_id, ok, error}` once the platform call returned, then
+the resulting `CallState`.
+
+| Action | Fields | Phone implementation |
+|---|---|---|
+| `ANSWER` | `call_id` | `TelecomManager.acceptRingingCall()` |
+| `REJECT` | `call_id` | `TelecomManager.endCall()` on a ringing call |
+| `HANGUP` | `call_id` | `TelecomManager.endCall()` |
+| `DIAL` | `number`, `sub_id` | `TelecomManager.placeCall(tel:…)` with the SIM's `PhoneAccountHandle` |
+| `MUTE` | `call_id`, `on` | `AudioManager.setMicrophoneMute(on)` |
+| `ROUTE` | `call_id`, `route` | `AudioManager.setCommunicationDevice` (BLUETOOTH = the device whose address matches the desktop's `BtIdentity.mac`; PHONE = earpiece; SPEAKER = speaker) |
+| `SILENCE` | `call_id` | `TelecomManager.silenceRinger()` |
+
+In-call DTMF is not available to non-dialer apps and is not part of the
+protocol (documented gap, ADR-0015).
+
+### Call log
+
+`CallLogRequest{request_id, since_ms, before_ms, limit ≤ 500}` →
+`CallLog{request_id, entries (newest first), more}`. `before_ms` is inclusive;
+the desktop de-duplicates by `id`. On connect the desktop requests
+`since_ms = newest cached date` (0 on first sync) and pages older entries in the
+background. The phone pushes `CallLogChanged{added}` when entries appear
+(throttled to one per 2 s); missed calls have `type = MISSED, new = true`.
+
+### Bluetooth identity and pairing
+
+Both sides send `BtIdentity{mac, name, enabled, bonded_to_peer, hfp_connected}`
+on connect (when `bluetooth` is shared) and whenever any field changes. The
+phone's `mac` comes from `BluetoothAdapter.getAddress()` where allowed; Android
+returns `02:00:00:00:00:00` to apps, so the phone instead reports the empty
+string and the desktop matches the phone by **name** among BlueZ devices and,
+once bonded, by `bonded_to_peer` (the phone checks its bonded devices for the
+desktop's `mac`, which it can see). The desktop drives pairing: it sends
+`BtRequest{PAIR}` (the phone shows "Pair with <PC> over Bluetooth" guidance and
+makes itself discoverable via `ACTION_REQUEST_DISCOVERABLE` if needed), then
+discovers and pairs through BlueZ with numeric comparison shown on both sides.
+After bonding the desktop sends `BtRequest{CONNECT}` or connects HFP itself.
 
 ## Test vectors (M2)
 

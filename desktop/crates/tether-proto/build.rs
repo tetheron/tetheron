@@ -15,6 +15,7 @@ fn main() {
         "misc.proto",
         "files.proto",
         "photos.proto",
+        "calls.proto",
         "envelope.proto",
     ]
     .iter()

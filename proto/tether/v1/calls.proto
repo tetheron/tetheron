@@ -1,0 +1,149 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Calls (Milestone 3). Call control and call log travel over the Tether
+// connection; call audio travels over Bluetooth HFP with the PC as hands-free
+// unit (ADR-0015). Without Bluetooth audio, control still works and audio stays
+// on the phone.
+
+enum CallStatus {
+  CALL_STATUS_UNSPECIFIED = 0;
+  CALL_STATUS_RINGING = 1;     // incoming, not answered
+  CALL_STATUS_DIALING = 2;     // outgoing, not yet answered by the far end
+  CALL_STATUS_ACTIVE = 3;
+  CALL_STATUS_HOLDING = 4;
+  CALL_STATUS_ENDED = 5;       // sent once, then the call disappears
+}
+
+enum CallDirection {
+  CALL_DIRECTION_UNSPECIFIED = 0;
+  CALL_DIRECTION_INCOMING = 1;
+  CALL_DIRECTION_OUTGOING = 2;
+}
+
+enum AudioRoute {
+  AUDIO_ROUTE_UNSPECIFIED = 0;
+  AUDIO_ROUTE_PHONE = 1;       // earpiece / phone speaker / wired
+  AUDIO_ROUTE_SPEAKER = 2;     // phone loudspeaker
+  AUDIO_ROUTE_BLUETOOTH = 3;   // a Bluetooth device (ideally this PC)
+}
+
+message Call {
+  string id = 1;               // stable for the call's lifetime, unique per phone
+  string number = 2;           // may be empty (private number)
+  string display_name = 3;     // contact name if known
+  string photo_hash = 4;       // contact photo, fetch via BlobRequest; empty if none
+  CallStatus status = 5;
+  CallDirection direction = 6;
+  uint64 start_ms = 7;         // when it started ringing/dialing
+  uint64 connected_ms = 8;     // when it became ACTIVE, 0 if never
+  int32 sub_id = 9;            // SIM, -1 unknown
+  bool muted = 10;             // phone microphone mute
+  AudioRoute route = 11;
+  string bt_device = 12;       // name of the BT device audio is routed to, if any
+}
+
+// Phone -> desktop on connect (if a call is in progress) and on every change.
+// Always the full set of current calls; an ENDED call appears once then vanishes.
+message CallState {
+  repeated Call calls = 1;
+  bool can_control = 2;        // ANSWER_PHONE_CALLS granted (answer/reject/hang up)
+  bool can_dial = 3;           // CALL_PHONE granted
+}
+
+enum CallAction {
+  CALL_ACTION_UNSPECIFIED = 0;
+  CALL_ACTION_ANSWER = 1;
+  CALL_ACTION_REJECT = 2;      // decline a ringing call
+  CALL_ACTION_HANGUP = 3;
+  CALL_ACTION_DIAL = 4;        // uses number and sub_id
+  CALL_ACTION_MUTE = 5;        // uses on
+  CALL_ACTION_ROUTE = 6;       // uses route
+  CALL_ACTION_SILENCE = 7;     // stop the phone ringing, keep the call ringing
+}
+
+// Desktop -> phone.
+message CallCommand {
+  string request_id = 1;
+  string call_id = 2;          // empty for DIAL
+  CallAction action = 3;
+  string number = 4;
+  int32 sub_id = 5;            // -1 = default SIM
+  bool on = 6;
+  AudioRoute route = 7;
+}
+
+// Phone -> desktop.
+message CallCommandResult {
+  string request_id = 1;
+  bool ok = 2;
+  string error = 3;
+}
+
+enum CallLogType {
+  CALL_LOG_TYPE_UNSPECIFIED = 0;
+  CALL_LOG_TYPE_INCOMING = 1;
+  CALL_LOG_TYPE_OUTGOING = 2;
+  CALL_LOG_TYPE_MISSED = 3;
+  CALL_LOG_TYPE_REJECTED = 4;
+  CALL_LOG_TYPE_BLOCKED = 5;
+  CALL_LOG_TYPE_VOICEMAIL = 6;
+}
+
+message CallLogEntry {
+  string id = 1;               // CallLog.Calls._ID
+  string number = 2;
+  string name = 3;             // cached name from the call log, may be empty
+  CallLogType type = 4;
+  uint64 date_ms = 5;
+  uint32 duration_s = 6;
+  int32 sub_id = 7;
+  bool new = 8;                // unseen missed call
+}
+
+// Desktop -> phone. Newest first, paged by before_ms (inclusive, dedupe by id),
+// or catch up with since_ms.
+message CallLogRequest {
+  string request_id = 1;
+  uint64 since_ms = 2;
+  uint64 before_ms = 3;
+  uint32 limit = 4;            // phone caps at 500
+}
+
+message CallLog {
+  string request_id = 1;
+  repeated CallLogEntry entries = 2;
+  bool more = 3;
+}
+
+// Phone -> desktop push when the call log changes (new entry); throttled to 1/2 s.
+message CallLogChanged {
+  repeated CallLogEntry added = 1;
+}
+
+// Both directions on connect: Bluetooth identity for guided pairing and for
+// matching the HFP connection to this Tether device. Empty mac = no adapter /
+// Bluetooth off / permission missing.
+message BtIdentity {
+  string mac = 1;              // "AA:BB:CC:DD:EE:FF"
+  string name = 2;
+  bool enabled = 3;            // adapter powered on
+  bool bonded_to_peer = 4;     // sender is already bonded with the other side's mac
+  bool hfp_connected = 5;      // phone side: HFP connected to the peer's mac
+}
+
+// Desktop -> phone: ask the phone to make itself discoverable / accept pairing
+// from the desktop (opens the system pairing prompt), or to connect HFP to the
+// desktop once bonded.
+message BtRequest {
+  enum Kind {
+    KIND_UNSPECIFIED = 0;
+    KIND_PAIR = 1;             // desktop is about to pair; phone shows guidance
+    KIND_CONNECT = 2;          // connect HFP/audio to the desktop's mac
+  }
+  Kind kind = 1;
+}

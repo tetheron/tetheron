@@ -13,6 +13,7 @@ import "tether/v1/media.proto";
 import "tether/v1/misc.proto";
 import "tether/v1/files.proto";
 import "tether/v1/photos.proto";
+import "tether/v1/calls.proto";
 
 option java_package = "org.tether.proto.v1";
 option java_multiple_files = true;
@@ -91,5 +92,15 @@ message Envelope {
     MediaDelete media_delete = 125;
     MediaDeleteResult media_delete_result = 126;
     MediaChanged media_changed = 127;
+
+    // Milestone 3 — calls
+    CallState call_state = 130;
+    CallCommand call_command = 131;
+    CallCommandResult call_command_result = 132;
+    CallLogRequest call_log_request = 133;
+    CallLog call_log = 134;
+    CallLogChanged call_log_changed = 135;
+    BtIdentity bt_identity = 136;
+    BtRequest bt_request = 137;
   }
 }
