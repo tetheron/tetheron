@@ -1,5 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+// Release signing: CI passes TETHER_KEYSTORE_PATH / TETHER_KEYSTORE_PASSWORD /
+// TETHER_KEY_ALIAS / TETHER_KEY_PASSWORD; locally the same keys may live in
+// android/keystore.properties (gitignored). Without either, release builds are unsigned.
+val signingProps = Properties().apply {
+    val f = rootProject.file("keystore.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+fun signingValue(env: String, prop: String): String? =
+    System.getenv(env)?.takeIf { it.isNotBlank() } ?: signingProps.getProperty(prop)?.takeIf { it.isNotBlank() }
+val releaseKeystore = signingValue("TETHER_KEYSTORE_PATH", "storeFile")
 
 plugins {
     alias(libs.plugins.android.application)
@@ -17,13 +29,25 @@ android {
         applicationId = "org.tether.android"
         minSdk = 34
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         vectorDrawables.useSupportLibrary = true
+    }
+
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storePassword = signingValue("TETHER_KEYSTORE_PASSWORD", "storePassword")
+                keyAlias = signingValue("TETHER_KEY_ALIAS", "keyAlias")
+                keyPassword = signingValue("TETHER_KEY_PASSWORD", "keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
