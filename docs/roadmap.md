@@ -156,6 +156,10 @@ Desktop work: SQLite cache (`rusqlite`) per device for threads/messages/contacts
 
 Verification: send/receive SMS and MMS with image both ways with real carrier; thread list matches phone's Messages app; contact names + photos resolve; play/pause Spotify from desktop and via media keys; DND toggle reflects on phone; Ring phone rings even when silent; drag a photo from Photos grid to Nemo; delete a photo from desktop; send 3 files PC→phone via drop and phone→PC via share sheet; clipboard text PC→phone instant, phone→PC via tile.
 
+### Milestone 2 status (2026-11-11)
+
+Built on all three stacks (protocol contract `0fb3bec`, code `55f2a61`, `740f78b`). Tests: desktop 84 passing (core 18 unit + 24 integration incl. the pair/unpair/disconnect matrix, tetherd 16, GTK 26), Android 55 unit tests, clippy/fmt/lint clean. Verified on the Galaxy A55 with a debug daemon: pairing survives the APK upgrade, all 18 capabilities negotiated, 57/57 threads and messages sync, 447 contacts, photo index + thumbnail + fetch, volumes, DND state, SIM/connectivity, clipboard desktop→phone, 3 MB file desktop→phone byte-identical, Disconnect hold on both sides and Connect resume, GTK app renders against the real daemon. Not yet verified on device: SMS/MMS send to a real number, incoming SMS live push, media sessions/MPRIS (nothing playing), Ring, phone→desktop clipboard tile and share sheet, phone→desktop files, photo delete, drag-out to Nemo, GNOME Wayland. Checklist: `docs/testing-m2.md`.
+
 ## Milestone 3 — Calls (normal tier + Bluetooth)
 
 Deliverable: incoming-call banner with answer/decline, dialer with contact search, 90-day+ call log, in-call window (mute, hangup, transfer to phone), audio over Bluetooth HFP with PC as hands-free unit, media auto-pause, ringtone on PC.

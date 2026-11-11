@@ -1,4 +1,14 @@
-# Tether — session handoff (2026-11-08, end of Milestone 1 bring-up)
+# Tether — session handoff
+
+## Update 2026-11-11: Milestone 2 built
+
+All M2 code is in (see `docs/roadmap.md` "Milestone 2 status" for what is verified on the A55 and what is not). A fresh `.deb` with M2 is at `desktop/target/debian/tether_0.1.0-1_amd64.deb` but is **not installed** (needs `sudo dpkg -i`); the installed `/usr/bin/tetherd` is still the M1 build. The M2 debug APK is installed on the phone and paired; M2 permissions were granted with `adb shell pm grant`. Next: install the `.deb`, then run the remaining rows of `docs/testing-m2.md` that need a human (send/receive SMS and MMS, Ring, Quick Settings clipboard tile, share sheet, play music for MPRIS, drag a photo to Nemo, GNOME Wayland). New tether-cli commands cover every M2 feature (`tether-cli --help`); debug daemon env vars `TETHER_BUS_NAME`, `TETHER_PORT`, `TETHER_PEER_PORT`.
+
+Known deviations recorded in docs: `ReplyRequested` key `thread:<id>` for message notifications; photos paging is inclusive and deduped by id; `ConversationsChanged` per page during initial sync.
+
+---
+
+# Previous handoff (2026-11-08, end of Milestone 1 bring-up)
 
 Read this first in a new session, then `docs/roadmap.md` (canonical plan, all
 milestones), `docs/adr/` (decisions), `docs/protocol.md`, `docs/dbus-api.md`,
