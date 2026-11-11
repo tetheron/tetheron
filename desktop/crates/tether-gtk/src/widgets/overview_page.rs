@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Overview tab: header with battery, SIM/Wi-Fi status, pairing controls
-//! (inline SAS), action buttons, the now-playing card, phone controls
-//! (Do not disturb, Ring phone, clipboard) and the live notification list.
+//! (inline SAS), action buttons, the now-playing card, Bluetooth call audio,
+//! phone controls (Do not disturb, Ring phone, clipboard) and the live
+//! notification list.
 
 use std::cell::{OnceCell, RefCell};
 use std::time::Duration;
@@ -15,7 +16,7 @@ use crate::backend::{DndFilter, PairState};
 use crate::clipboard::ClipboardSync;
 use crate::models::{DeviceObject, NotificationObject};
 use crate::util;
-use crate::widgets::{MediaCard, NotificationRow};
+use crate::widgets::{BtStatusRow, MediaCard, NotificationRow};
 
 mod imp {
     use super::*;
@@ -52,6 +53,10 @@ mod imp {
         pub settings_button: gtk::Button,
 
         pub media_card: OnceCell<MediaCard>,
+
+        pub calls_group: adw::PreferencesGroup,
+        pub missed_row: adw::ActionRow,
+        pub bt_row: OnceCell<BtStatusRow>,
 
         pub controls_group: adw::PreferencesGroup,
         pub dnd_row: adw::SwitchRow,
@@ -259,6 +264,21 @@ impl OverviewPage {
         root.append(&media_card);
         imp.media_card.set(media_card).expect("fresh page");
 
+        // --- Calls: Bluetooth call audio + missed calls ----------------------------
+        imp.calls_group.set_title("Calls");
+        imp.missed_row.set_title("Missed calls");
+        imp.missed_row
+            .add_prefix(&gtk::Image::from_icon_name("call-missed-symbolic"));
+        imp.missed_row.set_activatable(true);
+        imp.missed_row
+            .add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+        let page = self.clone();
+        imp.missed_row.connect_activated(move |_| {
+            TetherApplication::default().show_calls_tab(&page.device_object(), None);
+        });
+        imp.calls_group.add(&imp.missed_row);
+        root.append(&imp.calls_group);
+
         // --- Phone controls ------------------------------------------------------
         imp.controls_group.set_title("Phone");
         imp.dnd_row.set_title("Do not disturb");
@@ -458,6 +478,9 @@ impl OverviewPage {
         if let Some(card) = imp.media_card.get() {
             card.bind(device);
         }
+        let bt_row = BtStatusRow::new(device);
+        imp.calls_group.add(&bt_row);
+        imp.bt_row.set(bt_row).expect("fresh page");
         let weak = self.downgrade();
         let id = device.connect_notify_local(None, move |_, _| {
             if let Some(page) = weak.upgrade() {
@@ -666,6 +689,18 @@ impl OverviewPage {
         imp.connect_button.set_visible(d.paired && !d.connected);
         imp.disconnect_button.set_visible(d.connected);
         imp.settings_button.set_visible(d.paired);
+
+        // Calls (capability gated): the Bluetooth row manages itself; the
+        // missed-calls row only appears when there are unseen ones.
+        let caps = crate::backend::CallCaps::of(&d);
+        imp.calls_group
+            .set_visible(caps.bluetooth || (caps.calls && d.missed_calls > 0));
+        if let Some(row) = imp.bt_row.get() {
+            row.set_visible(caps.bluetooth);
+        }
+        imp.missed_row.set_visible(caps.calls && d.missed_calls > 0);
+        imp.missed_row
+            .set_subtitle(&format!("{} unseen — open the Calls tab", d.missed_calls));
 
         // Phone controls (capability gated).
         imp.updating.set(true);

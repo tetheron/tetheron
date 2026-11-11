@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `DeviceObject`: GObject wrapper around a [`DeviceSnapshot`] plus the
 //! device's live notification list and, for Milestone 2, its conversations,
-//! transfers, media sessions, volumes and contact cache.
+//! transfers, media sessions, volumes and contact cache, and for Milestone 3
+//! its call state (in the snapshot) plus call/Bluetooth signals.
 //!
 //! Per-device backend events that widgets must react to immediately (new
 //! message, attachment ready, thumbnail ready, …) are re-emitted as GObject
@@ -18,8 +19,8 @@ use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 
 use crate::backend::{
-    Contact, Conversation, DeviceKind, DeviceSnapshot, DndFilter, MediaSession, Message,
-    MessageType, Notification, PairState, Transfer, Volume,
+    BtState, Call, CallCaps, Contact, Conversation, DeviceKind, DeviceSnapshot, DndFilter,
+    MediaSession, Message, MessageType, Notification, PairState, Transfer, Volume,
 };
 use crate::models::{BoxedMessage, ConversationObject, NotificationObject, TransferObject};
 use crate::util;
@@ -48,6 +49,12 @@ mod imp {
         #[property(name = "airplane-mode", get, type = bool, member = airplane_mode)]
         #[property(name = "ringing", get, type = bool, member = ringing)]
         #[property(name = "last-clipboard", get, type = String, member = last_clipboard)]
+        #[property(name = "missed-calls", get, type = u32, member = missed_calls)]
+        #[property(name = "can-dial", get, type = bool, member = can_dial)]
+        #[property(name = "can-control-calls", get, type = bool, member = can_control_calls)]
+        #[property(name = "bt-address", get, type = String, member = bt_address)]
+        #[property(name = "bt-state", get = Self::bt_state_name, type = String)]
+        #[property(name = "call-audio", get = Self::call_audio_name, type = String)]
         #[property(name = "kind", get = Self::kind_name, type = String)]
         #[property(name = "pair-state", get = Self::pair_state_name, type = String)]
         #[property(name = "dnd-filter", get = Self::dnd_filter_name, type = String)]
@@ -101,6 +108,12 @@ mod imp {
         }
         fn dnd_filter_name(&self) -> String {
             self.snapshot.borrow().dnd_filter.as_str().to_owned()
+        }
+        fn bt_state_name(&self) -> String {
+            self.snapshot.borrow().bt_state.as_str().to_owned()
+        }
+        fn call_audio_name(&self) -> String {
+            self.snapshot.borrow().call_audio.as_str().to_owned()
         }
         fn icon_name(&self) -> String {
             self.snapshot.borrow().kind.icon_name().to_owned()
@@ -184,6 +197,17 @@ mod imp {
                     Signal::builder("open-thread")
                         .param_types([String::static_type()])
                         .build(),
+                    // The `Calls` list changed (any field of any call).
+                    Signal::builder("calls-changed").build(),
+                    Signal::builder("call-log-changed").build(),
+                    // stage, detail
+                    Signal::builder("bluetooth-pairing")
+                        .param_types([String::static_type(), String::static_type()])
+                        .build(),
+                    // request_id, error
+                    Signal::builder("call-command-failed")
+                        .param_types([String::static_type(), String::static_type()])
+                        .build(),
                 ]
             })
         }
@@ -216,6 +240,27 @@ impl DeviceObject {
 
     pub fn dnd_filter_enum(&self) -> DndFilter {
         self.imp().snapshot.borrow().dnd_filter
+    }
+
+    pub fn bt_state_enum(&self) -> BtState {
+        self.imp().snapshot.borrow().bt_state
+    }
+
+    /// Current calls (from the `Calls` property / `CallStateChanged`).
+    pub fn calls(&self) -> Vec<Call> {
+        self.imp().snapshot.borrow().calls.clone()
+    }
+
+    /// Which call UI this device supports.
+    pub fn call_caps(&self) -> CallCaps {
+        CallCaps::of(&self.imp().snapshot.borrow())
+    }
+
+    /// Apply a `CallStateChanged` list.
+    pub fn set_calls(&self, calls: Vec<Call>) {
+        let mut snap = self.snapshot();
+        snap.calls = calls;
+        self.update(snap);
     }
 
     /// Does the peer advertise this capability (`messages`, `photos`, …)?
@@ -257,6 +302,15 @@ impl DeviceObject {
         changed!(airplane_mode, notify_airplane_mode);
         changed!(ringing, notify_ringing);
         changed!(last_clipboard, notify_last_clipboard);
+        changed!(missed_calls, notify_missed_calls);
+        changed!(can_dial, notify_can_dial);
+        changed!(can_control_calls, notify_can_control_calls);
+        changed!(bt_address, notify_bt_address);
+        changed!(bt_state, notify_bt_state);
+        changed!(call_audio, notify_call_audio);
+        if old.calls != new.calls {
+            self.emit_by_name::<()>("calls-changed", &[]);
+        }
         if old.kind != new.kind {
             self.notify_icon_name();
         }
@@ -652,6 +706,18 @@ impl DeviceObject {
         self.emit_by_name::<()>("open-thread", &[&thread_id]);
     }
 
+    pub fn emit_call_log_changed(&self) {
+        self.emit_by_name::<()>("call-log-changed", &[]);
+    }
+
+    pub fn emit_bluetooth_pairing(&self, stage: &str, detail: &str) {
+        self.emit_by_name::<()>("bluetooth-pairing", &[&stage, &detail]);
+    }
+
+    pub fn emit_call_command_failed(&self, request_id: &str, error: &str) {
+        self.emit_by_name::<()>("call-command-failed", &[&request_id, &error]);
+    }
+
     // ---------------------------------------------------------------------
     // Typed connect helpers
     // ---------------------------------------------------------------------
@@ -810,6 +876,50 @@ impl DeviceObject {
                 let failed: Vec<String> = failed.iter().map(|s| s.to_string()).collect();
                 f(&obj, &request_id, &deleted, &failed, needs)
             }),
+        )
+    }
+
+    pub fn connect_calls_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "calls-changed",
+            false,
+            glib::closure_local!(move |obj: Self| f(&obj)),
+        )
+    }
+
+    pub fn connect_call_log_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "call-log-changed",
+            false,
+            glib::closure_local!(move |obj: Self| f(&obj)),
+        )
+    }
+
+    pub fn connect_bluetooth_pairing<F: Fn(&Self, &str, &str) + 'static>(
+        &self,
+        f: F,
+    ) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "bluetooth-pairing",
+            false,
+            glib::closure_local!(move |obj: Self, stage: String, detail: String| f(
+                &obj, &stage, &detail
+            )),
+        )
+    }
+
+    pub fn connect_call_command_failed<F: Fn(&Self, &str, &str) + 'static>(
+        &self,
+        f: F,
+    ) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "call-command-failed",
+            false,
+            glib::closure_local!(move |obj: Self, request_id: String, error: String| f(
+                &obj,
+                &request_id,
+                &error
+            )),
         )
     }
 

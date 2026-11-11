@@ -7,7 +7,11 @@
 //! playing media session, volumes, connectivity/DND/ring state, a 300-item
 //! photo index with lazily rendered thumbnails, progressing file transfers,
 //! clipboard pushes and a periodic incoming message so every live UI path is
-//! exercised without `tetherd`.
+//! exercised without `tetherd`. Milestone 3 adds an 80-entry call log, a fake
+//! incoming call every ~40 s (answer/decline/silence, missed after 25 s, call
+//! waiting while a call is active), an outgoing dial flow, mute/audio routing
+//! and a scripted Bluetooth pairing (`TETHER_MOCK_BT=off|unavailable|paired|
+//! connected` picks the initial `BtState`, default `unpaired`).
 //!
 //! Generated PNGs live under `$TMPDIR/tether-mock-<pid>/`.
 
@@ -22,11 +26,12 @@ use tracing::info;
 
 use super::mock_data::{self as data, Rng};
 use super::{
-    Backend, BackendError, BackendEvent, ClipboardSyncMode, Contact, Conversation, DaemonInfo,
-    DeviceKind, DeviceSnapshot, DndFilter, EventSender, MediaAction, MediaItem, MediaKind,
-    MediaPage, MediaSession, Message, MessageType, Notification, NotificationAction,
-    NotificationMessage, OfferedFile, PairState, Result, SimInfo, Transfer, TransferDirection,
-    TransferFile, TransferState, Volume,
+    AudioTarget, Backend, BackendError, BackendEvent, BtPairingStage, BtState, Call, CallAudio,
+    CallDirection, CallLogEntry, CallLogType, CallRoute, CallStatus, ClipboardSyncMode, Contact,
+    Conversation, DaemonInfo, DeviceKind, DeviceSnapshot, DndFilter, EventSender, MediaAction,
+    MediaItem, MediaKind, MediaPage, MediaSession, Message, MessageType, Notification,
+    NotificationAction, NotificationMessage, OfferedFile, PairState, Result, SimInfo, Transfer,
+    TransferDirection, TransferFile, TransferState, Volume,
 };
 
 const PHONE_ID: &str = "5b7ad2d123b4cbc97dddc13b75f67df2f68a9150930c9476d059ea53e9b0c915";
@@ -51,7 +56,18 @@ const PHONE_CAPABILITIES: &[&str] = &[
     "clipboard",
     "files",
     "photos",
+    "calls",
+    "calls.dial",
+    "calllog",
+    "bluetooth",
 ];
+
+/// An unanswered incoming call becomes a missed call after this long.
+const RING_TIMEOUT_MS: u64 = 25_000;
+/// Gap between fake incoming calls.
+const INCOMING_EVERY_MS: u64 = 40_000;
+/// An outgoing call is answered after this long.
+const DIAL_ANSWER_MS: u64 = 3_500;
 
 fn now_ms() -> u64 {
     SystemTime::now()
@@ -116,6 +132,16 @@ struct State {
     fetched: HashMap<String, String>,
     next_id: u64,
     rng: Option<Rng>,
+    // --- Milestone 3 (phone only; current calls live in the snapshot) ---
+    call_log: Vec<CallLogEntry>,
+    /// Ringing call id → when it turns into a missed call.
+    ring_deadline: HashMap<String, u64>,
+    /// Dialing call id → when the callee answers.
+    dial_answer_at: HashMap<String, u64>,
+    /// When the next fake incoming call rings.
+    next_incoming_ms: u64,
+    caller_index: usize,
+    bt_pairing: bool,
 }
 
 impl State {
@@ -156,7 +182,7 @@ impl State {
                 .iter()
                 .filter(|m| m.thread_id == thread_id)
                 .collect();
-            msgs.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+            msgs.sort_by_key(|a| std::cmp::Reverse(a.date_ms));
             let Some(newest) = msgs.first() else { return };
             (
                 data::snippet_for(newest),
@@ -177,7 +203,8 @@ impl State {
             c.unread_count = unread;
             c.message_count = count;
         }
-        self.conversations.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+        self.conversations
+            .sort_by_key(|a| std::cmp::Reverse(a.date_ms));
     }
 
     fn contact_for(&self, address: &str) -> Option<&Contact> {
@@ -211,6 +238,128 @@ impl State {
                 })
                 .collect::<Vec<_>>()
                 .join(", ")
+        }
+    }
+
+    fn phone(&self) -> Option<&DeviceSnapshot> {
+        self.devices.iter().find(|d| d.id == PHONE_ID)
+    }
+
+    fn phone_mut(&mut self) -> Option<&mut DeviceSnapshot> {
+        self.devices.iter_mut().find(|d| d.id == PHONE_ID)
+    }
+
+    fn call_mut(&mut self, call_id: &str) -> Result<&mut Call> {
+        self.phone_mut()
+            .and_then(|d| d.calls.iter_mut().find(|c| c.id == call_id))
+            .ok_or_else(|| BackendError::Daemon(format!("no such call: {call_id}")))
+    }
+
+    fn bt_connected(&self) -> bool {
+        self.phone()
+            .is_some_and(|d| d.bt_state == BtState::Connected)
+    }
+
+    /// Re-derive `CallAudio` from the live calls.
+    fn refresh_call_audio(&mut self) {
+        if let Some(d) = self.phone_mut() {
+            let live: Vec<&Call> = d
+                .calls
+                .iter()
+                .filter(|c| matches!(c.status, CallStatus::Active | CallStatus::Dialing))
+                .collect();
+            d.call_audio = match live.first() {
+                None => CallAudio::None,
+                Some(c) if c.audio_on_pc => CallAudio::Pc,
+                Some(_) => CallAudio::Phone,
+            };
+        }
+    }
+
+    /// Route a call that just connected according to `CallAudioOnPc`.
+    fn initial_route(&self, call: &mut Call) {
+        if self.info.call_audio_on_pc && self.bt_connected() {
+            call.audio_on_pc = true;
+            call.route = CallRoute::Bluetooth;
+        } else {
+            call.audio_on_pc = false;
+            call.route = CallRoute::Phone;
+        }
+    }
+
+    /// Put every active call on hold (call waiting / second outgoing call).
+    fn hold_active(&mut self) {
+        if let Some(d) = self.phone_mut() {
+            for c in d
+                .calls
+                .iter_mut()
+                .filter(|c| c.status == CallStatus::Active)
+            {
+                c.status = CallStatus::Holding;
+            }
+        }
+    }
+
+    /// Mark a call ended and log it. The ended call stays in the list for one
+    /// tick (the phone sends `ENDED` once) and is dropped by `step_calls`.
+    fn end_call(&mut self, call_id: &str, log_kind: Option<CallLogType>) {
+        let now = now_ms();
+        let Ok(call) = self.call_mut(call_id) else {
+            return;
+        };
+        let was = call.status;
+        call.status = CallStatus::Ended;
+        let call = call.clone();
+        self.ring_deadline.remove(call_id);
+        self.dial_answer_at.remove(call_id);
+        let kind = log_kind.unwrap_or(match call.direction {
+            CallDirection::Outgoing => CallLogType::Outgoing,
+            CallDirection::Incoming if was == CallStatus::Ringing => CallLogType::Missed,
+            CallDirection::Incoming => CallLogType::Incoming,
+        });
+        let duration_s = if call.connected_ms > 0 {
+            (now.saturating_sub(call.connected_ms) / 1000) as u32
+        } else {
+            0
+        };
+        let id = self.next_id("log-live");
+        let missed = kind == CallLogType::Missed;
+        self.call_log.insert(
+            0,
+            CallLogEntry {
+                id,
+                number: call.number.clone(),
+                name: call.display_name.clone(),
+                photo_path: call.photo_path.clone(),
+                kind,
+                date_ms: if call.start_ms > 0 {
+                    call.start_ms
+                } else {
+                    now
+                },
+                duration_s,
+                sub_id: call.sub_id,
+                new: missed,
+            },
+        );
+        if let Some(d) = self.phone_mut() {
+            if missed {
+                d.missed_calls += 1;
+            }
+            // Hanging up the active call resumes a held one.
+            if was == CallStatus::Active && !d.calls.iter().any(|c| c.status == CallStatus::Active)
+            {
+                if let Some(h) = d.calls.iter_mut().find(|c| c.status == CallStatus::Holding) {
+                    h.status = CallStatus::Active;
+                }
+            }
+        }
+        self.refresh_call_audio();
+        let any_live = self
+            .phone()
+            .is_some_and(|d| d.calls.iter().any(|c| c.status.is_live()));
+        if !any_live {
+            self.next_incoming_ms = now + INCOMING_EVERY_MS;
         }
     }
 
@@ -376,6 +525,15 @@ impl MockBackend {
         let contacts = data::contacts(40, &dir, &mut rng);
         let (conversations, messages) = data::threads(&contacts, &dir, now, &mut rng);
         let media = data::media_items(300, now, &mut rng);
+        let call_log = data::call_log(80, &contacts, now, &mut rng);
+        let missed_calls = call_log.iter().filter(|e| e.new).count() as u32;
+        let bt_state = match std::env::var("TETHER_MOCK_BT").as_deref() {
+            Ok("off") => BtState::Off,
+            Ok("unavailable") => BtState::Unavailable,
+            Ok("paired") => BtState::Paired,
+            Ok("connected") => BtState::Connected,
+            _ => BtState::Unpaired,
+        };
 
         let mut state = State {
             info: DaemonInfo {
@@ -388,7 +546,18 @@ impl MockBackend {
                 auto_accept_files: true,
                 clipboard_sync: ClipboardSyncMode::Both,
                 message_notifications: true,
+                call_audio_on_pc: true,
+                call_ringtone: true,
+                pause_media_on_call: true,
             },
+            call_log,
+            // `TETHER_MOCK_FIRST_CALL=<s>` moves the first fake call (screenshots).
+            next_incoming_ms: now
+                + std::env::var("TETHER_MOCK_FIRST_CALL")
+                    .ok()
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .unwrap_or(12)
+                    * 1000,
             dir: dir.clone(),
             conversations,
             messages,
@@ -439,6 +608,17 @@ impl MockBackend {
             airplane_mode: false,
             ringing: false,
             last_clipboard: String::new(),
+            calls: Vec::new(),
+            can_control_calls: true,
+            can_dial: true,
+            bt_address: if bt_state == BtState::Unpaired {
+                String::new()
+            } else {
+                "A4:30:7A:12:9C:E1".into()
+            },
+            bt_state,
+            call_audio: CallAudio::None,
+            missed_calls,
         });
         state.devices.push(DeviceSnapshot {
             id: TABLET_ID.into(),
@@ -589,6 +769,198 @@ impl MockBackend {
         self.emit(BackendEvent::DaemonChanged(info)).await;
     }
 
+    /// `CallStateChanged` plus the matching `PropertiesChanged` snapshot.
+    async fn emit_calls(&self) {
+        let calls = {
+            let st = self.state.lock().await;
+            st.phone().map(|d| d.calls.clone()).unwrap_or_default()
+        };
+        self.emit_device(PHONE_ID).await;
+        self.emit(BackendEvent::CallStateChanged {
+            device_id: PHONE_ID.into(),
+            calls,
+        })
+        .await;
+    }
+
+    async fn emit_call_log_changed(&self) {
+        self.emit(BackendEvent::CallLogChanged {
+            device_id: PHONE_ID.into(),
+        })
+        .await;
+    }
+
+    async fn emit_bt_stage(&self, stage: BtPairingStage, detail: &str) {
+        self.emit(BackendEvent::BluetoothPairing {
+            device_id: PHONE_ID.into(),
+            stage,
+            detail: detail.to_owned(),
+        })
+        .await;
+    }
+
+    /// Advance the call simulation: drop ended calls, turn unanswered calls
+    /// into missed ones, connect outgoing calls, ring a new incoming call.
+    async fn step_calls(&self) {
+        let now = now_ms();
+        let mut changed = false;
+        let mut log_changed = false;
+        let mut incoming: Option<Call> = None;
+        {
+            let mut st = self.state.lock().await;
+            let connected = st.phone().is_some_and(|d| d.connected);
+            if !connected {
+                return;
+            }
+            // The phone reports ENDED once, then omits the call.
+            if let Some(d) = st.phone_mut() {
+                let before = d.calls.len();
+                d.calls.retain(|c| c.status != CallStatus::Ended);
+                changed |= d.calls.len() != before;
+            }
+            // Unanswered → missed.
+            let expired: Vec<String> = st
+                .ring_deadline
+                .iter()
+                .filter(|(_, at)| **at <= now)
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in expired {
+                st.end_call(&id, Some(CallLogType::Missed));
+                changed = true;
+                log_changed = true;
+            }
+            // Outgoing calls get answered.
+            let answered: Vec<String> = st
+                .dial_answer_at
+                .iter()
+                .filter(|(_, at)| **at <= now)
+                .map(|(id, _)| id.clone())
+                .collect();
+            for id in answered {
+                st.dial_answer_at.remove(&id);
+                let mut call = match st.call_mut(&id) {
+                    Ok(c) => c.clone(),
+                    Err(_) => continue,
+                };
+                call.status = CallStatus::Active;
+                call.connected_ms = now;
+                st.initial_route(&mut call);
+                if let Ok(c) = st.call_mut(&id) {
+                    *c = call;
+                }
+                st.refresh_call_audio();
+                changed = true;
+            }
+            // A new incoming call: when idle, or as call waiting during a
+            // call that has been active for a while.
+            let (ringing, live, waiting_ok) = st
+                .phone()
+                .map(|d| {
+                    let ringing = d.calls.iter().any(|c| c.status == CallStatus::Ringing);
+                    let live = d.calls.iter().any(|c| c.status.is_live());
+                    let waiting_ok = d.calls.len() == 1
+                        && d.calls[0].status == CallStatus::Active
+                        && now.saturating_sub(d.calls[0].connected_ms) > 30_000;
+                    (ringing, live, waiting_ok)
+                })
+                .unwrap_or((true, true, false));
+            if !ringing && (!live || waiting_ok) && now >= st.next_incoming_ms {
+                let idx = st.caller_index;
+                st.caller_index += 1;
+                let (number, name, photo) = if idx % 4 == 3 || st.contacts.is_empty() {
+                    ("+45 71 23 45 67".to_owned(), String::new(), String::new())
+                } else {
+                    let c = &st.contacts[(idx * 7) % st.contacts.len()];
+                    (
+                        c.phones.first().map(|(_, n)| n.clone()).unwrap_or_default(),
+                        c.display_name.clone(),
+                        c.photo_path.clone(),
+                    )
+                };
+                let id = st.next_id("call");
+                let call = Call {
+                    id: id.clone(),
+                    number,
+                    display_name: name,
+                    photo_path: photo,
+                    status: CallStatus::Ringing,
+                    direction: CallDirection::Incoming,
+                    start_ms: now,
+                    connected_ms: 0,
+                    sub_id: if idx % 3 == 2 { 2 } else { 1 },
+                    muted: false,
+                    route: CallRoute::Phone,
+                    audio_on_pc: false,
+                };
+                st.ring_deadline.insert(id, now + RING_TIMEOUT_MS);
+                st.next_incoming_ms = now + INCOMING_EVERY_MS;
+                if let Some(d) = st.phone_mut() {
+                    d.calls.push(call.clone());
+                }
+                incoming = Some(call);
+                changed = true;
+            }
+        }
+        if changed {
+            self.emit_calls().await;
+        }
+        if let Some(call) = incoming {
+            info!(call = %call.id, "mock: incoming call from {}", call.title());
+            self.emit(BackendEvent::IncomingCall {
+                device_id: PHONE_ID.into(),
+                call,
+            })
+            .await;
+        }
+        if log_changed {
+            self.emit_call_log_changed().await;
+        }
+    }
+
+    /// Scripted guided pairing: powering (when off) → discovering → pairing →
+    /// confirm (passkey) → connecting → done, moving `BtState` along.
+    async fn run_bt_pairing(self: Arc<Self>) {
+        let set_state = |state: BtState| {
+            let me = self.clone();
+            async move {
+                {
+                    let mut st = me.state.lock().await;
+                    if let Some(d) = st.phone_mut() {
+                        d.bt_state = state;
+                        if state == BtState::Connected || state == BtState::Paired {
+                            d.bt_address = "A4:30:7A:12:9C:E1".into();
+                        }
+                    }
+                }
+                me.emit_device(PHONE_ID).await;
+            }
+        };
+        let was_off = {
+            let st = self.state.lock().await;
+            st.phone().is_some_and(|d| d.bt_state == BtState::Off)
+        };
+        if was_off {
+            self.emit_bt_stage(BtPairingStage::Powering, "").await;
+            tokio::time::sleep(Duration::from_millis(1_200)).await;
+            set_state(BtState::Unpaired).await;
+        }
+        self.emit_bt_stage(BtPairingStage::Discovering, "").await;
+        tokio::time::sleep(Duration::from_millis(2_500)).await;
+        self.emit_bt_stage(BtPairingStage::Pairing, "Galaxy S24")
+            .await;
+        tokio::time::sleep(Duration::from_millis(1_500)).await;
+        self.emit_bt_stage(BtPairingStage::Confirm, "482913").await;
+        // The user compares and confirms on the phone.
+        tokio::time::sleep(Duration::from_millis(6_000)).await;
+        set_state(BtState::Paired).await;
+        self.emit_bt_stage(BtPairingStage::Connecting, "").await;
+        tokio::time::sleep(Duration::from_millis(1_800)).await;
+        set_state(BtState::Connected).await;
+        self.emit_bt_stage(BtPairingStage::Done, "").await;
+        self.state.lock().await.bt_pairing = false;
+    }
+
     async fn emit_sessions(&self) {
         let sessions = self.state.lock().await.sessions.clone();
         self.emit(BackendEvent::MediaSessionsChanged {
@@ -663,9 +1035,14 @@ impl MockBackend {
             .await;
         }
         let mut tick: u64 = 0;
+        // `TETHER_MOCK_QUIET=1`: no scripted pair request / reply requests
+        // (they pop dialogs and switch tabs, which gets in the way of screenshots).
+        let quiet = std::env::var_os("TETHER_MOCK_QUIET").is_some();
         loop {
             tokio::time::sleep(Duration::from_secs(1)).await;
             tick += 1;
+
+            self.step_calls().await;
 
             if tick % 6 == 0 {
                 let mut st = self.state.lock().await;
@@ -689,7 +1066,7 @@ impl MockBackend {
                 self.emit_device(PHONE_ID).await;
             }
 
-            if tick == 8 {
+            if tick == 8 && !quiet {
                 // The tablet asks to pair with us.
                 let mut st = self.state.lock().await;
                 if let Ok(d) = st.device_mut(TABLET_ID) {
@@ -739,7 +1116,7 @@ impl MockBackend {
                 .await;
             }
 
-            if tick == 30 {
+            if tick == 30 && !quiet {
                 // Simulate the user clicking "Reply" on a desktop notification.
                 let key = {
                     let st = self.state.lock().await;
@@ -757,7 +1134,7 @@ impl MockBackend {
                 }
             }
 
-            if tick == 50 {
+            if tick == 50 && !quiet {
                 // "Reply" on the daemon's message notification for the newest thread.
                 let key = {
                     let st = self.state.lock().await;
@@ -1377,7 +1754,7 @@ impl Backend for MockBackend {
             .filter(|m| m.thread_id == thread_id && (before_ms == 0 || m.date_ms < before_ms))
             .cloned()
             .collect();
-        msgs.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+        msgs.sort_by_key(|a| std::cmp::Reverse(a.date_ms));
         if limit > 0 {
             msgs.truncate(limit as usize);
         }
@@ -1672,7 +2049,7 @@ impl Backend for MockBackend {
             .filter(|m| m.body.to_lowercase().contains(&q))
             .cloned()
             .collect();
-        hits.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+        hits.sort_by_key(|a| std::cmp::Reverse(a.date_ms));
         if limit > 0 {
             hits.truncate(limit as usize);
         }
@@ -2142,6 +2519,322 @@ impl Backend for MockBackend {
         albums.sort();
         albums.dedup();
         Ok(albums)
+    }
+
+    // --- calls ---------------------------------------------------------------
+
+    async fn answer_call(&self, device_id: &str, call_id: &str) -> Result<()> {
+        {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            let status = st.call_mut(call_id)?.status;
+            if status != CallStatus::Ringing {
+                return Err(BackendError::Daemon("the call is not ringing".into()));
+            }
+            st.hold_active();
+            st.ring_deadline.remove(call_id);
+            let mut call = st.call_mut(call_id)?.clone();
+            call.status = CallStatus::Active;
+            call.connected_ms = now_ms();
+            st.initial_route(&mut call);
+            *st.call_mut(call_id)? = call;
+            st.refresh_call_audio();
+        }
+        // The phone takes a moment to report the new state.
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        self.emit_calls().await;
+        Ok(())
+    }
+
+    async fn reject_call(&self, device_id: &str, call_id: &str) -> Result<()> {
+        {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            st.call_mut(call_id)?;
+            st.end_call(call_id, Some(CallLogType::Rejected));
+        }
+        self.emit_calls().await;
+        self.emit_call_log_changed().await;
+        Ok(())
+    }
+
+    async fn hang_up_call(&self, device_id: &str, call_id: &str) -> Result<()> {
+        {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            let status = st.call_mut(call_id)?.status;
+            let kind = if status == CallStatus::Ringing {
+                Some(CallLogType::Rejected)
+            } else {
+                None
+            };
+            st.end_call(call_id, kind);
+        }
+        self.emit_calls().await;
+        self.emit_call_log_changed().await;
+        Ok(())
+    }
+
+    async fn silence_call(&self, device_id: &str, call_id: &str) -> Result<()> {
+        let st = self.state.lock().await;
+        st.require_phone(device_id)?;
+        let ringing = st
+            .phone()
+            .and_then(|d| d.calls.iter().find(|c| c.id == call_id))
+            .is_some_and(|c| c.status == CallStatus::Ringing);
+        if ringing {
+            info!(call_id, "mock: ringer silenced");
+            Ok(())
+        } else {
+            Err(BackendError::Daemon("the call is not ringing".into()))
+        }
+    }
+
+    async fn dial(&self, device_id: &str, number: &str, sub_id: i32) -> Result<String> {
+        let number = number.trim().to_owned();
+        let (request_id, fail) = {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            if !st.phone().is_some_and(|d| d.connected) {
+                return Err(BackendError::Daemon("the phone is not connected".into()));
+            }
+            let request_id = st.next_id("dial");
+            // "fail" in the number simulates the phone refusing (e.g. no signal).
+            let fail = number.to_lowercase().contains("fail")
+                || !crate::backend::calls::is_dialable(&number);
+            if !fail {
+                let (name, photo) = st
+                    .contact_for(&number)
+                    .map(|c| (c.display_name.clone(), c.photo_path.clone()))
+                    .unwrap_or_default();
+                st.hold_active();
+                let id = st.next_id("call");
+                let now = now_ms();
+                let call = Call {
+                    id: id.clone(),
+                    number: number.clone(),
+                    display_name: name,
+                    photo_path: photo,
+                    status: CallStatus::Dialing,
+                    direction: CallDirection::Outgoing,
+                    start_ms: now,
+                    connected_ms: 0,
+                    sub_id,
+                    muted: false,
+                    route: CallRoute::Phone,
+                    audio_on_pc: false,
+                };
+                st.dial_answer_at.insert(id, now + DIAL_ANSWER_MS);
+                if let Some(d) = st.phone_mut() {
+                    d.calls.push(call);
+                }
+                st.refresh_call_audio();
+            }
+            (request_id, fail)
+        };
+        let me = self.clone();
+        let rid = request_id.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            if fail {
+                me.emit(BackendEvent::CallCommandFailed {
+                    device_id: PHONE_ID.into(),
+                    request_id: rid,
+                    error: "The phone could not place the call (no service)".into(),
+                })
+                .await;
+            } else {
+                me.emit_calls().await;
+            }
+        });
+        Ok(request_id)
+    }
+
+    async fn set_call_muted(&self, device_id: &str, call_id: &str, muted: bool) -> Result<()> {
+        {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            // Microphone mute is global on Android: apply to every call.
+            if let Some(d) = st.phone_mut() {
+                if !d.calls.iter().any(|c| c.id == call_id) {
+                    return Err(BackendError::Daemon(format!("no such call: {call_id}")));
+                }
+                for c in d.calls.iter_mut() {
+                    c.muted = muted;
+                }
+            }
+        }
+        self.emit_calls().await;
+        Ok(())
+    }
+
+    async fn set_call_audio(
+        &self,
+        device_id: &str,
+        call_id: &str,
+        target: AudioTarget,
+    ) -> Result<()> {
+        {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            if target == AudioTarget::Pc && !st.bt_connected() {
+                return Err(BackendError::Daemon(
+                    "Bluetooth call audio is not connected".into(),
+                ));
+            }
+            let call = st.call_mut(call_id)?;
+            match target {
+                AudioTarget::Pc => {
+                    call.audio_on_pc = true;
+                    call.route = CallRoute::Bluetooth;
+                }
+                AudioTarget::Phone => {
+                    call.audio_on_pc = false;
+                    call.route = CallRoute::Phone;
+                }
+                AudioTarget::Speaker => {
+                    call.audio_on_pc = false;
+                    call.route = CallRoute::Speaker;
+                }
+            }
+            st.refresh_call_audio();
+        }
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        self.emit_calls().await;
+        Ok(())
+    }
+
+    async fn get_call_log(
+        &self,
+        device_id: &str,
+        before_ms: u64,
+        limit: u32,
+    ) -> Result<Vec<CallLogEntry>> {
+        let entries = {
+            let st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            let limit = if limit == 0 {
+                usize::MAX
+            } else {
+                limit as usize
+            };
+            st.call_log
+                .iter()
+                // Inclusive, like the wire protocol.
+                .filter(|e| before_ms == 0 || e.date_ms <= before_ms)
+                .take(limit)
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        // Simulate a round trip so the loading row is visible.
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        Ok(entries)
+    }
+
+    async fn mark_calls_seen(&self, device_id: &str) -> Result<()> {
+        let changed = {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            let mut changed = false;
+            for e in st.call_log.iter_mut().filter(|e| e.new) {
+                e.new = false;
+                changed = true;
+            }
+            if let Some(d) = st.phone_mut() {
+                changed |= d.missed_calls != 0;
+                d.missed_calls = 0;
+            }
+            changed
+        };
+        if changed {
+            self.emit_device(PHONE_ID).await;
+            self.emit_call_log_changed().await;
+        }
+        Ok(())
+    }
+
+    async fn pair_bluetooth(&self, device_id: &str) -> Result<()> {
+        {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            match st.phone().map(|d| d.bt_state) {
+                Some(BtState::Unavailable) => {
+                    return Err(BackendError::Daemon(
+                        "No Bluetooth adapter on this computer".into(),
+                    ))
+                }
+                Some(BtState::Connected) => {
+                    return Err(BackendError::Daemon("Already paired and connected".into()))
+                }
+                _ => {}
+            }
+            if st.bt_pairing {
+                return Err(BackendError::Daemon("Pairing is already running".into()));
+            }
+            st.bt_pairing = true;
+        }
+        let me = Arc::new(self.clone());
+        tokio::spawn(async move { me.run_bt_pairing().await });
+        Ok(())
+    }
+
+    async fn connect_bluetooth(&self, device_id: &str) -> Result<()> {
+        {
+            let st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            if st.phone().map(|d| d.bt_state) != Some(BtState::Paired) {
+                return Err(BackendError::Daemon(
+                    "The phone is not paired over Bluetooth".into(),
+                ));
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        {
+            let mut st = self.state.lock().await;
+            if let Some(d) = st.phone_mut() {
+                d.bt_state = BtState::Connected;
+            }
+        }
+        self.emit_device(PHONE_ID).await;
+        Ok(())
+    }
+
+    async fn disconnect_bluetooth(&self, device_id: &str) -> Result<()> {
+        {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            if let Some(d) = st.phone_mut() {
+                if d.bt_state == BtState::Connected {
+                    d.bt_state = BtState::Paired;
+                }
+                // Audio falls back to the phone.
+                for c in d.calls.iter_mut().filter(|c| c.audio_on_pc) {
+                    c.audio_on_pc = false;
+                    c.route = CallRoute::Phone;
+                }
+            }
+            st.refresh_call_audio();
+        }
+        self.emit_calls().await;
+        Ok(())
+    }
+
+    async fn set_call_audio_on_pc(&self, enabled: bool) -> Result<()> {
+        self.state.lock().await.info.call_audio_on_pc = enabled;
+        self.emit_daemon().await;
+        Ok(())
+    }
+
+    async fn set_call_ringtone(&self, enabled: bool) -> Result<()> {
+        self.state.lock().await.info.call_ringtone = enabled;
+        self.emit_daemon().await;
+        Ok(())
+    }
+
+    async fn set_pause_media_on_call(&self, enabled: bool) -> Result<()> {
+        self.state.lock().await.info.pause_media_on_call = enabled;
+        self.emit_daemon().await;
+        Ok(())
     }
 
     async fn start_service(&self) -> Result<DaemonInfo> {

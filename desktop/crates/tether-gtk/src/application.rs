@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! `TetherApplication`: owns the backend, the device model, the window, the
-//! tray, the clipboard sync and the background-event loop that keeps them in
-//! sync.
+//! tray, the clipboard sync, the call windows and the background-event loop
+//! that keeps them in sync.
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashSet;
@@ -15,7 +15,10 @@ use gtk::glib::WeakRef;
 use gtk::{gio, glib};
 use tracing::{info, warn};
 
-use crate::backend::{Backend, BackendEvent, DaemonInfo, DeviceSnapshot, OfferedFile};
+use crate::backend::{
+    AudioTarget, Backend, BackendEvent, BtState, DaemonInfo, DeviceSnapshot, OfferedFile,
+};
+use crate::calls::CallUi;
 use crate::clipboard::ClipboardSync;
 use crate::config::{GtkConfig, APP_ID};
 use crate::dialogs::{
@@ -47,6 +50,8 @@ mod imp {
         pub clipboard: ClipboardSync,
         /// Devices with a pending (debounced) conversations re-fetch.
         pub conv_refresh_pending: RefCell<HashSet<String>>,
+        /// Incoming-call banners, in-call windows, Bluetooth pairing dialogs.
+        pub calls: CallUi,
         #[cfg(feature = "tray")]
         pub tray: RefCell<Option<tray::TrayHandle>>,
         #[cfg(feature = "tray")]
@@ -207,6 +212,11 @@ impl TetherApplication {
         &self.imp().clipboard
     }
 
+    /// Call windows manager.
+    pub fn call_ui(&self) -> &CallUi {
+        &self.imp().calls
+    }
+
     /// The main window, if it has been created.
     pub fn window(&self) -> Option<TetherWindow> {
         self.imp().window.borrow().clone()
@@ -349,7 +359,29 @@ impl TetherApplication {
                 }
             })
             .build();
+        let open_call = gio::ActionEntry::builder("open-call")
+            .parameter_type(Some(&String::static_variant_type()))
+            .activate(|app: &Self, _, param| {
+                if let Some(id) = param.and_then(|p| p.get::<String>()) {
+                    if let Some(dev) = app.device_by_id(&id) {
+                        app.open_in_call(&dev);
+                    }
+                }
+            })
+            .build();
+        let show_calls = gio::ActionEntry::builder("show-calls")
+            .parameter_type(Some(&String::static_variant_type()))
+            .activate(|app: &Self, _, param| {
+                if let Some(id) = param.and_then(|p| p.get::<String>()) {
+                    if let Some(dev) = app.device_by_id(&id) {
+                        app.show_calls_tab(&dev, None);
+                    }
+                }
+            })
+            .build();
         self.add_action_entries([
+            open_call,
+            show_calls,
             quit,
             show,
             qr,
@@ -426,6 +458,8 @@ impl TetherApplication {
             BackendEvent::DaemonAvailable { info, devices } => {
                 *imp.daemon_info.borrow_mut() = Some(info);
                 imp.daemon_available.set(true);
+                // Windows bound to the old device objects are stale now.
+                self.call_ui().close_all();
                 self.replace_devices(devices);
                 self.with_window(|w| w.set_daemon_available(true));
                 self.refresh_preferences();
@@ -434,6 +468,7 @@ impl TetherApplication {
             BackendEvent::DaemonUnavailable => {
                 imp.daemon_available.set(false);
                 *imp.daemon_info.borrow_mut() = None;
+                self.call_ui().close_all();
                 self.devices().remove_all();
                 self.with_window(|w| w.set_daemon_available(false));
                 self.refresh_preferences();
@@ -458,9 +493,11 @@ impl TetherApplication {
                 };
                 self.fetch_device_data(&dev);
                 self.with_window(|w| w.device_changed(&dev));
+                self.call_ui().calls_changed(self, &dev);
                 self.update_tray();
             }
             BackendEvent::DeviceRemoved(id) => {
+                self.call_ui().close_device(&id);
                 let store = self.devices();
                 for i in 0..store.n_items() {
                     if store
@@ -491,6 +528,9 @@ impl TetherApplication {
                         dev.set_media_sessions(Vec::new());
                     }
                     self.with_window(|w| w.device_changed(&dev));
+                    if old.calls != new.calls || old.capabilities != new.capabilities {
+                        self.call_ui().calls_changed(self, &dev);
+                    }
                 } else {
                     let dev = DeviceObject::new(snap);
                     self.devices().append(&dev);
@@ -728,6 +768,51 @@ impl TetherApplication {
             } => {
                 if let Some(dev) = self.device_by_id(&device_id) {
                     dev.emit_media_deleted(&request_id, &deleted, &failed, needs_confirmation);
+                }
+            }
+            BackendEvent::CallStateChanged { device_id, calls } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.set_calls(calls);
+                    self.call_ui().calls_changed(self, &dev);
+                }
+            }
+            BackendEvent::IncomingCall { device_id, call } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    self.call_ui().incoming(self, &dev, &call);
+                }
+            }
+            BackendEvent::CallCommandFailed {
+                device_id,
+                request_id,
+                error,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_call_command_failed(&request_id, &error);
+                }
+                self.toast(&if error.is_empty() {
+                    "The phone could not carry out the call command".to_owned()
+                } else {
+                    format!("Call failed: {error}")
+                });
+            }
+            BackendEvent::CallLogChanged { device_id } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_call_log_changed();
+                }
+            }
+            BackendEvent::BluetoothPairing {
+                device_id,
+                stage,
+                detail,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_bluetooth_pairing(stage.as_str(), &detail);
+                    self.call_ui().bluetooth_pairing(self, &dev, stage, &detail);
+                }
+            }
+            BackendEvent::CallBackRequested { device_id, number } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    self.show_calls_tab(&dev, Some(&number));
                 }
             }
         }
@@ -1029,6 +1114,125 @@ impl TetherApplication {
         win.open_thread(dev, thread_id);
     }
 
+    /// Open the thread with `number`, or a new message to it.
+    pub fn message_number(&self, dev: &DeviceObject, number: &str) {
+        if !dev.has_capability("messages") {
+            self.toast(&format!("{} does not support messages", dev.name()));
+            return;
+        }
+        match dev.find_conversation_by_addresses(&[number.to_owned()]) {
+            Some(conv) => self.open_thread(dev, &conv.thread_id()),
+            None => {
+                let win = self.present_window();
+                win.compose_to(dev, number);
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Calls
+    // ---------------------------------------------------------------------
+
+    /// Show the device's Calls tab, optionally with `number` in the dialer.
+    pub fn show_calls_tab(&self, dev: &DeviceObject, number: Option<&str>) {
+        let win = self.present_window();
+        win.show_calls_tab(dev, number);
+    }
+
+    /// Present the in-call window for a device.
+    pub fn open_in_call(&self, dev: &DeviceObject) {
+        self.call_ui().open_in_call(self, dev);
+    }
+
+    /// `Dial(number, sub_id)`; `done(ok)` runs once the daemon accepted or
+    /// refused the request (a later `CallCommandFailed` is toasted).
+    pub fn dial(
+        &self,
+        dev: &DeviceObject,
+        number: &str,
+        sub_id: i32,
+        done: impl FnOnce(bool) + 'static,
+    ) {
+        let snap = dev.snapshot();
+        if !snap.connected {
+            self.toast(&format!("{} is not connected", snap.name));
+            done(false);
+            return;
+        }
+        // A log entry's SIM may no longer be in the phone.
+        let sub_id = if snap.sims.is_empty() || snap.sims.iter().any(|s| s.sub_id == sub_id) {
+            sub_id
+        } else {
+            snap.sims[0].sub_id
+        };
+        let backend = self.backend();
+        let app = self.clone();
+        let dev = dev.clone();
+        let number = number.trim().to_owned();
+        glib::spawn_future_local(async move {
+            match backend.dial(&dev.id(), &number, sub_id).await {
+                Ok(_request_id) => {
+                    app.call_ui().dial_started(&app, &dev);
+                    done(true);
+                }
+                Err(e) => {
+                    app.toast(&format!("Could not place the call: {e}"));
+                    done(false);
+                }
+            }
+        });
+    }
+
+    /// `AnswerCall`, then route the audio to `target` when the daemon's
+    /// automatic routing (`CallAudioOnPc`) would not already do it.
+    pub fn answer_call(
+        &self,
+        dev: &DeviceObject,
+        call_id: &str,
+        target: Option<AudioTarget>,
+        done: impl FnOnce(bool) + 'static,
+    ) {
+        self.call_ui().answered_here(dev, call_id);
+        let auto_pc = self.daemon_info().is_some_and(|i| i.call_audio_on_pc)
+            && dev.bt_state_enum() == BtState::Connected;
+        let route = match target {
+            Some(AudioTarget::Pc) if !auto_pc => Some(AudioTarget::Pc),
+            Some(AudioTarget::Phone) if auto_pc => Some(AudioTarget::Phone),
+            Some(AudioTarget::Speaker) => Some(AudioTarget::Speaker),
+            _ => None,
+        };
+        let backend = self.backend();
+        let app = self.clone();
+        let dev_id = dev.id();
+        let call_id = call_id.to_owned();
+        glib::spawn_future_local(async move {
+            match backend.answer_call(&dev_id, &call_id).await {
+                Ok(()) => {
+                    done(true);
+                    if let Some(t) = route {
+                        // Give the phone a moment to make the call active.
+                        glib::timeout_future(Duration::from_millis(700)).await;
+                        if let Err(e) = backend.set_call_audio(&dev_id, &call_id, t).await {
+                            app.toast(&format!("Could not switch the call audio: {e}"));
+                        }
+                    }
+                }
+                Err(e) => {
+                    app.toast(&format!("Could not answer the call: {e}"));
+                    done(false);
+                }
+            }
+        });
+    }
+
+    /// "Set up call audio": `PairBluetooth()` with the progress dialog.
+    pub fn start_bluetooth_pairing(&self, dev: &DeviceObject) {
+        let dialog = self.call_ui().present_pairing(self, dev);
+        if dialog.can_start() {
+            dialog.start();
+        }
+    }
+
     // ---------------------------------------------------------------------
     // Window / dialogs
     // ---------------------------------------------------------------------
@@ -1213,6 +1417,16 @@ impl TetherApplication {
                                     app.clipboard().send_now(&app, &dev);
                                 }
                             }
+                            TrayCommand::OpenCall(id) => {
+                                if let Some(dev) = app.device_by_id(&id) {
+                                    app.open_in_call(&dev);
+                                }
+                            }
+                            TrayCommand::OpenCalls(id) => {
+                                if let Some(dev) = app.device_by_id(&id) {
+                                    app.show_calls_tab(&dev, None);
+                                }
+                            }
                             TrayCommand::ShowQr => app.show_pairing_qr(),
                             TrayCommand::Quit => app.quit_app(),
                         }
@@ -1266,7 +1480,16 @@ impl TetherApplication {
                 .filter_map(|i| store.item(i).and_downcast::<DeviceObject>())
                 .map(|d| {
                     let s = d.snapshot();
+                    let caps = crate::backend::CallCaps::of(&s);
                     TrayDevice {
+                        call_summary: if caps.calls {
+                            crate::calls::call_summary(&s.calls, false).unwrap_or_default()
+                        } else {
+                            String::new()
+                        },
+                        in_call: caps.calls && crate::backend::calls::in_call(&s.calls),
+                        missed_calls: if caps.calls { s.missed_calls } else { 0 },
+                        has_calls: caps.tab(),
                         id: s.id.clone(),
                         name: s.name.clone(),
                         connected: s.connected,

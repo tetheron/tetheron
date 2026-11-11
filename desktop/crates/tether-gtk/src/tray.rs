@@ -27,6 +27,14 @@ pub struct TrayDevice {
     pub can_send_files: bool,
     pub can_send_clipboard: bool,
     pub has_messages: bool,
+    /// "Incoming call from Ada" / "On a call with Ada" / "" when idle.
+    pub call_summary: String,
+    /// A call is connected or being connected (offer "Return to call").
+    pub in_call: bool,
+    /// Unseen missed calls.
+    pub missed_calls: u32,
+    /// The device has a Calls tab.
+    pub has_calls: bool,
 }
 
 /// Actions triggered from the tray menu / icon click.
@@ -37,6 +45,8 @@ pub enum TrayCommand {
     OpenMessages(String),
     SendFiles(String),
     SendClipboard(String),
+    OpenCall(String),
+    OpenCalls(String),
     ShowQr,
     Quit,
 }
@@ -73,6 +83,9 @@ impl TetherTray {
         }
         if d.unread_messages > 0 {
             s.push_str(&format!(" · {} unread", d.unread_messages));
+        }
+        if d.missed_calls > 0 {
+            s.push_str(&format!(" · {} missed", d.missed_calls));
         }
         s
     }
@@ -129,6 +142,23 @@ impl Tray for TetherTray {
                     if unread == 1 { "" } else { "s" }
                 ));
             }
+            let missed: u32 = self.devices.iter().map(|d| d.missed_calls).sum();
+            if missed > 0 && connected.len() != 1 {
+                text.push_str(&format!(
+                    "\n{missed} missed call{}",
+                    if missed == 1 { "" } else { "s" }
+                ));
+            }
+            // Call state first: it is what the user cares about right now.
+            let calls: Vec<String> = self
+                .devices
+                .iter()
+                .filter(|d| !d.call_summary.is_empty())
+                .map(|d| d.call_summary.clone())
+                .collect();
+            if !calls.is_empty() {
+                text = format!("{}\n{text}", calls.join("\n"));
+            }
             text
         };
         ToolTip {
@@ -144,13 +174,39 @@ impl Tray for TetherTray {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        let mut items: Vec<MenuItem<Self>> = vec![StandardItem {
-            label: "Open Tether".into(),
-            icon_name: "window-new-symbolic".into(),
-            activate: Box::new(|t: &mut Self| t.send(TrayCommand::Open)),
-            ..Default::default()
+        let mut items: Vec<MenuItem<Self>> = Vec::new();
+        // Live calls on top: one-click way back to the in-call window.
+        for d in self.devices.iter().filter(|d| !d.call_summary.is_empty()) {
+            let id = d.id.clone();
+            let label = if d.in_call {
+                format!("Return to call — {}", d.call_summary)
+            } else {
+                d.call_summary.clone()
+            };
+            items.push(
+                StandardItem {
+                    label,
+                    icon_name: "call-start-symbolic".into(),
+                    activate: Box::new(move |t: &mut Self| {
+                        t.send(TrayCommand::OpenCall(id.clone()))
+                    }),
+                    ..Default::default()
+                }
+                .into(),
+            );
         }
-        .into()];
+        if !items.is_empty() {
+            items.push(MenuItem::Separator);
+        }
+        items.push(
+            StandardItem {
+                label: "Open Tether".into(),
+                icon_name: "window-new-symbolic".into(),
+                activate: Box::new(|t: &mut Self| t.send(TrayCommand::Open)),
+                ..Default::default()
+            }
+            .into(),
+        );
         if !self.devices.is_empty() {
             items.push(MenuItem::Separator);
             for d in &self.devices {
@@ -178,6 +234,25 @@ impl Tray for TetherTray {
                             activate: Box::new({
                                 let id = id.clone();
                                 move |t: &mut Self| t.send(TrayCommand::OpenMessages(id.clone()))
+                            }),
+                            ..Default::default()
+                        }
+                        .into(),
+                    );
+                }
+                if d.has_calls && d.paired {
+                    let label = if d.missed_calls > 0 {
+                        format!("Calls ({} missed)", d.missed_calls)
+                    } else {
+                        "Calls".to_owned()
+                    };
+                    sub.push(
+                        StandardItem {
+                            label,
+                            icon_name: "call-start-symbolic".into(),
+                            activate: Box::new({
+                                let id = id.clone();
+                                move |t: &mut Self| t.send(TrayCommand::OpenCalls(id.clone()))
                             }),
                             ..Default::default()
                         }

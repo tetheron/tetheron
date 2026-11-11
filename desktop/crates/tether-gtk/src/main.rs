@@ -9,6 +9,7 @@
 
 mod application;
 mod backend;
+mod calls;
 mod clipboard;
 mod config;
 mod dialogs;

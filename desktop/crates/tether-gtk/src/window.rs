@@ -410,6 +410,19 @@ impl TetherWindow {
         self.page_for(dev).show_tab(DeviceTab::Messages);
     }
 
+    /// Show a device's Calls tab, optionally with `number` in the dialer.
+    pub fn show_calls_tab(&self, dev: &DeviceObject, number: Option<&str>) {
+        self.select_device(dev);
+        let page = self.page_for(dev);
+        page.show_calls(number);
+    }
+
+    /// Start a new message to `number` in the device's Messages tab.
+    pub fn compose_to(&self, dev: &DeviceObject, number: &str) {
+        self.select_device(dev);
+        self.page_for(dev).compose_to(number);
+    }
+
     /// Show a device's Files tab.
     pub fn show_files_tab(&self, dev: &DeviceObject) {
         self.select_device(dev);

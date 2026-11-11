@@ -262,3 +262,161 @@ row.drop-active {
 .image-viewer {
   background-color: black;
 }
+
+/* --- Calls (M3) ------------------------------------------------------------ */
+/* Green / red call buttons (GNOME Calls style). */
+button.call-accept {
+  background-color: @success_bg_color;
+  color: @success_fg_color;
+}
+button.call-accept:hover {
+  background-image: image(alpha(currentColor, 0.1));
+}
+button.call-accept:active {
+  background-image: image(alpha(black, 0.15));
+}
+button.call-decline {
+  background-color: @destructive_bg_color;
+  color: @destructive_fg_color;
+}
+button.call-decline:hover {
+  background-image: image(alpha(currentColor, 0.1));
+}
+button.call-accept:disabled,
+button.call-decline:disabled {
+  opacity: 0.5;
+}
+
+/* Incoming-call banner window */
+window.call-banner-window {
+  border-radius: 14px;
+  border: 1px solid alpha(currentColor, 0.15);
+}
+.call-banner {
+  padding: 16px 16px 12px 18px;
+}
+.call-banner-context {
+  color: @accent_color;
+  font-weight: 700;
+}
+.call-banner button.pill {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+/* In-call window */
+.call-timer {
+  font-size: 1.4em;
+  font-weight: 600;
+}
+.in-call-window.ended .call-timer {
+  color: @error_color;
+}
+button.call-control {
+  min-width: 56px;
+  min-height: 56px;
+  -gtk-icon-size: 22px;
+}
+button.call-control:checked {
+  background-color: @accent_bg_color;
+  color: @accent_fg_color;
+}
+button.call-hangup {
+  min-width: 64px;
+  min-height: 64px;
+  -gtk-icon-size: 26px;
+}
+button.audio-target {
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* Calls tab */
+.call-log.boxed-list > row {
+  padding: 0;
+}
+.call-log-row.missed .call-log-title,
+.call-log-row.missed .call-type-icon {
+  color: @error_color;
+}
+.call-log-row.unseen .call-log-title {
+  font-weight: 700;
+}
+.call-day-header {
+  font-weight: 700;
+  font-size: 0.9em;
+  color: alpha(currentColor, 0.65);
+  padding: 14px 12px 6px 12px;
+  background-color: @window_bg_color;
+}
+.call-log row:first-child .call-day-header {
+  padding-top: 4px;
+}
+button.call-back-button {
+  color: @success_color;
+}
+.dialer-pane {
+  background-color: alpha(@view_bg_color, 0.5);
+}
+entry.dialer-number {
+  font-size: 1.7em;
+  font-weight: 300;
+  min-height: 48px;
+  background: transparent;
+}
+entry.dialer-number text placeholder {
+  font-size: 0.6em;
+}
+button.keypad-key {
+  min-width: 68px;
+  min-height: 68px;
+  padding: 0;
+}
+.keypad-digit {
+  font-size: 1.6em;
+  font-weight: 400;
+}
+.keypad-letters {
+  font-size: 0.65em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: alpha(currentColor, 0.55);
+  min-height: 1.1em;
+}
+button.dialer-call {
+  min-width: 64px;
+  min-height: 64px;
+  -gtk-icon-size: 26px;
+  margin-top: 6px;
+}
+
+/* Bluetooth status + pairing */
+.bt-status-icon.success,
+.bt-pairing-icon.success {
+  color: @success_color;
+}
+.bt-status-icon.warning {
+  color: @warning_color;
+}
+.bt-pairing-icon {
+  color: @accent_color;
+}
+.bt-pairing-icon.error {
+  color: @error_color;
+}
+.step-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 999px;
+  background-color: alpha(currentColor, 0.2);
+}
+.step-dot.active {
+  background-color: @accent_bg_color;
+}
+menubutton.call-control > button {
+  min-width: 56px;
+  min-height: 56px;
+  padding: 0;
+  border-radius: 999px;
+  -gtk-icon-size: 22px;
+}

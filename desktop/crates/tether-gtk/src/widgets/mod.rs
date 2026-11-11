@@ -2,10 +2,14 @@
 //! Custom widgets.
 
 pub mod avatar;
+mod bt_status_row;
+mod call_log_row;
+mod calls_view;
 mod composer;
 mod conversation_view;
 mod device_page;
 mod device_row;
+mod dialer;
 mod file_provider;
 mod files_view;
 mod media_card;
@@ -19,10 +23,14 @@ mod qr_paintable;
 mod thread_row;
 mod transfer_row;
 
+pub use bt_status_row::BtStatusRow;
+pub use call_log_row::CallLogRow;
+pub use calls_view::CallsView;
 pub use composer::Composer;
 pub use conversation_view::ConversationView;
 pub use device_page::{DevicePage, DeviceTab};
 pub use device_row::DeviceRow;
+pub use dialer::Dialer;
 pub use file_provider::DeferredFileProvider;
 pub use files_view::FilesView;
 pub use media_card::MediaCard;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Fake data generators for [`super::mock::MockBackend`]: contacts, SMS/MMS
-//! threads, a photo index and PNG rendering (thumbnails, originals, contact
+//! threads, a call log, a photo index and PNG rendering (thumbnails, originals, contact
 //! photos, attachment images) via cairo → `GdkMemoryTexture` → PNG bytes.
 //!
 //! Everything is deterministic (xorshift PRNG with a fixed seed) so screenshots
@@ -12,7 +12,9 @@ use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 use tracing::warn;
 
-use super::{Attachment, Contact, Conversation, MediaItem, Message, MessageType};
+use super::{
+    Attachment, CallLogEntry, CallLogType, Contact, Conversation, MediaItem, Message, MessageType,
+};
 
 /// Tiny deterministic PRNG (xorshift64*).
 pub struct Rng(u64);
@@ -429,7 +431,7 @@ pub fn threads(
         });
         messages.extend(thread_msgs);
     }
-    conversations.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+    conversations.sort_by_key(|a| std::cmp::Reverse(a.date_ms));
     (conversations, messages)
 }
 
@@ -446,6 +448,74 @@ pub fn snippet_for(m: &Message) -> String {
         return String::new();
     }
     format!("{prefix}{}", m.body)
+}
+
+/// Build the fake call log: `n` entries over the last ~100 days, newest
+/// first, mostly contacts, a few unknown numbers, ~15 % missed (the newest
+/// three unseen), some declined and one voicemail.
+pub fn call_log(n: usize, contacts: &[Contact], now_ms: u64, rng: &mut Rng) -> Vec<CallLogEntry> {
+    let mut out = Vec::with_capacity(n);
+    let mut t = now_ms - 25 * 60_000;
+    for i in 0..n {
+        let (number, name, photo) = if contacts.is_empty() || rng.chance(15) {
+            (
+                format!(
+                    "+45 {:02} {:02} {:02} {:02}",
+                    20 + rng.below(70),
+                    rng.below(100),
+                    rng.below(100),
+                    rng.below(100)
+                ),
+                String::new(),
+                String::new(),
+            )
+        } else {
+            // Favour the first dozen contacts like a real log would.
+            let c = if rng.chance(60) {
+                &contacts[rng.below(contacts.len().min(12) as u64) as usize]
+            } else {
+                rng.pick(contacts)
+            };
+            let number = c.phones.first().map(|(_, n)| n.clone()).unwrap_or_default();
+            (number, c.display_name.clone(), c.photo_path.clone())
+        };
+        let roll = rng.below(100);
+        let kind = match roll {
+            0..=14 => CallLogType::Missed,
+            15..=21 => CallLogType::Rejected,
+            22..=55 => CallLogType::Outgoing,
+            _ => CallLogType::Incoming,
+        };
+        let kind = if i == 17 {
+            CallLogType::Voicemail
+        } else if i == 40 {
+            CallLogType::Blocked
+        } else if i < 3 && i != 1 {
+            // Two fresh missed calls at the top so the badge has something to show.
+            CallLogType::Missed
+        } else {
+            kind
+        };
+        let duration_s = match kind {
+            CallLogType::Incoming | CallLogType::Outgoing => 8 + rng.below(1_400) as u32,
+            CallLogType::Voicemail => 31,
+            _ => 0,
+        };
+        out.push(CallLogEntry {
+            id: format!("log-{}", n - i),
+            number,
+            name,
+            photo_path: photo,
+            kind,
+            date_ms: t,
+            duration_s,
+            sub_id: if rng.chance(80) { 1 } else { 2 },
+            new: kind == CallLogType::Missed && i < 3,
+        });
+        // Calls cluster in the daytime: 20 min .. 2.5 days apart.
+        t = t.saturating_sub(20 * 60_000 + rng.below(60 * 3_600_000));
+    }
+    out
 }
 
 /// Build the fake photo index: `n` items over the last 90 days, newest first.
@@ -774,6 +844,20 @@ mod tests {
         assert!(convs.iter().any(|c| c.is_group()));
         assert!(msgs.iter().any(|m| !m.attachments.is_empty()));
         assert_eq!(normalize_address("+45 12 34 56 78"), "4512345678");
+    }
+
+    #[test]
+    fn generates_call_log() {
+        let dir = std::env::temp_dir();
+        let mut rng = Rng::new(5);
+        let contacts = contacts(10, &dir, &mut rng);
+        let log = call_log(80, &contacts, 1_800_000_000_000, &mut rng);
+        assert_eq!(log.len(), 80);
+        assert!(log.windows(2).all(|w| w[0].date_ms > w[1].date_ms));
+        assert!(log.iter().filter(|e| e.kind == CallLogType::Missed).count() >= 3);
+        assert_eq!(log.iter().filter(|e| e.new).count(), 2);
+        let ids: std::collections::HashSet<&str> = log.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids.len(), 80);
     }
 
     #[test]

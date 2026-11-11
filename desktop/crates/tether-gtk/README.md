@@ -3,8 +3,10 @@
 
 `tether` is the GTK4 / libadwaita front-end for the Tether daemon (`tetherd`).
 It shows your paired phones and tablets, their battery and connection state,
-mirrors their notifications with actions / inline replies / dismiss, and drives
-pairing (QR fast path or 6-digit SAS). It talks **only** to the daemon over the
+mirrors their notifications with actions / inline replies / dismiss, drives
+pairing (QR fast path or 6-digit SAS), and handles messages, photos, files,
+media, clipboard and (Milestone 3) calls: incoming-call banner, in-call window,
+dialer, call log and Bluetooth call-audio setup. It talks **only** to the daemon over the
 session D-Bus API in [`docs/dbus-api.md`](../../../docs/dbus-api.md); it has no
 dependency on `tether-core`.
 
@@ -21,8 +23,13 @@ cargo run -p tether-gtk -- --background             # start hidden; tray icon on
 
 | Flag | Effect |
 |---|---|
-| `--mock` | Use `MockBackend` (needs cargo feature `mock`, app id `org.tether.Tether.Mock` so it runs beside the real app): two fake devices, battery drain, periodic notifications, a pair request at ~8 s, `ReplyRequested` at ~30 s (notification) and ~50 s (`thread:<id>`), 20 SMS/MMS threads, 40 contacts, a playing media session, volumes, dual SIM/Wi-Fi, a 300-item photo index with generated thumbnails, progressing transfers, an incoming file at ~14 s, an incoming message every 25 s, phone clipboard pushes at ~45 s. A body containing "fail" makes a send fail. Generated PNGs live in `$TMPDIR/tether-mock-<pid>/`. |
+| `--mock` | Use `MockBackend` (needs cargo feature `mock`, app id `org.tether.Tether.Mock` so it runs beside the real app): two fake devices, battery drain, periodic notifications, a pair request at ~8 s, `ReplyRequested` at ~30 s (notification) and ~50 s (`thread:<id>`), 20 SMS/MMS threads, 40 contacts, a playing media session, volumes, dual SIM/Wi-Fi, a 300-item photo index with generated thumbnails, progressing transfers, an incoming file at ~14 s, an incoming message every 25 s, phone clipboard pushes at ~45 s. A body containing "fail" makes a send fail. Calls (M3): an 80-entry call log with missed calls, a fake incoming call ~12 s after start and then every ~40 s (answer / decline / silence; unanswered → missed after 25 s; call waiting while a call has been active for 30 s), outgoing dial (answered after 3.5 s; a number containing "fail" yields `CallCommandFailed`), mute, audio routing, and a scripted Bluetooth pairing (discovering → pairing → confirm `482 913` → connecting → done). Generated PNGs live in `$TMPDIR/tether-mock-<pid>/`. |
 | `--background` | Do not show the window on first activation; hold the process alive (tray). Used by the autostart entry. |
+
+Mock environment knobs (handy for screenshots): `TETHER_MOCK_BT=off|unavailable|unpaired|paired|connected`
+(initial `BtState`, default `unpaired`), `TETHER_MOCK_FIRST_CALL=<seconds>` (first fake
+incoming call), `TETHER_MOCK_QUIET=1` (no scripted pair request / reply requests,
+which pop dialogs and switch tabs).
 
 A second `tether` launch while one is running just presents the existing
 window (GApplication uniqueness). `RUST_LOG=tether=debug` prints every backend
@@ -62,14 +69,19 @@ crates/tether-gtk/
     ├── config.rs             $XDG_CONFIG_HOME/tether/gtk.toml + autostart .desktop
     ├── util.rs               status lines, battery icons, relative time
     ├── clipboard.rs          ADR-0013 clipboard sync (GDK watch, loop guard, Wayland fallback notification/toast)
+    ├── calls/                M3 call windows: CallUi lifecycle manager (mod.rs), banner.rs (incoming call),
+    │                         in_call.rs (timer, mute, PC/Phone/Speaker, hang up, other calls), x11.rs (keep-above via wmctrl)
     ├── backend/
-    │   ├── mod.rs            Backend trait + typed models for every M1/M2 D-Bus member, BackendEvent
+    │   ├── mod.rs            Backend trait + typed models for every M1/M2/M3 D-Bus member, BackendEvent
+    │   ├── calls.rs          M3 call types (Call, CallLogEntry, BtState, …) + merge/timer/gating helpers
     │   ├── dbus.rs           zbus proxies (Daemon1, Device1), dict converters, per-device signal dispatch
     │   ├── mock.rs           MockBackend (feature `mock`)
     │   └── mock_data.rs      deterministic fake contacts/threads/photos + cairo→PNG rendering
-    ├── models/               DeviceObject (+typed signals), Conversation/Transfer/MediaItem/Notification objects
+    ├── models/               DeviceObject (+typed signals), Conversation/Transfer/MediaItem/Notification/CallLog objects
     ├── widgets/
-    │   ├── device_page.rs    AdwViewStack Overview/Messages/Photos/Files, switcher ↔ bottom bar, file drop target
+    │   ├── device_page.rs    AdwViewStack Overview/Messages/Calls/Photos/Files, switcher ↔ bottom bar, call banner, file drop target
+    │   ├── calls_view.rs     Calls tab: Bluetooth status, call log (day headers, infinite scroll), dialer; Recents/Keypad toggle when narrow
+    │   ├── dialer.rs, call_log_row.rs, bt_status_row.rs
     │   ├── overview_page.rs  status header (battery, SIM, Wi-Fi), pairing card, phone controls, notifications
     │   ├── media_card.rs     now playing: art, transport, seek, music volume
     │   ├── messages_view.rs  thread list + search, nested split view
@@ -79,7 +91,7 @@ crates/tether-gtk/
     │   ├── photo_tile.rs, file_provider.rs (deferred text/uri-list provider)
     │   ├── files_view.rs, transfer_row.rs
     │   └── device_row.rs, notification_row.rs, qr_paintable.rs
-    ├── dialogs/              qr, add_address, preferences, app_settings, file_offer, image_viewer
+    ├── dialogs/              qr, add_address, preferences, app_settings, file_offer, image_viewer, bt_pairing
     └── tray.rs               ksni Tray (feature `tray`)
 ```
 
@@ -115,6 +127,24 @@ crates/tether-gtk/
   inline reply entry for the first `remote_input` action, dismiss (×) →
   `DismissNotification`. `ReplyRequested(key)` presents the window, selects
   the device and focuses that row's entry.
+* **Calls (M3).** Call state lives in the device snapshot (`Calls` property,
+  `CallStateChanged`); `DeviceObject` re-emits `calls-changed`,
+  `call-log-changed`, `bluetooth-pairing` and `call-command-failed`. `CallUi`
+  (`calls/mod.rs`) reconciles windows on every change: `IncomingCall` (or a
+  ringing call seen in the list) opens the banner; the banner closes when the
+  call leaves `ringing`, whichever side answered (banner, phone, or the
+  daemon's notification action); a call that rang here or was dialed here
+  opens the in-call window once it connects. Answer on PC / on phone follows
+  `BtState` and `CallAudioOnPc` (an explicit `SetCallAudio` is sent only when
+  the daemon's automatic routing would pick the other target). The Calls tab,
+  dialer, call log and Bluetooth row are gated on the `calls`, `calls.dial`,
+  `calllog` and `bluetooth` capabilities. `MarkCallsSeen` runs while the Calls
+  tab is visible in a focused window. The call log keeps every fetched page
+  in memory, merges by id (`before_ms` is inclusive) and reconciles the list
+  store in place so scrolling is stable while older pages stream in. No
+  in-call keypad: Android does not let non-dialer apps send DTMF (ADR-0015);
+  the in-call window explains this instead. On X11 the banner is kept above
+  other windows and placed top-right through `wmctrl` when installed.
 * **Settings.** UI-only settings (`show_tray`, window geometry) live in
   `$XDG_CONFIG_HOME/tether/gtk.toml`; no GSettings schema is needed.
   "Start Tether in background at login" writes
@@ -134,8 +164,11 @@ cargo clippy -p tether-gtk --features mock -- -D warnings
 cargo test   -p tether-gtk --features mock
 ```
 
-Unit tests cover the notification-dict conversion, device property merging,
-status-line / battery-icon formatting, address validation and QR encoding.
+Unit tests cover the notification/message/call/call-log dict conversion,
+device property merging, status-line / battery-icon formatting, address
+validation, QR encoding, call-log merge/de-duplication and list reconciling,
+call timers/durations, capability gating, contact matching in the dialer and
+passkey formatting.
 The UI itself is exercised with `--mock`; the window is adaptive down to
 360 px (the split view collapses below 640 px).
 

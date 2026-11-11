@@ -440,6 +440,14 @@ impl MessagesView {
         imp.split.set_show_content(true);
     }
 
+    /// Start a new message with `address` as the first recipient.
+    pub fn start_new_to(&self, address: &str) {
+        self.start_new();
+        if let Some(c) = self.imp().conversation.get() {
+            c.add_recipient_address(address);
+        }
+    }
+
     /// The thread currently on screen, if the conversation pane is showing.
     pub fn visible_thread(&self) -> Option<String> {
         let imp = self.imp();

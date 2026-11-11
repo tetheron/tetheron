@@ -12,13 +12,20 @@
 //!
 //! Every type below is the typed form of a D-Bus property, method argument,
 //! return value or signal from `docs/dbus-api.md`, Milestone 1 and the
-//! "Milestone 2 additions" section. Field names follow the dict keys.
+//! "Milestone 2 additions" and "Milestone 3 additions (calls)" sections
+//! (the call types live in [`calls`]). Field names follow the dict keys.
 
 use std::collections::BTreeMap;
 use std::fmt;
 
 use async_trait::async_trait;
 
+pub use calls::{
+    AudioTarget, BtPairingStage, BtState, Call, CallAudio, CallCaps, CallDirection, CallLogEntry,
+    CallLogType, CallRoute, CallStatus,
+};
+
+pub mod calls;
 pub mod dbus;
 #[cfg(feature = "mock")]
 pub mod mock;
@@ -276,6 +283,20 @@ pub struct DeviceSnapshot {
     pub ringing: bool,
     /// Last text received from the phone's clipboard.
     pub last_clipboard: String,
+    // --- Milestone 3: calls ---
+    /// Current calls; empty when idle.
+    pub calls: Vec<Call>,
+    /// Phone can answer/reject/hang up.
+    pub can_control_calls: bool,
+    /// Phone can place calls.
+    pub can_dial: bool,
+    /// The phone's BlueZ address if known.
+    pub bt_address: String,
+    pub bt_state: BtState,
+    /// Where call audio currently plays.
+    pub call_audio: CallAudio,
+    /// Unseen missed calls (desktop-local).
+    pub missed_calls: u32,
 }
 
 impl DeviceSnapshot {
@@ -349,6 +370,12 @@ pub struct DaemonInfo {
     pub clipboard_sync: ClipboardSyncMode,
     /// Desktop notification for new incoming messages.
     pub message_notifications: bool,
+    /// Route call audio to the PC automatically on answer.
+    pub call_audio_on_pc: bool,
+    /// Play a ringtone on the PC for incoming calls.
+    pub call_ringtone: bool,
+    /// Pause desktop MPRIS players while ringing/in call.
+    pub pause_media_on_call: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -924,6 +951,38 @@ pub enum BackendEvent {
         device_id: String,
         thread_id: String,
     },
+    /// `CallStateChanged`: the full current call list.
+    CallStateChanged {
+        device_id: String,
+        calls: Vec<Call>,
+    },
+    CallCommandFailed {
+        device_id: String,
+        request_id: String,
+        error: String,
+    },
+    /// Emitted once per ringing call: show the banner.
+    IncomingCall {
+        device_id: String,
+        call: Call,
+    },
+    /// Call log changed on the phone; re-query the newest page.
+    CallLogChanged {
+        device_id: String,
+    },
+    /// Guided Bluetooth pairing progress; at `confirm` the detail is the passkey.
+    BluetoothPairing {
+        device_id: String,
+        stage: BtPairingStage,
+        detail: String,
+    },
+    /// The user picked "Call back" (or similar) on one of the daemon's call
+    /// notifications: open the dialer with this number. Not in the documented
+    /// API; produced from `ReplyRequested("call:<number>")` (see dbus.rs).
+    CallBackRequested {
+        device_id: String,
+        number: String,
+    },
 }
 
 impl fmt::Display for BackendEvent {
@@ -1031,6 +1090,24 @@ impl fmt::Display for BackendEvent {
                 device_id,
                 thread_id,
             } => write!(f, "MessageReplyRequested({device_id}, {thread_id})"),
+            Self::CallStateChanged { device_id, calls } => {
+                write!(f, "CallStateChanged({device_id}, {} calls)", calls.len())
+            }
+            Self::CallCommandFailed {
+                device_id,
+                request_id,
+                error,
+            } => write!(f, "CallCommandFailed({device_id}, {request_id}, {error})"),
+            Self::IncomingCall { device_id, call } => {
+                write!(f, "IncomingCall({device_id}, {})", call.id)
+            }
+            Self::CallLogChanged { device_id } => write!(f, "CallLogChanged({device_id})"),
+            Self::BluetoothPairing {
+                device_id, stage, ..
+            } => write!(f, "BluetoothPairing({device_id}, {})", stage.as_str()),
+            Self::CallBackRequested { device_id, .. } => {
+                write!(f, "CallBackRequested({device_id})")
+            }
         }
     }
 }
@@ -1188,6 +1265,39 @@ pub trait Backend: Send + Sync {
     /// Returns the request id; [`BackendEvent::MediaDeleted`] reports the outcome.
     async fn delete_media(&self, device_id: &str, ids: &[String]) -> Result<String>;
     async fn get_albums(&self, device_id: &str) -> Result<Vec<String>>;
+
+    // --- org.tether.Device1: calls (M3) -----------------------------------------
+
+    async fn answer_call(&self, device_id: &str, call_id: &str) -> Result<()>;
+    async fn reject_call(&self, device_id: &str, call_id: &str) -> Result<()>;
+    async fn hang_up_call(&self, device_id: &str, call_id: &str) -> Result<()>;
+    async fn silence_call(&self, device_id: &str, call_id: &str) -> Result<()>;
+    /// Returns the request id; failures arrive as [`BackendEvent::CallCommandFailed`].
+    async fn dial(&self, device_id: &str, number: &str, sub_id: i32) -> Result<String>;
+    async fn set_call_muted(&self, device_id: &str, call_id: &str, muted: bool) -> Result<()>;
+    async fn set_call_audio(
+        &self,
+        device_id: &str,
+        call_id: &str,
+        target: AudioTarget,
+    ) -> Result<()>;
+    /// Newest first; `before_ms = 0` = newest page (inclusive, de-duplicate by id).
+    async fn get_call_log(
+        &self,
+        device_id: &str,
+        before_ms: u64,
+        limit: u32,
+    ) -> Result<Vec<CallLogEntry>>;
+    async fn mark_calls_seen(&self, device_id: &str) -> Result<()>;
+    async fn pair_bluetooth(&self, device_id: &str) -> Result<()>;
+    async fn connect_bluetooth(&self, device_id: &str) -> Result<()>;
+    async fn disconnect_bluetooth(&self, device_id: &str) -> Result<()>;
+
+    // --- org.tether.Daemon1: call settings (M3) ----------------------------------
+
+    async fn set_call_audio_on_pc(&self, enabled: bool) -> Result<()>;
+    async fn set_call_ringtone(&self, enabled: bool) -> Result<()>;
+    async fn set_pause_media_on_call(&self, enabled: bool) -> Result<()>;
 
     // --- service lifecycle -------------------------------------------------
 

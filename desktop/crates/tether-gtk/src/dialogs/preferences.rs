@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Preferences: daemon settings (name, discoverable, desktop notifications,
-//! message notifications, download folder, auto-accept, clipboard sync) and
-//! desktop integration (autostart, tray).
+//! message notifications, download folder, auto-accept, clipboard sync,
+//! calls) and desktop integration (autostart, tray).
 
 use std::cell::Cell;
 
@@ -34,6 +34,10 @@ mod imp {
         pub notifications_group: adw::PreferencesGroup,
         pub files_group: adw::PreferencesGroup,
         pub clipboard_group: adw::PreferencesGroup,
+        pub calls_group: adw::PreferencesGroup,
+        pub call_audio_row: adw::SwitchRow,
+        pub ringtone_row: adw::SwitchRow,
+        pub pause_media_row: adw::SwitchRow,
         pub version_row: adw::ActionRow,
         /// Guard against feeding programmatic updates back to the daemon.
         pub updating: Cell<bool>,
@@ -157,6 +161,51 @@ impl PreferencesDialog {
             });
         imp.notifications_group.add(&imp.message_notifications_row);
         page.add(&imp.notifications_group);
+
+        // --- Calls -------------------------------------------------------------
+        imp.calls_group.set_title("Calls");
+        imp.call_audio_row.set_title("Answer calls on this PC");
+        imp.call_audio_row.set_subtitle(
+            "Route call audio to the PC's speakers and microphone when you answer (needs Bluetooth call audio)",
+        );
+        let dialog = self.clone();
+        imp.call_audio_row.connect_active_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let v = row.is_active();
+            dialog.call(move |b| Box::pin(async move { b.set_call_audio_on_pc(v).await }));
+        });
+        imp.calls_group.add(&imp.call_audio_row);
+
+        imp.ringtone_row.set_title("Ring on this PC");
+        imp.ringtone_row.set_subtitle(
+            "Play a ringtone here for incoming calls (not while the phone is silenced or Do not disturb is on)",
+        );
+        let dialog = self.clone();
+        imp.ringtone_row.connect_active_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let v = row.is_active();
+            dialog.call(move |b| Box::pin(async move { b.set_call_ringtone(v).await }));
+        });
+        imp.calls_group.add(&imp.ringtone_row);
+
+        imp.pause_media_row.set_title("Pause media during calls");
+        imp.pause_media_row.set_subtitle(
+            "Pause music and videos playing on this desktop while a call rings or is active, and resume afterwards",
+        );
+        let dialog = self.clone();
+        imp.pause_media_row.connect_active_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let v = row.is_active();
+            dialog.call(move |b| Box::pin(async move { b.set_pause_media_on_call(v).await }));
+        });
+        imp.calls_group.add(&imp.pause_media_row);
+        page.add(&imp.calls_group);
 
         // --- Files -----------------------------------------------------------
         imp.files_group.set_title("Files");
@@ -297,6 +346,7 @@ impl PreferencesDialog {
         imp.notifications_group.set_sensitive(available);
         imp.files_group.set_sensitive(available);
         imp.clipboard_group.set_sensitive(available);
+        imp.calls_group.set_sensitive(available);
         match info {
             Some(info) => {
                 if !imp.name_row.has_focus() {
@@ -314,6 +364,9 @@ impl PreferencesDialog {
                         info.download_dir.clone()
                     });
                 imp.auto_accept_row.set_active(info.auto_accept_files);
+                imp.call_audio_row.set_active(info.call_audio_on_pc);
+                imp.ringtone_row.set_active(info.call_ringtone);
+                imp.pause_media_row.set_active(info.pause_media_on_call);
                 let idx = ClipboardSyncMode::ALL
                     .iter()
                     .position(|m| *m == info.clipboard_sync)

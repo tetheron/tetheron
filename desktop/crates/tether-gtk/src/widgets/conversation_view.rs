@@ -1123,6 +1123,16 @@ impl ConversationView {
         }
     }
 
+    /// Add a recipient by number (new-message mode) and focus the composer.
+    pub fn add_recipient_address(&self, address: &str) {
+        self.ensure_contacts();
+        self.add_recipient(Recipient {
+            name: String::new(),
+            address: address.to_owned(),
+        });
+        self.focus_composer();
+    }
+
     fn add_recipient(&self, r: Recipient) {
         let imp = self.imp();
         let address = r.address.trim().to_owned();

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Content page for one device: a header bar with the Overview / Messages /
-//! Photos / Files switcher, an `AdwViewStack` with the four views, a bottom
-//! `AdwViewSwitcherBar` when narrow (via `AdwBreakpointBin`), and a drop
+//! Calls / Photos / Files switcher, an `AdwViewStack` with the views, a
+//! bottom `AdwViewSwitcherBar` when narrow (via `AdwBreakpointBin`), an
+//! `AdwBanner` while a call is live (reopens the in-call window), and a drop
 //! target that sends dropped files to the phone.
 
 use std::cell::{OnceCell, RefCell};
@@ -12,13 +13,14 @@ use gtk::{gdk, glib};
 
 use crate::application::TetherApplication;
 use crate::models::DeviceObject;
-use crate::widgets::{FilesView, MessagesView, OverviewPage, PhotosView};
+use crate::widgets::{CallsView, FilesView, MessagesView, OverviewPage, PhotosView};
 
-/// The four tabs of a device page.
+/// The tabs of a device page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DeviceTab {
     Overview,
     Messages,
+    Calls,
     Photos,
     Files,
 }
@@ -28,6 +30,7 @@ impl DeviceTab {
         match self {
             Self::Overview => "overview",
             Self::Messages => "messages",
+            Self::Calls => "calls",
             Self::Photos => "photos",
             Self::Files => "files",
         }
@@ -62,6 +65,8 @@ mod imp {
         pub drop_label: gtk::Label,
         pub overview: OnceCell<OverviewPage>,
         pub messages: OnceCell<MessagesView>,
+        pub calls: OnceCell<CallsView>,
+        pub call_banner: adw::Banner,
         pub photos: OnceCell<PhotosView>,
         pub files: OnceCell<FilesView>,
         pub handlers: RefCell<Vec<glib::SignalHandlerId>>,
@@ -136,6 +141,19 @@ impl DevicePage {
 
         imp.stack.set_vexpand(true);
         imp.toolbar.add_top_bar(&imp.header);
+        imp.call_banner.set_revealed(false);
+        imp.call_banner.add_css_class("call-banner-bar");
+        let page = self.clone();
+        imp.call_banner.connect_button_clicked(move |_| {
+            let app = TetherApplication::default();
+            let dev = page.device_object();
+            if crate::backend::calls::in_call(&dev.calls()) {
+                app.open_in_call(&dev);
+            } else {
+                app.call_ui().present_banner(&app, &dev);
+            }
+        });
+        imp.toolbar.add_top_bar(&imp.call_banner);
         imp.toolbar.set_content(Some(&imp.stack));
         imp.toolbar.add_bottom_bar(&imp.switcher_bar);
 
@@ -224,6 +242,7 @@ impl DevicePage {
         let imp = self.imp();
         let overview = OverviewPage::new(device);
         let messages = MessagesView::new(device);
+        let calls = CallsView::new(device);
         let photos = PhotosView::new(device);
         let files = FilesView::new(device);
 
@@ -241,6 +260,8 @@ impl DevicePage {
             "chat-message-new-symbolic",
         );
         p.set_use_underline(false);
+        imp.stack
+            .add_titled_with_icon(&calls, Some("calls"), "Calls", "call-start-symbolic");
         imp.stack.add_titled_with_icon(
             &photos,
             Some("photos"),
@@ -252,6 +273,7 @@ impl DevicePage {
 
         imp.overview.set(overview).expect("fresh page");
         imp.messages.set(messages).expect("fresh page");
+        imp.calls.set(calls).expect("fresh page");
         imp.photos.set(photos).expect("fresh page");
         imp.files.set(files).expect("fresh page");
 
@@ -260,12 +282,31 @@ impl DevicePage {
             if let Some(page) = weak.upgrade() {
                 match pspec.name() {
                     "name" | "model" | "manufacturer" | "os-version" | "connected" | "paired"
-                    | "unread-messages" | "status-line" => page.refresh(),
+                    | "unread-messages" | "status-line" | "missed-calls" => page.refresh(),
                     _ => {}
                 }
             }
         });
         imp.handlers.borrow_mut().push(id);
+
+        let weak = self.downgrade();
+        let id = device.connect_calls_changed(move |_| {
+            if let Some(page) = weak.upgrade() {
+                page.refresh_call_banner();
+            }
+        });
+        imp.handlers.borrow_mut().push(id);
+        // The banner shows a running timer.
+        let weak = self.downgrade();
+        glib::timeout_add_local(std::time::Duration::from_secs(1), move || {
+            let Some(page) = weak.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            if page.imp().call_banner.is_revealed() && page.is_mapped() {
+                page.refresh_call_banner();
+            }
+            glib::ControlFlow::Continue
+        });
 
         let weak = self.downgrade();
         imp.stack.connect_visible_child_notify(move |_| {
@@ -293,6 +334,13 @@ impl DevicePage {
             page.set_badge_number(unread);
             page.set_needs_attention(unread > 0);
         }
+        if let Some(c) = imp.calls.get() {
+            let page = imp.stack.page(c);
+            page.set_visible(dev.call_caps().tab());
+            let missed = dev.missed_calls();
+            page.set_badge_number(missed);
+            page.set_needs_attention(missed > 0);
+        }
         if let Some(p) = imp.photos.get() {
             imp.stack.page(p).set_visible(can("photos"));
         }
@@ -306,6 +354,32 @@ impl DevicePage {
             }
         }
         self.update_switcher_visibility();
+        self.refresh_call_banner();
+    }
+
+    /// "On a call with Ada · 3:21 [Return to call]" while a call is live.
+    fn refresh_call_banner(&self) {
+        let imp = self.imp();
+        let dev = self.device_object();
+        let calls = dev.calls();
+        let summary = if dev.call_caps().calls {
+            crate::calls::call_summary(&calls, true)
+        } else {
+            None
+        };
+        match summary {
+            Some(text) => {
+                imp.call_banner.set_title(&glib::markup_escape_text(&text));
+                imp.call_banner
+                    .set_button_label(Some(if crate::backend::calls::in_call(&calls) {
+                        "Return to Call"
+                    } else {
+                        "Show"
+                    }));
+                imp.call_banner.set_revealed(true);
+            }
+            None => imp.call_banner.set_revealed(false),
+        }
     }
 
     fn visible_tab_count(&self) -> u32 {
@@ -331,15 +405,26 @@ impl DevicePage {
 
     /// Called by the window whenever this page becomes the visible one.
     pub fn shown(&self) {
+        // Capabilities may have changed without a property notify.
+        self.refresh();
         self.tab_shown();
     }
 
-    /// The window regained focus: let the visible view mark threads read.
+    /// The window regained focus: let the visible view mark threads read /
+    /// missed calls seen.
     pub fn window_focused(&self) {
-        if let Some(m) = self.imp().messages.get() {
-            if self.imp().stack.visible_child_name().as_deref() == Some("messages") {
-                m.window_focused();
+        match self.imp().stack.visible_child_name().as_deref() {
+            Some("messages") => {
+                if let Some(m) = self.imp().messages.get() {
+                    m.window_focused();
+                }
             }
+            Some("calls") => {
+                if let Some(c) = self.imp().calls.get() {
+                    c.shown();
+                }
+            }
+            _ => {}
         }
     }
 
@@ -351,12 +436,35 @@ impl DevicePage {
                     m.shown();
                 }
             }
+            Some("calls") => {
+                if let Some(c) = imp.calls.get() {
+                    c.shown();
+                }
+            }
             Some("photos") => {
                 if let Some(p) = imp.photos.get() {
                     p.shown();
                 }
             }
             _ => {}
+        }
+    }
+
+    /// Show the Calls tab; with a number, put it in the dialer.
+    pub fn show_calls(&self, number: Option<&str>) {
+        self.show_tab(DeviceTab::Calls);
+        if let Some(c) = self.imp().calls.get() {
+            if number.is_some() {
+                c.show_dialer(number);
+            }
+        }
+    }
+
+    /// New message to `number` in the Messages tab.
+    pub fn compose_to(&self, number: &str) {
+        self.show_tab(DeviceTab::Messages);
+        if let Some(m) = self.imp().messages.get() {
+            m.start_new_to(number);
         }
     }
 
