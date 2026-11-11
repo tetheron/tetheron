@@ -91,7 +91,8 @@ class ClipboardFeature(private val context: Context, private val settings: Setti
             TLog.i(TAG, "READ_LOGS not granted; background clipboard sync off (adb shell pm grant ${context.packageName} android.permission.READ_LOGS)")
             return
         }
-        val needle = "Denied clipboard access to ${context.packageName}"
+        // AOSP logs "Denied clipboard access to <pkg>", Android 14+/One UI "Denying clipboard access to <pkg>,".
+        val needle = "clipboard access to ${context.packageName}"
         while (scope.isActive) {
             var process: Process? = null
             try {
@@ -119,6 +120,7 @@ class ClipboardFeature(private val context: Context, private val settings: Setti
         val now = SystemClock.elapsedRealtime()
         if (now - lastFlashAt < 500) return
         lastFlashAt = now
+        TLog.d(TAG, "clipboard changed in background; reading it")
         if (!android.provider.Settings.canDrawOverlays(context)) {
             TLog.d(TAG, "clipboard changed in background but SYSTEM_ALERT_WINDOW is not allowed")
             return
