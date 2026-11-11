@@ -179,6 +179,10 @@ Desktop: BlueZ D-Bus (`org.bluez.Adapter1/Device1/Agent1`): guided pairing flow 
 
 Risks: HFP role negotiation (ensure PipeWire takes HF role, phone AG; disable `hfp_ag` role in WirePlumber config if conflicting), SCO/mSBC quality on specific adapters, Samsung audio routing to BT only when BT is "active for calls" (user guidance). Verification: call from another phone → banner within 1 s → answer on PC → two-way audio through PC → hangup on PC; outgoing dial from desktop; missed call appears in log and as notification; transfer to phone mid-call.
 
+### Milestone 3 status (2026-11-11, in verification)
+
+Built on all three stacks (contract `1910c34`, Android `4470b82`, desktop `bbdbf4f`, GTK `c98c57f`). Tests: desktop 131 passing, Android 84; clippy clean on stable 1.99. Verified on the A55: `calls`/`calls.dial`/`calllog`/`bluetooth` negotiated, call log synced with contact names, Bluetooth state reported. Pending a human: real incoming/outgoing calls (checklist `docs/testing-m3.md` K1–K7), Bluetooth pairing and HFP audio on the PC (B1–B6), the PipeWire profile name (`audio-gateway` vs `headset-head-unit`) on real hardware, One UI call-companion binding via `telecom add-or-remove-call-companion-app`.
+
 ## Milestone 4 — Enhanced tier via adb (mirroring, app streaming, audio, grants)
 
 Deliverable: one-time "Enhanced setup" on phone (Developer options → Wireless Debugging; Samsung Auto Blocker off) + desktop-driven `adb pair`; thereafter desktop launches our shell helper whenever the phone is reachable and unlocks: whole-screen mirroring with input, per-app streaming windows, phone audio to PC, clipboard phone→PC, auto-grants (notification access, `RECEIVE_SENSITIVE_NOTIFICATIONS`, battery whitelist, `MANAGE_EXTERNAL_STORAGE`), screen-off-while-mirroring, phone as webcam.
