@@ -165,7 +165,13 @@ impl NotificationRow {
             .set_orientation(gtk::Orientation::Horizontal);
         imp.actions_box.set_spacing(6);
         imp.actions_box.set_margin_start(52);
-        outer.append(&imp.actions_box);
+        // Several action buttons must not widen the row: scroll them instead.
+        let actions_scroller = gtk::ScrolledWindow::builder()
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .child(&imp.actions_box)
+            .build();
+        outer.append(&actions_scroller);
 
         imp.reply_box.set_orientation(gtk::Orientation::Horizontal);
         imp.reply_box.set_spacing(6);

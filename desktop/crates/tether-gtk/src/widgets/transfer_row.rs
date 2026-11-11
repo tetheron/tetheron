@@ -104,7 +104,7 @@ impl TransferRow {
         imp.subtitle.add_css_class("caption");
         texts.append(&imp.subtitle);
         imp.progress.set_valign(gtk::Align::Center);
-        imp.progress.add_css_class("osd");
+        imp.progress.set_hexpand(true);
         texts.append(&imp.progress);
         outer.append(&texts);
 

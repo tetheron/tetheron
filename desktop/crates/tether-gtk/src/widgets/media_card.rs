@@ -266,7 +266,7 @@ impl MediaCard {
         imp.volume_box.append(&imp.volume_icon);
         imp.volume.set_orientation(gtk::Orientation::Horizontal);
         imp.volume.set_draw_value(false);
-        imp.volume.set_size_request(140, -1);
+        imp.volume.set_size_request(100, -1);
         imp.volume.set_tooltip_text(Some("Phone media volume"));
         let card_ref = self.clone();
         imp.volume.connect_value_changed(move |s| {

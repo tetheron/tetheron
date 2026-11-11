@@ -21,7 +21,7 @@ cargo run -p tether-gtk -- --background             # start hidden; tray icon on
 
 | Flag | Effect |
 |---|---|
-| `--mock` | Use `MockBackend` (needs cargo feature `mock`): two fake devices, battery drain, periodic notifications, a scripted incoming pair request after ~8 s and a `ReplyRequested` after ~30 s. |
+| `--mock` | Use `MockBackend` (needs cargo feature `mock`, app id `org.tether.Tether.Mock` so it runs beside the real app): two fake devices, battery drain, periodic notifications, a pair request at ~8 s, `ReplyRequested` at ~30 s (notification) and ~50 s (`thread:<id>`), 20 SMS/MMS threads, 40 contacts, a playing media session, volumes, dual SIM/Wi-Fi, a 300-item photo index with generated thumbnails, progressing transfers, an incoming file at ~14 s, an incoming message every 25 s, phone clipboard pushes at ~45 s. A body containing "fail" makes a send fail. Generated PNGs live in `$TMPDIR/tether-mock-<pid>/`. |
 | `--background` | Do not show the window on first activation; hold the process alive (tray). Used by the autostart entry. |
 
 A second `tether` launch while one is running just presents the existing
@@ -61,23 +61,25 @@ crates/tether-gtk/
     ├── window.rs             TetherWindow: NavigationSplitView, sidebar, per-device pages, pairing prompts
     ├── config.rs             $XDG_CONFIG_HOME/tether/gtk.toml + autostart .desktop
     ├── util.rs               status lines, battery icons, relative time
+    ├── clipboard.rs          ADR-0013 clipboard sync (GDK watch, loop guard, Wayland fallback notification/toast)
     ├── backend/
-    │   ├── mod.rs            Backend trait, DeviceSnapshot, Notification, BackendEvent
-    │   ├── dbus.rs           zbus proxies (Daemon1, Device1), DbusBackend + watcher tasks
-    │   └── mock.rs           MockBackend (feature `mock`)
-    ├── models/
-    │   ├── device.rs         DeviceObject (GObject w/ properties + notification ListStore)
-    │   └── notification.rs   NotificationObject
+    │   ├── mod.rs            Backend trait + typed models for every M1/M2 D-Bus member, BackendEvent
+    │   ├── dbus.rs           zbus proxies (Daemon1, Device1), dict converters, per-device signal dispatch
+    │   ├── mock.rs           MockBackend (feature `mock`)
+    │   └── mock_data.rs      deterministic fake contacts/threads/photos + cairo→PNG rendering
+    ├── models/               DeviceObject (+typed signals), Conversation/Transfer/MediaItem/Notification objects
     ├── widgets/
-    │   ├── device_row.rs     sidebar AdwActionRow
-    │   ├── device_page.rs    header, battery, pairing card, buttons, notification list
-    │   ├── notification_row.rs  icon, texts, actions, reply entry, open-on-phone, dismiss
-    │   └── qr_paintable.rs   GdkPaintable drawing the QR with colour nodes (crisp at any scale)
-    ├── dialogs/
-    │   ├── qr.rs             GeneratePairingQr / CancelPairingQr, auto-close on PairingFinished
-    │   ├── add_address.rs    AddManualAddress
-    │   ├── preferences.rs    SelfName, Discoverable, ShowDesktopNotifications, autostart, tray
-    │   └── app_settings.rs   Get/SetAppNotificationSettings per device
+    │   ├── device_page.rs    AdwViewStack Overview/Messages/Photos/Files, switcher ↔ bottom bar, file drop target
+    │   ├── overview_page.rs  status header (battery, SIM, Wi-Fi), pairing card, phone controls, notifications
+    │   ├── media_card.rs     now playing: art, transport, seek, music volume
+    │   ├── messages_view.rs  thread list + search, nested split view
+    │   ├── conversation_view.rs  bubbles, day separators, infinite scroll, new-message recipients
+    │   ├── message_bubble.rs, composer.rs, thread_row.rs, avatar.rs
+    │   ├── photos_view.rs    GridView, filters, selection, open/save/copy/delete, drag-out
+    │   ├── photo_tile.rs, file_provider.rs (deferred text/uri-list provider)
+    │   ├── files_view.rs, transfer_row.rs
+    │   └── device_row.rs, notification_row.rs, qr_paintable.rs
+    ├── dialogs/              qr, add_address, preferences, app_settings, file_offer, image_viewer
     └── tray.rs               ksni Tray (feature `tray`)
 ```
 

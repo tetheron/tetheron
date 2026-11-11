@@ -885,7 +885,7 @@ impl MockBackend {
                             ][(tick / 25 % 4) as usize],
                             tick / 25
                         );
-                        let id = st.next_id("msg");
+                        let id = st.next_id("live-msg");
                         let sender_name = if conv.is_group() {
                             st.contact_for(&conv.addresses[0])
                                 .map(|c| c.display_name.clone())
@@ -1432,7 +1432,7 @@ impl Backend for MockBackend {
             });
             let (thread_id, new_thread) = match existing {
                 Some(c) => (c.thread_id.clone(), false),
-                None => (st.next_id("thread"), true),
+                None => (st.next_id("live-thread"), true),
             };
             if new_thread {
                 let display_name = st.display_name_for(addresses);
@@ -1489,7 +1489,7 @@ impl Backend for MockBackend {
                 })
                 .collect();
             let request_id = st.next_id("req");
-            let id = st.next_id("msg");
+            let id = st.next_id("live-msg");
             let message = Message {
                 id,
                 thread_id: thread_id.clone(),

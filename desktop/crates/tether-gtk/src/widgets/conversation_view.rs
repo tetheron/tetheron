@@ -141,6 +141,9 @@ impl ConversationView {
 
         // --- Header --------------------------------------------------------
         let header = adw::HeaderBar::new();
+        // Nested inside the device page header: no second set of window buttons.
+        header.set_show_start_title_buttons(false);
+        header.set_show_end_title_buttons(false);
         header.set_title_widget(Some(&imp.header_title));
         let av = adw::Avatar::new(28, None, true);
         header.pack_start(&av);
@@ -164,7 +167,14 @@ impl ConversationView {
             .set_orientation(gtk::Orientation::Horizontal);
         imp.recipient_chips.set_spacing(4);
         imp.recipient_chips.set_valign(gtk::Align::Center);
-        imp.recipient_bar.append(&imp.recipient_chips);
+        let chips_scroller = gtk::ScrolledWindow::builder()
+            .vscrollbar_policy(gtk::PolicyType::Never)
+            .hscrollbar_policy(gtk::PolicyType::External)
+            .propagate_natural_width(true)
+            .max_content_width(420)
+            .child(&imp.recipient_chips)
+            .build();
+        imp.recipient_bar.append(&chips_scroller);
         imp.recipient_entry.set_hexpand(true);
         imp.recipient_entry
             .set_placeholder_text(Some("Name or number — add several for a group MMS"));
@@ -183,6 +193,7 @@ impl ConversationView {
         imp.suggestions_list
             .set_selection_mode(gtk::SelectionMode::None);
         imp.suggestions_list.add_css_class("suggestions");
+        imp.suggestions_list.set_size_request(340, -1);
         let sug_scroller = gtk::ScrolledWindow::builder()
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
@@ -532,6 +543,7 @@ impl ConversationView {
                         view.insert_message(m);
                     }
                     view.scroll_to_bottom();
+                    view.scroll_to_bottom_soon();
                     view.maybe_mark_read();
                 }
                 Err(e) => {
@@ -597,6 +609,17 @@ impl ConversationView {
         });
     }
 
+    /// Scroll to the end once the new rows have been allocated.
+    fn scroll_to_bottom_soon(&self) {
+        let weak = self.downgrade();
+        glib::timeout_add_local_once(std::time::Duration::from_millis(60), move || {
+            if let Some(v) = weak.upgrade() {
+                v.imp().stick_bottom.set(true);
+                v.scroll_to_bottom();
+            }
+        });
+    }
+
     fn scroll_to_bottom(&self) {
         let adj = self.imp().scroller.vadjustment();
         adj.set_value((adj.upper() - adj.page_size()).max(0.0));
@@ -654,6 +677,7 @@ impl ConversationView {
 
     fn remove_message(&self, id: &str) {
         let imp = self.imp();
+        debug!(id, "conversation: remove bubble");
         let Some(bubble) = imp.bubbles.borrow_mut().remove(id) else {
             return;
         };
@@ -671,6 +695,7 @@ impl ConversationView {
 
     fn on_message_added(&self, m: &Message) {
         let imp = self.imp();
+        debug!(id = %m.id, thread = %m.thread_id, open = ?self.thread_id(), kind = m.kind.as_str(), "conversation: message added");
         if imp.compose_mode.get() {
             return;
         }
@@ -699,6 +724,7 @@ impl ConversationView {
         self.insert_message(m);
         if was_bottom || m.kind.is_outgoing() {
             imp.stick_bottom.set(true);
+            self.scroll_to_bottom_soon();
         }
         if m.kind == MessageType::Inbox {
             self.maybe_mark_read();
@@ -955,6 +981,7 @@ impl ConversationView {
         };
         imp.stick_bottom.set(true);
         self.insert_message(&m);
+        self.scroll_to_bottom_soon();
         if let Some(bubble) = imp.bubbles.borrow().get(&m.id).cloned() {
             imp.pending
                 .borrow_mut()
@@ -1102,6 +1129,11 @@ impl ConversationView {
         if address.is_empty() {
             return;
         }
+        if r.name.is_empty() && !looks_like_address(&address) {
+            TetherApplication::default()
+                .toast(&format!("“{address}” is not a phone number or contact"));
+            return;
+        }
         let norm = util::normalize_address(&address);
         if imp
             .recipients
@@ -1182,5 +1214,31 @@ impl ConversationView {
             false,
             glib::closure_local!(move |v: Self, id: String| f(&v, &id)),
         )
+    }
+}
+
+/// A phone number (at least three digits, only dialling characters) or an e-mail address.
+fn looks_like_address(s: &str) -> bool {
+    if s.contains('@') {
+        return s.split('@').all(|p| !p.is_empty()) && !s.contains(char::is_whitespace);
+    }
+    let digits = s.chars().filter(|c| c.is_ascii_digit()).count();
+    digits >= 3
+        && s.chars()
+            .all(|c| c.is_ascii_digit() || " +-().#*".contains(c))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::looks_like_address;
+
+    #[test]
+    fn recipient_validation() {
+        assert!(looks_like_address("+45 11 22 33 44"));
+        assert!(looks_like_address("112"));
+        assert!(looks_like_address("ada@example.org"));
+        assert!(!looks_like_address("Group hello"));
+        assert!(!looks_like_address("12"));
+        assert!(!looks_like_address("@x"));
     }
 }

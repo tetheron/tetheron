@@ -36,17 +36,12 @@ impl DeviceTab {
 
 /// Below this width the switcher moves to the bottom bar.
 const NARROW_PX: f64 = 600.0;
-/// Below this width even the bottom bar does not fit four tabs; a compact
-/// icon-over-label switcher replaces the header title instead.
-const TINY_PX: f64 = 470.0;
-
 /// Which switcher arrangement is active.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Layout {
     #[default]
     Wide,
     Bar,
-    Tiny,
 }
 
 mod imp {
@@ -60,7 +55,6 @@ mod imp {
         pub header: adw::HeaderBar,
         pub title_stack: gtk::Stack,
         pub switcher: adw::ViewSwitcher,
-        pub narrow_switcher: adw::ViewSwitcher,
         pub window_title: adw::WindowTitle,
         pub stack: adw::ViewStack,
         pub switcher_bar: adw::ViewSwitcherBar,
@@ -126,15 +120,15 @@ impl DevicePage {
         // --- Header with the tab switcher ---------------------------------
         imp.switcher.set_stack(Some(&imp.stack));
         imp.switcher.set_policy(adw::ViewSwitcherPolicy::Wide);
-        imp.narrow_switcher.set_stack(Some(&imp.stack));
-        imp.narrow_switcher
-            .set_policy(adw::ViewSwitcherPolicy::Narrow);
         imp.title_stack.add_named(&imp.switcher, Some("switcher"));
         imp.title_stack.add_named(&imp.window_title, Some("title"));
-        imp.title_stack
-            .add_named(&imp.narrow_switcher, Some("narrow-switcher"));
+
         imp.title_stack
             .set_transition_type(gtk::StackTransitionType::Crossfade);
+        // Size to the visible child only, or the wide switcher's width would
+        // become the header's minimum.
+        imp.title_stack.set_hhomogeneous(false);
+        imp.title_stack.set_interpolate_size(true);
         imp.header.set_title_widget(Some(&imp.title_stack));
 
         imp.switcher_bar.set_stack(Some(&imp.stack));
@@ -169,30 +163,23 @@ impl DevicePage {
         imp.overlay.add_overlay(&imp.drop_hint);
         self.set_child(Some(&imp.overlay));
 
-        // Narrow layout: title in the header, switcher at the bottom. Tiny
-        // layout: compact switcher in the header, no bottom bar. Breakpoints
-        // are evaluated in order of addition; the last matching one wins.
-        for (width, layout, fallback) in [
-            (NARROW_PX, Layout::Bar, Layout::Wide),
-            (TINY_PX, Layout::Tiny, Layout::Bar),
-        ] {
-            let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
-                adw::BreakpointConditionLengthType::MaxWidth,
-                width,
-                adw::LengthUnit::Px,
-            ));
-            let page = self.clone();
-            bp.connect_apply(move |_| {
-                page.imp().layout.set(layout);
-                page.update_switcher_visibility();
-            });
-            let page = self.clone();
-            bp.connect_unapply(move |_| {
-                page.imp().layout.set(fallback);
-                page.update_switcher_visibility();
-            });
-            self.add_breakpoint(bp);
-        }
+        // Narrow layout: title in the header, switcher at the bottom.
+        let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            NARROW_PX,
+            adw::LengthUnit::Px,
+        ));
+        let page = self.clone();
+        bp.connect_apply(move |_| {
+            page.imp().layout.set(Layout::Bar);
+            page.update_switcher_visibility();
+        });
+        let page = self.clone();
+        bp.connect_unapply(move |_| {
+            page.imp().layout.set(Layout::Wide);
+            page.update_switcher_visibility();
+        });
+        self.add_breakpoint(bp);
 
         // --- Drop target: files → phone -----------------------------------------
         let target = gtk::DropTarget::new(gdk::FileList::static_type(), gdk::DragAction::COPY);
@@ -334,13 +321,11 @@ impl DevicePage {
         let imp = self.imp();
         let multi = self.visible_tab_count() > 1;
         let layout = imp.layout.get();
-        imp.switcher_bar
-            .set_reveal(multi && layout == Layout::Bar);
+        imp.switcher_bar.set_reveal(multi && layout != Layout::Wide);
         imp.title_stack
             .set_visible_child_name(match (multi, layout) {
                 (false, _) | (true, Layout::Bar) => "title",
                 (true, Layout::Wide) => "switcher",
-                (true, Layout::Tiny) => "narrow-switcher",
             });
     }
 

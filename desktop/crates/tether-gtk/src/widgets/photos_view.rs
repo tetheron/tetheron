@@ -156,8 +156,11 @@ impl PhotosView {
         let kinds_scroller = gtk::ScrolledWindow::builder()
             .vscrollbar_policy(gtk::PolicyType::Never)
             .hscrollbar_policy(gtk::PolicyType::External)
+            .propagate_natural_width(true)
             .child(&kinds)
             .build();
+        kinds_scroller.set_hexpand(true);
+        kinds_scroller.set_halign(gtk::Align::Start);
         toolbar.append(&kinds_scroller);
 
         imp.album_dropdown
@@ -322,25 +325,30 @@ impl PhotosView {
             actions.add_action(&action);
         }
         self.insert_action_group("photos", Some(&actions));
-        for (label, action, tip) in [
+        // Icon buttons keep the bar narrow enough for phone-width windows.
+        for (icon, action, tip) in [
             (
-                "Open",
+                "document-open-symbolic",
                 "photos.open",
-                "Download and open with the default application",
+                "Open — download and open with the default application",
             ),
-            ("Save as…", "photos.save", "Download and save a copy"),
-            ("Copy", "photos.copy", "Copy to the clipboard"),
+            (
+                "document-save-symbolic",
+                "photos.save",
+                "Save as… — download and save a copy",
+            ),
+            ("edit-copy-symbolic", "photos.copy", "Copy to the clipboard"),
         ] {
-            let b = gtk::Button::with_label(label);
+            let b = gtk::Button::from_icon_name(icon);
             b.set_action_name(Some(action));
             b.set_tooltip_text(Some(tip));
             imp.action_bar.pack_end(&b);
         }
-        let del = gtk::Button::with_label("Delete");
+        let del = gtk::Button::from_icon_name("user-trash-symbolic");
         del.set_action_name(Some("photos.delete"));
         del.add_css_class("destructive-action");
         del.set_tooltip_text(Some("Delete from the phone"));
-        imp.action_bar.pack_end(&del);
+        imp.action_bar.pack_start(&del);
         imp.action_bar.set_revealed(false);
         toolbar_view.add_bottom_bar(&imp.action_bar);
 
@@ -393,6 +401,28 @@ impl PhotosView {
             menu.popup();
         });
         tile.add_controller(click);
+
+        // Selection mode: a plain click toggles the item (GtkGridView would
+        // otherwise replace the selection unless Ctrl is held).
+        let toggle = gtk::GestureClick::new();
+        toggle.set_button(gdk::BUTTON_PRIMARY);
+        toggle.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let view = self.clone();
+        let t = tile.clone();
+        toggle.connect_pressed(move |gesture, _, _, _| {
+            if !view.imp().selection_mode.get() {
+                return;
+            }
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            let pos = t.position();
+            let sel = view.selection();
+            if sel.is_selected(pos) {
+                sel.unselect_item(pos);
+            } else {
+                sel.select_item(pos, false);
+            }
+        });
+        tile.add_controller(toggle);
 
         // Drag out as a file.
         let drag = gtk::DragSource::new();

@@ -35,7 +35,7 @@ mod imp {
         pub battery_label: gtk::Label,
         pub battery_bar: gtk::LevelBar,
         /// SIM signal + Wi-Fi + airplane chips.
-        pub connectivity_box: gtk::Box,
+        pub connectivity_box: gtk::FlowBox,
 
         pub pairing_box: gtk::Box,
         pub pairing_title: gtk::Label,
@@ -162,7 +162,7 @@ impl OverviewPage {
         imp.battery_bar.set_max_value(100.0);
         imp.battery_bar.set_hexpand(true);
         imp.battery_bar.set_valign(gtk::Align::Center);
-        imp.battery_bar.set_width_request(120);
+        imp.battery_bar.set_width_request(60);
         imp.battery_bar.add_css_class("battery-bar");
         imp.battery_bar
             .add_offset_value(gtk::LEVEL_BAR_OFFSET_LOW, 15.0);
@@ -174,8 +174,11 @@ impl OverviewPage {
         header_text.append(&imp.battery_box);
 
         imp.connectivity_box
-            .set_orientation(gtk::Orientation::Horizontal);
-        imp.connectivity_box.set_spacing(6);
+            .set_selection_mode(gtk::SelectionMode::None);
+        imp.connectivity_box.set_column_spacing(6);
+        imp.connectivity_box.set_row_spacing(6);
+        imp.connectivity_box.set_max_children_per_line(8);
+        imp.connectivity_box.set_homogeneous(false);
         imp.connectivity_box.set_margin_top(6);
         header_text.append(&imp.connectivity_box);
         header.append(&header_text);

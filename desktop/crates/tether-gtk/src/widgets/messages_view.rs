@@ -186,6 +186,9 @@ impl MessagesView {
         new_btn.connect_clicked(move |_| view.start_new());
         placeholder.set_child(Some(&new_btn));
         let placeholder_header = adw::HeaderBar::new();
+        // Nested inside the device page header: no second set of window buttons.
+        placeholder_header.set_show_start_title_buttons(false);
+        placeholder_header.set_show_end_title_buttons(false);
         placeholder_header.set_show_title(false);
         let placeholder_view = adw::ToolbarView::new();
         placeholder_view.add_top_bar(&placeholder_header);

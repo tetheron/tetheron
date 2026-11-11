@@ -11,6 +11,9 @@ use gtk::{gdk, glib};
 use crate::models::MediaItemObject;
 use crate::util;
 
+/// Edge length of a grid tile in logical pixels.
+const TILE_PX: i32 = 140;
+
 mod imp {
     use super::*;
 
@@ -85,7 +88,8 @@ impl PhotoTile {
     fn build_ui(&self) {
         let imp = self.imp();
         self.add_css_class("photo-tile");
-        let frame = gtk::AspectFrame::new(0.5, 0.5, 1.0, false);
+        // GridView gives cells their natural height; request a square tile.
+        self.set_size_request(TILE_PX, TILE_PX);
         let overlay = gtk::Overlay::new();
         imp.picture.set_content_fit(gtk::ContentFit::Cover);
         imp.picture.set_can_shrink(true);
@@ -134,8 +138,7 @@ impl PhotoTile {
         imp.check.set_can_target(false);
         overlay.add_overlay(&imp.check);
 
-        frame.set_child(Some(&overlay));
-        self.set_child(Some(&frame));
+        self.set_child(Some(&overlay));
     }
 
     pub fn item(&self) -> Option<MediaItemObject> {
