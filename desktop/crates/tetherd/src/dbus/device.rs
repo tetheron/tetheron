@@ -627,6 +627,159 @@ impl DeviceIface {
         Ok(self.features.albums(&st))
     }
 
+    // ----- calls (M3) --------------------------------------------------------
+
+    /// Current calls (no ended ones).
+    #[zbus(property)]
+    fn calls(&self) -> Vec<Dict> {
+        self.state_if_open()
+            .map(|st| self.features.call_dicts(&st))
+            .unwrap_or_default()
+    }
+
+    #[zbus(property)]
+    fn can_control_calls(&self) -> bool {
+        self.state_if_open()
+            .is_some_and(|st| self.features.can_control_calls(&st))
+    }
+
+    #[zbus(property)]
+    fn can_dial(&self) -> bool {
+        self.state_if_open()
+            .is_some_and(|st| self.features.can_dial(&st))
+    }
+
+    /// The phone's BlueZ address if known.
+    #[zbus(property)]
+    fn bt_address(&self) -> String {
+        self.state_if_open()
+            .map(|st| self.features.bt_address(&st))
+            .unwrap_or_default()
+    }
+
+    /// `unavailable` / `off` / `unpaired` / `paired` / `connected`.
+    #[zbus(property)]
+    fn bt_state(&self) -> String {
+        match self.state_if_open() {
+            Some(st) => self.features.bt_state(&st).to_string(),
+            None => {
+                crate::bluetooth::bt_state(&self.features.ctx.bt.snapshot(), None, None).to_string()
+            }
+        }
+    }
+
+    /// `phone` / `pc` / `none`.
+    #[zbus(property)]
+    fn call_audio(&self) -> String {
+        self.state_if_open()
+            .map(|st| lock(&st.calls).audio.as_str())
+            .unwrap_or("none")
+            .to_string()
+    }
+
+    /// Unseen missed calls (desktop-local).
+    #[zbus(property)]
+    fn missed_calls(&self) -> u32 {
+        self.state_if_open()
+            .map(|st| self.features.missed_calls(&st))
+            .unwrap_or(0)
+    }
+
+    /// Answer a ringing call (`""` = the ringing one).
+    fn answer_call(&self, call_id: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .answer_call(&st, &call_id)
+            .map(|_| ())
+            .map_err(failed)
+    }
+
+    /// Decline a ringing call.
+    fn reject_call(&self, call_id: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .reject_call(&st, &call_id)
+            .map(|_| ())
+            .map_err(failed)
+    }
+
+    /// End a call.
+    fn hang_up_call(&self, call_id: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .hang_up_call(&st, &call_id)
+            .map(|_| ())
+            .map_err(failed)
+    }
+
+    /// Stop the ringing (phone and PC); the call keeps ringing silently.
+    async fn silence_call(&self, call_id: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .silence_call(&st, &call_id)
+            .await
+            .map(|_| ())
+            .map_err(failed)
+    }
+
+    /// Place a call; failures arrive as `CallCommandFailed(request_id, …)`.
+    fn dial(&self, number: String, sub_id: i32) -> zbus::fdo::Result<String> {
+        let st = self.state()?;
+        self.features.dial(&st, &number, sub_id).map_err(failed)
+    }
+
+    /// Phone microphone mute.
+    fn set_call_muted(&self, call_id: String, muted: bool) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .set_call_muted(&st, &call_id, muted)
+            .map(|_| ())
+            .map_err(failed)
+    }
+
+    /// `target` ∈ `pc|phone|speaker`.
+    async fn set_call_audio(&self, call_id: String, target: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .set_call_audio(&st, &call_id, &target)
+            .await
+            .map(|_| ())
+            .map_err(failed)
+    }
+
+    /// Call log newest first; `before_ms = 0` = newest (exclusive bound otherwise).
+    fn get_call_log(&self, before_ms: u64, limit: u32) -> zbus::fdo::Result<Vec<Dict>> {
+        let st = self.state()?;
+        Ok(self.features.call_log(&st, before_ms, limit))
+    }
+
+    /// Clear `MissedCalls`.
+    async fn mark_calls_seen(&self) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features.mark_calls_seen(&st).await.map_err(failed)
+    }
+
+    /// Guided Bluetooth pairing; progress via `BluetoothPairing`.
+    fn pair_bluetooth(&self) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features.pair_bluetooth(&st).map_err(failed)
+    }
+
+    /// Connect the paired phone (HFP).
+    async fn connect_bluetooth(&self) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features.connect_bluetooth(&st).await.map_err(failed)
+    }
+
+    /// Disconnect the phone's Bluetooth link.
+    async fn disconnect_bluetooth(&self) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features
+            .disconnect_bluetooth(&st)
+            .await
+            .map_err(failed)
+    }
+
     // ----- signals ---------------------------------------------------------
 
     #[zbus(signal)]
@@ -721,6 +874,29 @@ impl DeviceIface {
         request_id: String,
         id: String,
         path: String,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn call_state_changed(emitter: &SignalEmitter<'_>, calls: Vec<Dict>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn call_command_failed(
+        emitter: &SignalEmitter<'_>,
+        request_id: String,
+        error: String,
+    ) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn incoming_call(emitter: &SignalEmitter<'_>, call: Dict) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn call_log_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
+
+    #[zbus(signal)]
+    async fn bluetooth_pairing(
+        emitter: &SignalEmitter<'_>,
+        stage: String,
+        detail: String,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]

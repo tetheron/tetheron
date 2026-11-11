@@ -17,7 +17,16 @@
 //! makes the phone request pairing itself when it connects unpaired (tests
 //! the desktop's pairing-request notification). While paired, text sent with
 //! `tether-cli clipboard <id> send <word>` triggers test hooks: `share`
-//! (offer the `--share-file`s again), `url`, `text` (share sheet), `clip`.
+//! (offer the `--share-file`s again), `url`, `text` (share sheet), `clip`,
+//! `call` (incoming call now), `hangup` (the caller hangs up; missed if
+//! still ringing).
+//!
+//! Calls (Milestone 3): `--call-in <secs>` rings with an incoming call that
+//! many seconds after each (re)connect; unanswered calls end after 30 s as
+//! missed (pushed as `CallLogChanged`). `CallCommand`s are honoured (answer,
+//! reject, hang up, dial — the far end answers after 2 s —, mute, route,
+//! silence), the call log holds ~50 entries and the phone sends its
+//! `BtIdentity` (empty MAC, like Android) on connect.
 
 use std::collections::HashMap;
 use std::io::Write;
@@ -44,6 +53,8 @@ struct Args {
     share_files: Vec<PathBuf>,
     period: u64,
     initiate: bool,
+    call_in: Option<u64>,
+    mdns: bool,
 }
 
 fn parse_args() -> Args {
@@ -59,6 +70,8 @@ fn parse_args() -> Args {
         share_files: Vec::new(),
         period: 20,
         initiate: false,
+        call_in: None,
+        mdns: true,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -74,10 +87,12 @@ fn parse_args() -> Args {
             "--share-file" => a.share_files.extend(it.next().map(PathBuf::from)),
             "--period" => a.period = it.next().and_then(|v| v.parse().ok()).unwrap_or(a.period),
             "--initiate" => a.initiate = true,
+            "--no-mdns" => a.mdns = false,
+            "--call-in" => a.call_in = it.next().and_then(|v| v.parse().ok()),
             _ => {
                 eprintln!(
                     "usage: fake_phone [--port N] [--name S] [--manual] [--dial host:port] [--data DIR] \
-                     [--no-beacon] [--no-cap CAP]... [--m1] [--share-file PATH]... [--period SECS] [--initiate]"
+                     [--no-beacon] [--no-cap CAP]... [--m1] [--share-file PATH]... [--period SECS] [--initiate] [--call-in SECS] [--no-mdns]"
                 );
                 std::process::exit(2);
             }
@@ -472,6 +487,342 @@ fn connectivity() -> pb::Connectivity {
     }
 }
 
+/// Delayed things the fake phone does to itself.
+enum Timer {
+    /// Ring with a new incoming call.
+    IncomingCall(String),
+    /// The far end of an outgoing call picked up.
+    DialAnswered(String, String),
+    /// Nobody answered an incoming call.
+    RingTimeout(String, String),
+}
+
+/// The fake phone's telephony: current calls and the call log.
+struct Telephony {
+    calls: Vec<pb::Call>,
+    log: Vec<pb::CallLogEntry>,
+    next_call: u32,
+    next_log: u32,
+    photo_hash: String,
+}
+
+impl Telephony {
+    fn new(now: u64, photo_hash: String) -> Self {
+        let people = [
+            (ALICE, "Alice"),
+            (BOB, "Bob"),
+            ("+15550104000", ""),
+            ("+441632960961", "Dentist"),
+        ];
+        let types = [
+            pb::CallLogType::Incoming,
+            pb::CallLogType::Outgoing,
+            pb::CallLogType::Missed,
+            pb::CallLogType::Outgoing,
+            pb::CallLogType::Rejected,
+            pb::CallLogType::Incoming,
+        ];
+        let mut log = Vec::new();
+        for i in 0..50u32 {
+            let (number, name) = people[(i as usize * 7 + 3) % people.len()];
+            let t = types[i as usize % types.len()];
+            log.push(pb::CallLogEntry {
+                id: (100 + 50 - i).to_string(),
+                number: number.into(),
+                name: name.into(),
+                r#type: t as i32,
+                date_ms: now - (i as u64 + 1) * 3 * 3_600_000,
+                duration_s: if matches!(t, pb::CallLogType::Missed | pb::CallLogType::Rejected) {
+                    0
+                } else {
+                    30 + i * 17 % 600
+                },
+                sub_id: 1 + (i % 2) as i32,
+                // Only the most recent missed call is unseen on the phone.
+                new: t == pb::CallLogType::Missed && i < 6,
+            });
+        }
+        Self {
+            calls: Vec::new(),
+            log,
+            next_call: 1,
+            next_log: 151,
+            photo_hash,
+        }
+    }
+
+    fn state(&self) -> pb::CallState {
+        pb::CallState {
+            calls: self.calls.clone(),
+            can_control: true,
+            can_dial: true,
+        }
+    }
+
+    /// Push the state; ENDED calls go out once and are dropped.
+    fn push(&mut self, core: &Core, id: &str) {
+        let st = self.state();
+        println!(
+            "-> {} CallState: {}",
+            &id[..8],
+            st.calls
+                .iter()
+                .map(|c| format!(
+                    "{}={:?}",
+                    c.id,
+                    pb::CallStatus::try_from(c.status).unwrap_or_default()
+                ))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        if let Err(e) = core.send_call_state(id, st) {
+            println!("   CallState not sent: {e}");
+        }
+        self.calls
+            .retain(|c| c.status != pb::CallStatus::Ended as i32);
+    }
+
+    fn incoming(&mut self) -> pb::Call {
+        let c = pb::Call {
+            id: format!("call-{}", self.next_call),
+            number: ALICE.into(),
+            display_name: "Alice".into(),
+            photo_hash: self.photo_hash.clone(),
+            status: pb::CallStatus::Ringing as i32,
+            direction: pb::CallDirection::Incoming as i32,
+            start_ms: tether_core::now_ms(),
+            sub_id: 1,
+            route: pb::AudioRoute::Phone as i32,
+            ..Default::default()
+        };
+        self.next_call += 1;
+        self.calls.push(c.clone());
+        c
+    }
+
+    fn dial(&mut self, number: &str, sub_id: i32) -> pb::Call {
+        let c = pb::Call {
+            id: format!("call-{}", self.next_call),
+            number: number.into(),
+            status: pb::CallStatus::Dialing as i32,
+            direction: pb::CallDirection::Outgoing as i32,
+            start_ms: tether_core::now_ms(),
+            sub_id: if sub_id < 0 { 1 } else { sub_id },
+            route: pb::AudioRoute::Phone as i32,
+            ..Default::default()
+        };
+        self.next_call += 1;
+        self.calls.push(c.clone());
+        c
+    }
+
+    fn find(&mut self, call_id: &str) -> Option<&mut pb::Call> {
+        self.calls.iter_mut().find(|c| c.id == call_id)
+    }
+
+    /// End a call and log it; returns the new log entry.
+    fn end(&mut self, call_id: &str, kind: Option<pb::CallLogType>) -> Option<pb::CallLogEntry> {
+        let c = self.find(call_id)?;
+        if c.status == pb::CallStatus::Ended as i32 {
+            return None;
+        }
+        let was_ringing = c.status == pb::CallStatus::Ringing as i32;
+        c.status = pb::CallStatus::Ended as i32;
+        let c = c.clone();
+        let t = kind.unwrap_or(if c.direction == pb::CallDirection::Outgoing as i32 {
+            pb::CallLogType::Outgoing
+        } else if was_ringing {
+            pb::CallLogType::Missed
+        } else {
+            pb::CallLogType::Incoming
+        });
+        let duration_s = if c.connected_ms > 0 {
+            (tether_core::now_ms().saturating_sub(c.connected_ms) / 1000) as u32
+        } else {
+            0
+        };
+        let e = pb::CallLogEntry {
+            id: self.next_log.to_string(),
+            number: c.number.clone(),
+            name: c.display_name.clone(),
+            r#type: t as i32,
+            date_ms: c.start_ms,
+            duration_s,
+            sub_id: c.sub_id,
+            new: t == pb::CallLogType::Missed,
+        };
+        self.next_log += 1;
+        self.log.insert(0, e.clone());
+        Some(e)
+    }
+
+    /// `CallLogRequest`: newest first, `since_ms` and inclusive `before_ms`.
+    fn page(&self, r: &pb::CallLogRequest) -> pb::CallLog {
+        let limit = r.limit.clamp(1, 500) as usize;
+        let all: Vec<&pb::CallLogEntry> = self
+            .log
+            .iter()
+            .filter(|e| e.date_ms >= r.since_ms && (r.before_ms == 0 || e.date_ms <= r.before_ms))
+            .collect();
+        pb::CallLog {
+            request_id: r.request_id.clone(),
+            more: all.len() > limit,
+            entries: all.into_iter().take(limit).cloned().collect(),
+        }
+    }
+}
+
+fn schedule(tx: &tokio::sync::mpsc::UnboundedSender<Timer>, after: Duration, t: Timer) {
+    let tx = tx.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(after).await;
+        let _ = tx.send(t);
+    });
+}
+
+/// Handle a call-related request from the desktop.
+fn handle_call_request(
+    core: &Core,
+    id: &str,
+    request: PeerRequest,
+    tel: &mut Telephony,
+    timers: &tokio::sync::mpsc::UnboundedSender<Timer>,
+    name: &str,
+) {
+    match request {
+        PeerRequest::CallCommand(c) => {
+            let action = pb::CallAction::try_from(c.action).unwrap_or_default();
+            println!(
+                "<- {} CallCommand {} {:?} call={:?} number={:?} sub={} on={} route={}",
+                &id[..8],
+                c.request_id,
+                action,
+                c.call_id,
+                c.number,
+                c.sub_id,
+                c.on,
+                c.route
+            );
+            let mut log_added = None;
+            let (ok, error) = match action {
+                pb::CallAction::Answer => match tel.find(&c.call_id) {
+                    Some(call) if call.status == pb::CallStatus::Ringing as i32 => {
+                        call.status = pb::CallStatus::Active as i32;
+                        call.connected_ms = tether_core::now_ms();
+                        (true, String::new())
+                    }
+                    _ => (false, "no ringing call with that id".to_string()),
+                },
+                pb::CallAction::Reject => {
+                    let ringing = tel
+                        .find(&c.call_id)
+                        .is_some_and(|x| x.status == pb::CallStatus::Ringing as i32);
+                    if ringing {
+                        log_added = tel.end(&c.call_id, Some(pb::CallLogType::Rejected));
+                        (true, String::new())
+                    } else {
+                        (false, "no ringing call with that id".to_string())
+                    }
+                }
+                pb::CallAction::Hangup => match tel.end(&c.call_id, None) {
+                    Some(e) => {
+                        log_added = Some(e);
+                        (true, String::new())
+                    }
+                    None => (false, "no such call".to_string()),
+                },
+                pb::CallAction::Dial => {
+                    if c.number == "000" {
+                        (false, "CALL_PHONE denied (test number 000)".to_string())
+                    } else {
+                        let call = tel.dial(&c.number, c.sub_id);
+                        schedule(
+                            timers,
+                            Duration::from_secs(2),
+                            Timer::DialAnswered(id.to_string(), call.id),
+                        );
+                        (true, String::new())
+                    }
+                }
+                pb::CallAction::Mute => match tel.find(&c.call_id) {
+                    Some(call) => {
+                        call.muted = c.on;
+                        (true, String::new())
+                    }
+                    None => (false, "no such call".to_string()),
+                },
+                pb::CallAction::Route => match tel.find(&c.call_id) {
+                    Some(call) => {
+                        call.route = c.route;
+                        call.bt_device = if c.route == pb::AudioRoute::Bluetooth as i32 {
+                            "Desktop".into()
+                        } else {
+                            String::new()
+                        };
+                        (true, String::new())
+                    }
+                    None => (false, "no such call".to_string()),
+                },
+                pb::CallAction::Silence => (true, String::new()),
+                pb::CallAction::Unspecified => (false, "unknown action".to_string()),
+            };
+            if c.call_id == "never" {
+                println!("   (not answering this command: timeout test)");
+                return;
+            }
+            let _ = core.send(
+                id,
+                Msg::CallCommandResult(pb::CallCommandResult {
+                    request_id: c.request_id,
+                    ok,
+                    error,
+                }),
+            );
+            if ok && action != pb::CallAction::Silence {
+                tel.push(core, id);
+            }
+            if let Some(e) = log_added {
+                let _ = core.send(
+                    id,
+                    Msg::CallLogChanged(pb::CallLogChanged { added: vec![e] }),
+                );
+            }
+        }
+        PeerRequest::CallLog(r) => {
+            let page = tel.page(&r);
+            println!(
+                "<- {} CallLogRequest {} since={} before={} limit={} -> {} entries more={}",
+                &id[..8],
+                r.request_id,
+                r.since_ms,
+                r.before_ms,
+                r.limit,
+                page.entries.len(),
+                page.more
+            );
+            let _ = core.send(id, Msg::CallLog(page));
+        }
+        PeerRequest::Bt(r) => {
+            let kind = pb::bt_request::Kind::try_from(r.kind).unwrap_or_default();
+            println!(
+                "<- {} BtRequest {kind:?} (a real phone would show Bluetooth guidance)",
+                &id[..8]
+            );
+            let _ = core.send_bt_identity(
+                id,
+                pb::BtIdentity {
+                    mac: String::new(),
+                    name: name.to_string(),
+                    enabled: true,
+                    bonded_to_peer: false,
+                    hfp_connected: false,
+                },
+            );
+        }
+        _ => {}
+    }
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
@@ -490,6 +841,7 @@ async fn main() -> anyhow::Result<()> {
         None
     };
     cfg.assume_peer_port = Some(tether_proto::DEFAULT_PORT);
+    cfg.enable_mdns = args.mdns;
     if args.m1 {
         cfg.capabilities = [
             "battery",
@@ -541,10 +893,40 @@ async fn main() -> anyhow::Result<()> {
     let mut ticker = tokio::time::interval(Duration::from_secs(args.period.max(1)));
     ticker.tick().await;
     let incoming_dir = args.data_dir.join("incoming");
+    let mut tel = Telephony::new(tether_core::now_ms(), icon_hash.clone());
+    let (timer_tx, mut timer_rx) = tokio::sync::mpsc::unbounded_channel::<Timer>();
 
     loop {
         tokio::select! {
             _ = tokio::signal::ctrl_c() => break,
+            Some(t) = timer_rx.recv() => match t {
+                Timer::IncomingCall(id) => {
+                    if core.device(&id).is_some_and(|d| d.paired && d.connected) {
+                        let c = tel.incoming();
+                        println!("-> {} ringing: incoming call {} from Alice", &id[..8], c.id);
+                        tel.push(&core, &id);
+                        schedule(&timer_tx, Duration::from_secs(30), Timer::RingTimeout(id, c.id));
+                    }
+                }
+                Timer::DialAnswered(id, call_id) => {
+                    if let Some(c) = tel.find(&call_id).filter(|c| c.status == pb::CallStatus::Dialing as i32) {
+                        c.status = pb::CallStatus::Active as i32;
+                        c.connected_ms = tether_core::now_ms();
+                        println!("-> {} outgoing call {call_id} answered by the far end", &id[..8]);
+                        tel.push(&core, &id);
+                    }
+                }
+                Timer::RingTimeout(id, call_id) => {
+                    let ringing = tel.find(&call_id).is_some_and(|c| c.status == pb::CallStatus::Ringing as i32);
+                    if ringing {
+                        if let Some(e) = tel.end(&call_id, None) {
+                            println!("-> {} call {call_id} not answered: missed", &id[..8]);
+                            tel.push(&core, &id);
+                            let _ = core.send(&id, Msg::CallLogChanged(pb::CallLogChanged { added: vec![e] }));
+                        }
+                    }
+                }
+            },
             _ = ticker.tick() => {
                 for d in core.devices().into_iter().filter(|d| d.paired && d.connected) {
                     counter += 1;
@@ -590,6 +972,19 @@ async fn main() -> anyhow::Result<()> {
                             if up && !connected_up.contains(&id) {
                                 // Like a real phone: push the snapshot on every (re)connect.
                                 send_snapshot(&core, &id, playing, &art_hash, music_volume, dnd, counter);
+                                let _ = core.send_bt_identity(&id, pb::BtIdentity {
+                                    mac: String::new(),
+                                    name: args.name.clone(),
+                                    enabled: true,
+                                    bonded_to_peer: false,
+                                    hfp_connected: false,
+                                });
+                                if !tel.calls.is_empty() {
+                                    tel.push(&core, &id);
+                                }
+                                if let Some(secs) = args.call_in {
+                                    schedule(&timer_tx, Duration::from_secs(secs), Timer::IncomingCall(id.clone()));
+                                }
                             }
                             if up { connected_up.insert(id.clone()); } else { connected_up.remove(&id); }
                             if args.initiate && is_target && !d.connected && !d.paired && !redial_pending.contains(&id) {
@@ -672,6 +1067,21 @@ async fn main() -> anyhow::Result<()> {
                             "clip" => {
                                 let _ = core.send_clipboard(&device_id, "clipboard text from the fake phone");
                             }
+                            "call" => {
+                                let _ = timer_tx.send(Timer::IncomingCall(device_id.clone()));
+                            }
+                            "hangup" => {
+                                // The caller hangs up: missed if still ringing.
+                                let ids: Vec<String> = tel.calls.iter().map(|c| c.id.clone()).collect();
+                                let mut added = Vec::new();
+                                for cid in ids {
+                                    added.extend(tel.end(&cid, None));
+                                }
+                                tel.push(&core, &device_id);
+                                if !added.is_empty() {
+                                    let _ = core.send(&device_id, Msg::CallLogChanged(pb::CallLogChanged { added }));
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -707,6 +1117,12 @@ async fn main() -> anyhow::Result<()> {
                     }
                     Event::TransferCancelled { device_id, ref_id, reason, .. } => {
                         println!("<- {} cancelled {ref_id}: {reason}", &device_id[..8]);
+                    }
+                    Event::PeerRequest { device_id, request: request @ (PeerRequest::CallCommand(_) | PeerRequest::CallLog(_) | PeerRequest::Bt(_)) } => {
+                        handle_call_request(&core, &device_id, request, &mut tel, &timer_tx, &args.name);
+                    }
+                    Event::BtIdentity { device_id, identity } => {
+                        println!("<- {} BtIdentity mac={} name={:?} enabled={} bonded={} hfp={}", &device_id[..8], identity.mac, identity.name, identity.enabled, identity.bonded_to_peer, identity.hfp_connected);
                     }
                     Event::PeerRequest { device_id, request } => {
                         handle_request(&core, &device_id, request, &mut store, &mut playing, &mut music_volume, &mut dnd, &art_hash, counter, &incoming_dir).await;
@@ -1098,6 +1514,7 @@ async fn handle_request(
                 }
             }
         }
+        PeerRequest::CallCommand(_) | PeerRequest::CallLog(_) | PeerRequest::Bt(_) => {}
         PeerRequest::MediaDelete(d) => {
             println!(
                 "<- {} MediaDelete {} {:?} (asking for confirmation first)",

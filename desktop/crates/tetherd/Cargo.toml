@@ -42,8 +42,8 @@ copyright = "2026 Tether contributors"
 license-file = "../../../LICENSE"
 section = "net"
 priority = "optional"
-depends = "$auto, libgtk-4-1, libadwaita-1-0, avahi-daemon, adb"
-recommends = "ufw"
+depends = "$auto, libgtk-4-1, libadwaita-1-0, avahi-daemon, adb, libspa-0.2-bluetooth, pipewire-bin"
+recommends = "ufw, bluez, wireplumber"
 maintainer-scripts = "../../packaging/debian"
 extended-description = """\
 Tether links an Android phone to a Linux desktop over the local network, in the
@@ -69,4 +69,8 @@ assets = [
     ["../tether-gtk/data/org.tether.Tether.desktop", "usr/share/applications/", "644"],
     ["../tether-gtk/data/icons/hicolor/scalable/apps/org.tether.Tether.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
     ["../tether-gtk/data/org.tether.Tether.metainfo.xml", "usr/share/metainfo/", "644"],
+    # WirePlumber drop-ins for call audio (documented, never installed into a config dir)
+    ["../../packaging/wireplumber/51-tether.lua", "usr/share/doc/tether/wireplumber/", "644"],
+    ["../../packaging/wireplumber/51-tether.conf", "usr/share/doc/tether/wireplumber/", "644"],
+    ["../../packaging/wireplumber/README.md", "usr/share/doc/tether/wireplumber/", "644"],
 ]

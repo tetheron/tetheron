@@ -5,12 +5,17 @@
 #![forbid(unsafe_code)]
 
 mod battery;
+mod bluetooth;
+mod call_tracker;
 mod config;
 mod db;
 mod dbus;
 mod features;
+mod media_pause;
 mod mpris;
 mod notify;
+mod pipewire;
+mod ringtone;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -65,7 +70,14 @@ async fn main() -> anyhow::Result<()> {
         paths.config_file().display()
     );
 
+    // BlueZ decides whether we announce `bluetooth` (docs/protocol.md "Calls").
+    let (bt_tx, bt_rx) = tokio::sync::mpsc::unbounded_channel();
+    let bt = bluetooth::BtManager::start(bt_tx).await;
+
     let mut core_cfg = CoreConfig::new(paths.clone(), cfg.name.clone());
+    if !bt.bluez_present() {
+        core_cfg.capabilities.retain(|c| c != "bluetooth");
+    }
     core_cfg.port = port;
     core_cfg.beacon_port = Some(port);
     core_cfg.discoverable = cfg.discoverable;
@@ -94,8 +106,15 @@ async fn main() -> anyhow::Result<()> {
         config: config.clone(),
         mirror: mirror.clone(),
         paths: paths.clone(),
+        bt,
     });
     features.spawn_clipboard_poller();
+    features.spawn_bt_events(bt_rx);
+    let (call_tx, call_rx) = tokio::sync::mpsc::unbounded_channel();
+    if let Some(m) = &mirror {
+        m.set_call_actions(call_tx);
+    }
+    features.spawn_call_actions(call_rx);
 
     conn.object_server()
         .at(

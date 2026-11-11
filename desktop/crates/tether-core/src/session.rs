@@ -436,6 +436,14 @@ pub fn msg_name(msg: Option<&Msg>) -> &'static str {
         Some(Msg::MediaDelete(_)) => "MediaDelete",
         Some(Msg::MediaDeleteResult(_)) => "MediaDeleteResult",
         Some(Msg::MediaChanged(_)) => "MediaChanged",
+        Some(Msg::CallState(_)) => "CallState",
+        Some(Msg::CallCommand(_)) => "CallCommand",
+        Some(Msg::CallCommandResult(_)) => "CallCommandResult",
+        Some(Msg::CallLogRequest(_)) => "CallLogRequest",
+        Some(Msg::CallLog(_)) => "CallLog",
+        Some(Msg::CallLogChanged(_)) => "CallLogChanged",
+        Some(Msg::BtIdentity(_)) => "BtIdentity",
+        Some(Msg::BtRequest(_)) => "BtRequest",
     }
 }
 
@@ -484,6 +492,12 @@ pub fn required_capability(msg: &Msg) -> Option<&'static str> {
         | Msg::MediaDelete(_)
         | Msg::MediaDeleteResult(_)
         | Msg::MediaChanged(_) => "photos",
+        Msg::CallCommand(c) if c.action == tether_proto::v1::CallAction::Dial as i32 => {
+            "calls.dial"
+        }
+        Msg::CallState(_) | Msg::CallCommand(_) | Msg::CallCommandResult(_) => "calls",
+        Msg::CallLogRequest(_) | Msg::CallLog(_) | Msg::CallLogChanged(_) => "calllog",
+        Msg::BtIdentity(_) | Msg::BtRequest(_) => "bluetooth",
     })
 }
 

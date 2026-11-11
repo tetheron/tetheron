@@ -12,6 +12,7 @@ are the non-Rust assets and maintainer scripts it references.
 | `dbus/org.tether.Daemon.service` | `/usr/share/dbus-1/services/` | session-bus activation, delegates to the unit via `SystemdService=` |
 | `ufw/tether` | `/etc/ufw/applications.d/tether` | `ufw` application profile `Tether` (7360/tcp, 7360/udp); conffile |
 | `debian/postinst`, `prerm`, `postrm` | package control | enable/disable the user unit globally, `ufw app update`, cache refresh; never fail the install |
+| `wireplumber/51-tether.lua`, `51-tether.conf`, `README.md` | `/usr/share/doc/tether/wireplumber/` | optional WirePlumber 0.4/0.5 drop-ins pinning the `hfp_hf` role and mSBC for call audio; documentation only, never copied into a config directory |
 | `build-deb.sh` | - | `cargo build --release --workspace && cargo deb -p tetherd --no-build` |
 
 Assets that come from the GTK crate (`../crates/tether-gtk/data/`): desktop entry

@@ -64,10 +64,14 @@ enum Cmd {
         #[arg(long, short = 'y')]
         yes: bool,
     },
-    /// Reject the pairing in progress.
+    /// Reject the pairing in progress, or decline a ringing call (when no
+    /// pairing is in progress or a call id is given).
+    #[command(visible_alias = "decline")]
     Reject {
         /// Device id or unique prefix.
         id: String,
+        /// Call id (default: the ringing call).
+        call_id: Option<String>,
     },
     /// Remove the pairing.
     Unpair {
@@ -122,7 +126,7 @@ enum Cmd {
     /// Show the daemon's own identity and settings.
     #[command(name = "self")]
     SelfInfo,
-    /// Read or change a daemon setting (download-dir, auto-accept-files, clipboard-sync, message-notifications, name, discoverable, desktop-notifications).
+    /// Read or change a daemon setting (download-dir, auto-accept-files, clipboard-sync, message-notifications, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call).
     Config {
         /// Setting name.
         key: String,
@@ -323,6 +327,84 @@ enum Cmd {
         /// Media item ids.
         media_ids: Vec<String>,
     },
+    /// Show current calls, audio routing and Bluetooth state.
+    Calls {
+        /// Device id or unique prefix.
+        id: String,
+    },
+    /// Answer the ringing call.
+    Answer {
+        /// Device id or unique prefix.
+        id: String,
+        /// Call id (default: the ringing call).
+        call_id: Option<String>,
+    },
+    /// End a call.
+    Hangup {
+        /// Device id or unique prefix.
+        id: String,
+        /// Call id (default: the current call).
+        call_id: Option<String>,
+    },
+    /// Stop the ringing on the phone and the PC.
+    Silence {
+        /// Device id or unique prefix.
+        id: String,
+        /// Call id (default: the ringing call).
+        call_id: Option<String>,
+    },
+    /// Place a call from the phone.
+    Dial {
+        /// Device id or unique prefix.
+        id: String,
+        /// Number to call.
+        number: String,
+        /// SIM subscription id (-1 = default).
+        #[arg(long, default_value_t = -1, allow_hyphen_values = true)]
+        sim: i32,
+    },
+    /// Mute or unmute the phone's microphone during a call.
+    Mute {
+        /// Device id or unique prefix.
+        id: String,
+        /// `on` or `off`.
+        state: String,
+        /// Call id (default: the current call).
+        #[arg(long = "call", default_value = "")]
+        call_id: String,
+    },
+    /// Move call audio: pc | phone | speaker.
+    Audio {
+        /// Device id or unique prefix.
+        id: String,
+        /// Target.
+        target: String,
+        /// Call id (default: the current call).
+        #[arg(long = "call", default_value = "")]
+        call_id: String,
+    },
+    /// Show the call log (newest first).
+    Calllog {
+        /// Device id or unique prefix.
+        id: String,
+        /// Only missed calls.
+        #[arg(long)]
+        missed: bool,
+        /// Maximum entries.
+        #[arg(long, default_value_t = 30)]
+        limit: u32,
+        /// Mark missed calls seen afterwards.
+        #[arg(long)]
+        seen: bool,
+    },
+    /// Bluetooth: status | pair | connect | disconnect.
+    Bt {
+        /// Device id or unique prefix.
+        id: String,
+        /// Action (default: status).
+        #[arg(default_value = "status")]
+        action: String,
+    },
 }
 
 /// Timeout for waits on daemon signals.
@@ -340,11 +422,24 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Watch => watch(&conn, &daemon).await,
         Cmd::Pair { id, yes } => pair(&conn, &daemon, &id, yes).await,
         Cmd::Confirm { id, yes } => confirm(&conn, &daemon, &id, yes).await,
-        Cmd::Reject { id } => device(&conn, &daemon, &id)
-            .await?
-            .reject_pair()
-            .await
-            .map_err(into_anyhow),
+        Cmd::Reject { id, call_id } => {
+            let d = device(&conn, &daemon, &id).await?;
+            let pairing = matches!(
+                d.pair_state().await?.as_str(),
+                "requested_by_us" | "requested_by_peer" | "confirming"
+            );
+            let ringing = d
+                .calls()
+                .await
+                .unwrap_or_default()
+                .iter()
+                .any(|c| get_str(c, "status") == "ringing");
+            if call_id.is_some() || (ringing && !pairing) {
+                call_action(&conn, &daemon, &id, "reject", call_id.as_deref()).await
+            } else {
+                d.reject_pair().await.map_err(into_anyhow)
+            }
+        }
         Cmd::Unpair { id } => device(&conn, &daemon, &id)
             .await?
             .unpair()
@@ -506,6 +601,43 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Thumb { id, media_id, size } => thumb(&conn, &daemon, &id, &media_id, size).await,
         Cmd::Fetch { id, media_id } => fetch(&conn, &daemon, &id, &media_id).await,
         Cmd::DeletePhoto { id, media_ids } => delete_photo(&conn, &daemon, &id, media_ids).await,
+        Cmd::Calls { id } => calls(&conn, &daemon, &id).await,
+        Cmd::Answer { id, call_id } => {
+            call_action(&conn, &daemon, &id, "answer", call_id.as_deref()).await
+        }
+        Cmd::Hangup { id, call_id } => {
+            call_action(&conn, &daemon, &id, "hangup", call_id.as_deref()).await
+        }
+        Cmd::Silence { id, call_id } => {
+            call_action(&conn, &daemon, &id, "silence", call_id.as_deref()).await
+        }
+        Cmd::Dial { id, number, sim } => dial(&conn, &daemon, &id, &number, sim).await,
+        Cmd::Mute { id, state, call_id } => {
+            let d = device(&conn, &daemon, &id).await?;
+            d.set_call_muted(&call_id, parse_bool(&state)?)
+                .await
+                .map_err(into_anyhow)
+        }
+        Cmd::Audio {
+            id,
+            target,
+            call_id,
+        } => {
+            let d = device(&conn, &daemon, &id).await?;
+            d.set_call_audio(&call_id, &target)
+                .await
+                .map_err(into_anyhow)?;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            out!("call audio: {}", d.call_audio().await?);
+            Ok(())
+        }
+        Cmd::Calllog {
+            id,
+            missed,
+            limit,
+            seen,
+        } => calllog(&conn, &daemon, &id, missed, limit, seen).await,
+        Cmd::Bt { id, action } => bt(&conn, &daemon, &id, &action).await,
     }
 }
 
@@ -680,6 +812,18 @@ async fn self_info(daemon: &DaemonProxy<'_>) -> anyhow::Result<()> {
         "message notifications:      {}",
         daemon.message_notifications().await?
     );
+    out!(
+        "call audio on pc:           {}",
+        daemon.call_audio_on_pc().await?
+    );
+    out!(
+        "call ringtone:              {}",
+        daemon.call_ringtone().await?
+    );
+    out!(
+        "pause media on call:        {}",
+        daemon.pause_media_on_call().await?
+    );
     Ok(())
 }
 
@@ -719,8 +863,23 @@ async fn config(daemon: &DaemonProxy<'_>, key: &str, value: Option<&str>) -> any
             .set_show_desktop_notifications(parse_bool(v)?)
             .await
             .map_err(into_anyhow)?,
+        ("call-audio-on-pc", None) => out!("{}", daemon.call_audio_on_pc().await?),
+        ("call-audio-on-pc", Some(v)) => daemon
+            .set_call_audio_on_pc(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
+        ("call-ringtone", None) => out!("{}", daemon.call_ringtone().await?),
+        ("call-ringtone", Some(v)) => daemon
+            .set_call_ringtone(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
+        ("pause-media-on-call", None) => out!("{}", daemon.pause_media_on_call().await?),
+        ("pause-media-on-call", Some(v)) => daemon
+            .set_pause_media_on_call(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
         _ => bail!(
-            "unknown setting {key:?}; one of download-dir, auto-accept-files, clipboard-sync, message-notifications, name, discoverable, desktop-notifications"
+            "unknown setting {key:?}; one of download-dir, auto-accept-files, clipboard-sync, message-notifications, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call"
         ),
     }
     Ok(())
@@ -1814,6 +1973,35 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
                 let (key,): (String,) = body.deserialize()?;
                 format!("{} {member}: {key}", short_path(&path))
             }
+            ("org.tether.Device1", "CallStateChanged") => {
+                let (list,): (Vec<Dict>,) = body.deserialize()?;
+                if list.is_empty() {
+                    format!("{} calls: none", short_path(&path))
+                } else {
+                    format!(
+                        "{} calls: {}",
+                        short_path(&path),
+                        list.iter().map(fmt_call).collect::<Vec<_>>().join("; ")
+                    )
+                }
+            }
+            ("org.tether.Device1", "IncomingCall") => {
+                let (c,): (Dict,) = body.deserialize()?;
+                format!(
+                    "{} INCOMING CALL {} (answer with `tether-cli answer {}`)",
+                    short_path(&path),
+                    fmt_call(&c),
+                    short_path(&path)
+                )
+            }
+            ("org.tether.Device1", "CallCommandFailed") => {
+                let (rid, err): (String, String) = body.deserialize()?;
+                format!("{} call command {rid} failed: {err}", short_path(&path))
+            }
+            ("org.tether.Device1", "BluetoothPairing") => {
+                let (stage, detail): (String, String) = body.deserialize()?;
+                format!("{} Bluetooth pairing: {stage} {detail}", short_path(&path))
+            }
             ("org.tether.Device1", "PairingFinished") => {
                 let (ok, reason): (bool, String) = body.deserialize()?;
                 format!(
@@ -1822,6 +2010,7 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
                 )
             }
             ("org.tether.Device1", "ConversationsChanged")
+            | ("org.tether.Device1", "CallLogChanged")
             | ("org.tether.Device1", "ContactsChanged")
             | ("org.tether.Device1", "MediaItemsChanged") => {
                 format!("{} {member}", short_path(&path))
@@ -1882,5 +2071,253 @@ fn short_path(path: &str) -> String {
     match path.rsplit_once('/') {
         Some((_, id)) if id.len() > 12 => id[..12].to_string(),
         _ => path.to_string(),
+    }
+}
+
+fn fmt_call(c: &Dict) -> String {
+    let name = get_str(c, "display_name");
+    let number = get_str(c, "number");
+    let who = if name.is_empty() || name == number {
+        number.clone()
+    } else {
+        format!("{name} <{number}>")
+    };
+    let mut flags = Vec::new();
+    if get_bool(c, "muted") {
+        flags.push("muted".to_string());
+    }
+    if get_bool(c, "audio_on_pc") {
+        flags.push("audio on pc".to_string());
+    }
+    let connected = get_u64(c, "connected_ms");
+    if connected > 0 && get_str(c, "status") == "active" {
+        let secs = (now_ms().saturating_sub(connected)) / 1000;
+        flags.push(format!("{}:{:02}", secs / 60, secs % 60));
+    }
+    format!(
+        "[{}] {} {} {} route={}{}",
+        get_str(c, "id"),
+        get_str(c, "status"),
+        get_str(c, "direction"),
+        who,
+        get_str(c, "route"),
+        if flags.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", flags.join(", "))
+        }
+    )
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+async fn calls(conn: &Connection, daemon: &DaemonProxy<'_>, id: &str) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let list = d.calls().await?;
+    if list.is_empty() {
+        out!("no calls");
+    }
+    for c in &list {
+        out!("{}", fmt_call(c));
+    }
+    out!(
+        "control: {}  dial: {}  audio: {}  missed: {}  bluetooth: {}{}",
+        d.can_control_calls().await?,
+        d.can_dial().await?,
+        d.call_audio().await?,
+        d.missed_calls().await?,
+        d.bt_state().await?,
+        match d.bt_address().await?.as_str() {
+            "" => String::new(),
+            a => format!(" ({a})"),
+        }
+    );
+    Ok(())
+}
+
+/// Send a call command and report a `CallCommandFailed` arriving shortly after.
+async fn call_action(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    action: &str,
+    call_id: Option<&str>,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let mut failed = d.receive_call_command_failed().await?;
+    let call_id = call_id.unwrap_or("");
+    match action {
+        "answer" => d.answer_call(call_id).await,
+        "reject" => d.reject_call(call_id).await,
+        "hangup" => d.hang_up_call(call_id).await,
+        _ => d.silence_call(call_id).await,
+    }
+    .map_err(into_anyhow)?;
+    if let Ok(Some(sig)) = tokio::time::timeout(Duration::from_secs(3), failed.next()).await {
+        let a = sig.args()?;
+        bail!("{action} failed: {}", a.error);
+    }
+    out!("{action}: ok");
+    Ok(())
+}
+
+async fn dial(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    number: &str,
+    sim: i32,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let mut failed = d.receive_call_command_failed().await?;
+    let mut states = d.receive_call_state_changed().await?;
+    let rid = d.dial(number, sim).await.map_err(into_anyhow)?;
+    out!("dialling {number} (request {rid})");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(16);
+    loop {
+        tokio::select! {
+            _ = tokio::time::sleep_until(deadline) => {
+                out!("no call state yet; see `tether-cli calls {id}`");
+                return Ok(());
+            }
+            Some(sig) = failed.next() => {
+                let a = sig.args()?;
+                if a.request_id == rid {
+                    bail!("dial failed: {}", a.error);
+                }
+            }
+            Some(sig) = states.next() => {
+                let a = sig.args()?;
+                if let Some(c) = a.calls.iter().find(|c| get_str(c, "direction") == "outgoing") {
+                    out!("{}", fmt_call(c));
+                    return Ok(());
+                }
+            }
+        }
+    }
+}
+
+async fn calllog(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    missed: bool,
+    limit: u32,
+    seen: bool,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let mut shown = 0u32;
+    let mut before = 0u64;
+    // Page through the cache until `limit` matching entries were shown.
+    'outer: loop {
+        let page = d.get_call_log(before, 200).await.map_err(into_anyhow)?;
+        if page.is_empty() {
+            break;
+        }
+        for e in &page {
+            before = get_u64(e, "date_ms");
+            let t = get_str(e, "type");
+            if missed && t != "missed" {
+                continue;
+            }
+            let name = get_str(e, "name");
+            let number = get_str(e, "number");
+            let who = if name.is_empty() {
+                number.clone()
+            } else {
+                format!("{name} <{number}>")
+            };
+            let dur = get_u64(e, "duration_s");
+            out!(
+                "{}  {:<9} {:>2}:{:02}  {}{}",
+                fmt_time(get_u64(e, "date_ms")),
+                t,
+                dur / 60,
+                dur % 60,
+                who,
+                if get_bool(e, "new") && t == "missed" {
+                    "  (new)"
+                } else {
+                    ""
+                }
+            );
+            shown += 1;
+            if shown >= limit {
+                break 'outer;
+            }
+        }
+        if before == 0 {
+            break;
+        }
+    }
+    if shown == 0 {
+        out!("no calls in the cached call log");
+    }
+    out!("unseen missed calls: {}", d.missed_calls().await?);
+    if seen {
+        d.mark_calls_seen().await.map_err(into_anyhow)?;
+        out!("marked seen");
+    }
+    Ok(())
+}
+
+async fn bt(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    action: &str,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    match action {
+        "status" => {
+            out!("state:   {}", d.bt_state().await?);
+            let addr = d.bt_address().await?;
+            out!("address: {}", if addr.is_empty() { "-" } else { &addr });
+            out!("audio:   {}", d.call_audio().await?);
+            Ok(())
+        }
+        "pair" => {
+            let mut stages = d.receive_bluetooth_pairing().await?;
+            d.pair_bluetooth().await.map_err(into_anyhow)?;
+            out!("pairing started (compare the code on the phone)");
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(240);
+            loop {
+                match tokio::time::timeout_at(deadline, stages.next()).await {
+                    Ok(Some(sig)) => {
+                        let a = sig.args()?;
+                        match a.stage.as_str() {
+                            "confirm" => out!(
+                                "confirm: code {} — accept on the phone if it shows the same",
+                                a.detail
+                            ),
+                            "done" => {
+                                out!("done: paired and connected ({})", a.detail);
+                                return Ok(());
+                            }
+                            "failed" => bail!("Bluetooth pairing failed: {}", a.detail),
+                            other => out!("{other} {}", a.detail),
+                        }
+                    }
+                    Ok(None) => bail!("daemon went away"),
+                    Err(_) => bail!("pairing did not finish within 4 minutes"),
+                }
+            }
+        }
+        "connect" => {
+            d.connect_bluetooth().await.map_err(into_anyhow)?;
+            out!("state: {}", d.bt_state().await?);
+            Ok(())
+        }
+        "disconnect" => {
+            d.disconnect_bluetooth().await.map_err(into_anyhow)?;
+            out!("state: {}", d.bt_state().await?);
+            Ok(())
+        }
+        other => bail!("unknown bt action {other:?}; one of status, pair, connect, disconnect"),
     }
 }

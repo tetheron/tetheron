@@ -308,3 +308,81 @@ Call log dict: `id s`, `number s`, `name s` (contact name, falls back to the log
 | `CallAudioOnPc` | `b` | read/write | route call audio to the PC automatically on answer (default true when `BtState = connected`) |
 | `CallRingtone` | `b` | read/write | play a ringtone on the PC for incoming calls (default true) |
 | `PauseMediaOnCall` | `b` | read/write | pause desktop MPRIS players while ringing/in call (default true) |
+
+### Implementation notes and deviations (M3, `tetherd`)
+
+These describe how the daemon implements the contract above; where they
+differ from the text above, this section wins.
+
+- **Empty `call_id`.** `AnswerCall`, `RejectCall`, `SilenceCall` with `""`
+  act on the ringing call; `HangUpCall`, `SetCallMuted`, `SetCallAudio` on
+  the first non-ringing call. With no matching call the method fails
+  (`no call in progress`).
+- **Command results.** Every call method sends a `CallCommand` with a fresh
+  request id (only `Dial` returns it). A `CallCommandResult{ok = false}`, no
+  result within 15 s, or a disconnect emits `CallCommandFailed(request_id,
+  error)`. A failure of an action taken on a desktop notification (Answer /
+  Decline / Call back) is reported with an empty `request_id`.
+- **`CallStateChanged` vs `Calls`.** The signal carries the phone's list as
+  sent, so a call that ended appears once with `status = "ended"`. The `Calls`
+  property never contains ended calls (empty when idle).
+- **`GetCallLog(before_ms, …)`.** `before_ms` is *exclusive* here, like
+  `GetMessages`: page with the last row's `date_ms`. The wire-level
+  `CallLogRequest.before_ms` stays inclusive, and the daemon de-duplicates by id.
+- **`MissedCalls`** counts cached log entries with `type = missed`, the phone's
+  `new` flag set and `date_ms` after the desktop's seen mark. `MarkCallsSeen()`
+  moves the mark to max(now, newest entry). It never changes the phone's
+  call log.
+- **Call audio.** `CallAudio = pc` means the daemon selected the phone card's
+  call profile and **linked** the phone's HFP source to the default sink and
+  the default source to the phone's HFP sink (`pw-link`, port by port, skipping
+  links that already exist). It does **not** change the default sink/source.
+  The profile is PipeWire's `audio-gateway` (the name its bluez5 device uses
+  when the remote is a phone), with `headset-head-unit` as a fallback. The
+  previous profile and our links are restored when the calls end or audio
+  moves back to the phone. Routing starts once a call is active, holding or
+  dialling, never while it only rings. It also needs `BtState = connected`, a
+  known `BtAddress`, and either `SetCallAudio pc` or `CallAudioOnPc`. If any
+  step fails, or no HFP node appears within 3 s, `CallAudio = phone` and the
+  daemon does not retry for that call unless `SetCallAudio pc` is called
+  again. `CallAudio = none` whenever there is no call. `SetCallAudio pc`
+  fails right away unless `BtState = connected`.
+- **`BtState`.** `unavailable`: no system bus, no `org.bluez` or no adapter.
+  `off`: adapter not powered, whatever the reason (rfkill included).
+  `connected`: the matched BlueZ device is bonded and connected, and the phone
+  reports `hfp_connected` (when it sends `BtIdentity`). The phone is matched
+  by the remembered address (per-device `bt_address` in `config.toml`, saved
+  once bonded), then by `Name`/`Alias` equal to the phone's `BtIdentity.name`
+  or Tether name, preferring bonded devices. `bluetooth` is announced in
+  `Hello` only when `org.bluez` owns or can activate its name at daemon start.
+- **`PairBluetooth`.** Runs in the background, one pairing at a time. Stages
+  `powering` (only when the adapter is off; if BlueZ refuses, `failed`
+  "Bluetooth is blocked (rfkill)"; the daemon never touches rfkill),
+  `discovering` (skipped when the phone is already bonded; up to 60 s, after
+  `BtRequest{PAIR}`), `pairing` (detail = address; an `org.bluez.Agent1` with
+  `DisplayYesNo` is registered at `/org/tether/BluezAgent` for this pairing
+  only), `confirm` (6-digit passkey, auto-accepted on the PC for the matched
+  phone only; the user confirms on the phone), `connecting` (`Trusted = true`,
+  `Device1.Connect()`, then `BtRequest{CONNECT}`), `done` (detail = address),
+  `failed` (detail = reason). It fails at once without BlueZ.
+- **Notifications.** The incoming-call notification is keyed per call
+  (`call:<id>`, replaces itself) with hints `urgency = 2`,
+  `category = call.incoming`, `resident`, `suppress-sound`, and is closed when
+  the call leaves `ringing`. Missed calls (incoming, ringing → ended without
+  becoming active, not declined from this desktop) get `category =
+  call.unanswered` and a **Call back** action when the number is known. Both
+  honour `ShowDesktopNotifications`. While `calls` is active, mirrored phone
+  notifications with `category = "call"` (the dialer's own) are not posted,
+  but the `NotificationPosted` signal is still emitted. Desktop DND is not
+  consulted for the ringtone yet.
+- **Ringtone and media.** One ringtone for the whole desktop: `pw-play` (else
+  `paplay`) loops the sound file while any phone has a ringing call that was
+  not silenced (`SilenceCall` silences the PC too). It is skipped when neither
+  binary nor the file exists. MPRIS players other than
+  `org.mpris.MediaPlayer2.tether_*` that are `Playing` are paused while any
+  call exists (ringing included), and resumed afterwards only if they are
+  still `Paused`.
+- **Files.** `cache.db` schema v2 adds `call_log(id, number, name, type,
+  date_ms, duration_s, sub_id, is_new)`. `config.toml` gains
+  `call_audio_on_pc`, `call_ringtone`, `pause_media_on_call` (all default
+  true) and per-device `bt_address`.

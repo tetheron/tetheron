@@ -51,6 +51,18 @@ pub trait Daemon {
     fn message_notifications(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn set_message_notifications(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn call_audio_on_pc(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_call_audio_on_pc(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn call_ringtone(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_call_ringtone(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn pause_media_on_call(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_pause_media_on_call(&self, on: bool) -> zbus::Result<()>;
 
     fn list_devices(&self) -> zbus::Result<Vec<OwnedObjectPath>>;
     fn start_discovery(&self) -> zbus::Result<()>;
@@ -193,6 +205,33 @@ pub trait Device {
     fn delete_media(&self, ids: &[&str]) -> zbus::Result<String>;
     fn get_albums(&self) -> zbus::Result<Vec<String>>;
 
+    #[zbus(property)]
+    fn calls(&self) -> zbus::Result<Vec<Dict>>;
+    #[zbus(property)]
+    fn can_control_calls(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn can_dial(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn bt_address(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn bt_state(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn call_audio(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn missed_calls(&self) -> zbus::Result<u32>;
+    fn answer_call(&self, call_id: &str) -> zbus::Result<()>;
+    fn reject_call(&self, call_id: &str) -> zbus::Result<()>;
+    fn hang_up_call(&self, call_id: &str) -> zbus::Result<()>;
+    fn silence_call(&self, call_id: &str) -> zbus::Result<()>;
+    fn dial(&self, number: &str, sub_id: i32) -> zbus::Result<String>;
+    fn set_call_muted(&self, call_id: &str, muted: bool) -> zbus::Result<()>;
+    fn set_call_audio(&self, call_id: &str, target: &str) -> zbus::Result<()>;
+    fn get_call_log(&self, before_ms: u64, limit: u32) -> zbus::Result<Vec<Dict>>;
+    fn mark_calls_seen(&self) -> zbus::Result<()>;
+    fn pair_bluetooth(&self) -> zbus::Result<()>;
+    fn connect_bluetooth(&self) -> zbus::Result<()>;
+    fn disconnect_bluetooth(&self) -> zbus::Result<()>;
+
     #[zbus(signal)]
     fn notification_posted(&self, notification: Dict) -> zbus::Result<()>;
     #[zbus(signal)]
@@ -245,4 +284,14 @@ pub trait Device {
         failed: Vec<String>,
         needs_confirmation: bool,
     ) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn call_state_changed(&self, calls: Vec<Dict>) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn call_command_failed(&self, request_id: String, error: String) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn incoming_call(&self, call: Dict) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn call_log_changed(&self) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn bluetooth_pairing(&self, stage: String, detail: String) -> zbus::Result<()>;
 }

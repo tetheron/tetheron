@@ -428,6 +428,41 @@ pub enum Event {
         /// Peer device id.
         device_id: String,
     },
+    /// `CallState` from the phone (full list of current calls).
+    CallState {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        state: pb::CallState,
+    },
+    /// Answer to a `CallCommand`.
+    CallCommandResult {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        result: pb::CallCommandResult,
+    },
+    /// Answer to a `CallLogRequest`.
+    CallLog {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        log: pb::CallLog,
+    },
+    /// New call log entries pushed by the phone.
+    CallLogChanged {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        changed: pb::CallLogChanged,
+    },
+    /// The peer's Bluetooth identity (on connect and on change).
+    BtIdentity {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        identity: pb::BtIdentity,
+    },
     /// The peer asked us for something a phone normally answers (used when
     /// this endpoint plays the phone role: tests, `fake_phone`).
     PeerRequest {
@@ -547,6 +582,12 @@ pub enum PeerRequest {
     MediaFetch(pb::MediaFetch),
     /// `MediaDelete`.
     MediaDelete(pb::MediaDelete),
+    /// `CallCommand`.
+    CallCommand(pb::CallCommand),
+    /// `CallLogRequest`.
+    CallLog(pb::CallLogRequest),
+    /// `BtRequest`.
+    Bt(pb::BtRequest),
 }
 
 /// Per-device bookkeeping that is not part of the public snapshot.

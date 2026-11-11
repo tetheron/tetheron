@@ -136,7 +136,15 @@ impl Bridge {
         }
         loop {
             match rx.recv().await {
-                Ok(ev) => self.handle(ev).await,
+                Ok(ev) => {
+                    let what = short_debug(&ev);
+                    let started = std::time::Instant::now();
+                    self.handle(ev).await;
+                    let took = started.elapsed();
+                    if took > std::time::Duration::from_secs(2) {
+                        warn!("event handler took {} ms: {what}", took.as_millis());
+                    }
+                }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                     warn!("event bus lagged by {n} events; resyncing devices");
                     for d in self.core.devices() {
@@ -243,6 +251,10 @@ impl Bridge {
                 if cfg.show_desktop_notifications {
                     if self.suppress_sms_mirror(&device_id, &package) {
                         debug!("mirror of {package} suppressed: messages feature handles SMS");
+                    } else if notification.posted.category == "call"
+                        && self.core.feature_active(&device_id, "calls")
+                    {
+                        debug!("mirror of {package} call notification suppressed: calls feature posts its own");
                     } else if let Some(m) = &self.mirror {
                         m.post(&device_id, &notification).await;
                     }
@@ -430,4 +442,23 @@ impl Bridge {
         self.features.on_device_changed(Some(&prev), &cur).await;
         self.snapshots.insert(id.to_string(), cur);
     }
+}
+
+/// The first ~80 characters of `v`'s `Debug` output (formatting stops early).
+fn short_debug(v: &impl std::fmt::Debug) -> String {
+    struct Capped(String);
+    impl std::fmt::Write for Capped {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            for c in s.chars() {
+                if self.0.len() >= 80 {
+                    return Err(std::fmt::Error);
+                }
+                self.0.push(c);
+            }
+            Ok(())
+        }
+    }
+    let mut c = Capped(String::new());
+    let _ = std::fmt::write(&mut c, format_args!("{v:?}"));
+    c.0
 }

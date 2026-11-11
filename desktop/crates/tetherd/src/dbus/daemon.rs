@@ -162,6 +162,41 @@ impl DaemonIface {
         self.config.update(|c| c.message_notifications = on);
     }
 
+    /// Route call audio to the PC automatically when a call connects (needs `BtState = connected`).
+    #[zbus(property)]
+    fn call_audio_on_pc(&self) -> bool {
+        self.config.get().call_audio_on_pc
+    }
+
+    #[zbus(property)]
+    fn set_call_audio_on_pc(&mut self, on: bool) {
+        self.config.update(|c| c.call_audio_on_pc = on);
+    }
+
+    /// Play a ringtone on the PC for incoming calls.
+    #[zbus(property)]
+    fn call_ringtone(&self) -> bool {
+        self.config.get().call_ringtone
+    }
+
+    #[zbus(property)]
+    async fn set_call_ringtone(&mut self, on: bool) {
+        self.config.update(|c| c.call_ringtone = on);
+        self.features.refresh_call_mode().await;
+    }
+
+    /// Pause desktop MPRIS players while ringing/in call.
+    #[zbus(property)]
+    fn pause_media_on_call(&self) -> bool {
+        self.config.get().pause_media_on_call
+    }
+
+    #[zbus(property)]
+    async fn set_pause_media_on_call(&mut self, on: bool) {
+        self.config.update(|c| c.pause_media_on_call = on);
+        self.features.refresh_call_mode().await;
+    }
+
     /// All known devices (paired, connected or merely discovered).
     fn list_devices(&self) -> Vec<OwnedObjectPath> {
         self.registry.paths()

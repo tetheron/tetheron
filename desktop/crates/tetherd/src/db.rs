@@ -4,7 +4,8 @@
 //! `$XDG_DATA_HOME/tether/devices/<id>/cache.db`. Binary payloads live as
 //! files under the cache directory and are referenced by path.
 //!
-//! The schema is versioned with `PRAGMA user_version`; [`Db::open`] migrates.
+//! The schema is versioned with `PRAGMA user_version`; [`Db::open`] migrates
+//! step by step (v1: Milestone 2 tables; v2: `call_log`, Milestone 3).
 
 use std::path::Path;
 
@@ -14,7 +15,7 @@ use tether_proto::v1::{self as pb};
 use tracing::info;
 
 /// Current schema version.
-pub const SCHEMA_VERSION: i32 = 1;
+pub const SCHEMA_VERSION: i32 = 2;
 
 /// One SQLite connection (wrap in a mutex; `Connection` is `Send` but not `Sync`).
 pub struct Db {
@@ -266,11 +267,125 @@ impl Db {
                 CREATE TABLE IF NOT EXISTS kv(key TEXT PRIMARY KEY, value TEXT NOT NULL);
                 "#,
             )?;
+            self.conn.pragma_update(None, "user_version", 1)?;
+            info!("cache schema created (v1)");
+        }
+        if version < 2 {
+            self.conn.execute_batch(
+                r#"
+                CREATE TABLE IF NOT EXISTS call_log(
+                    id TEXT PRIMARY KEY,
+                    number TEXT NOT NULL DEFAULT '',
+                    name TEXT NOT NULL DEFAULT '',
+                    type INTEGER NOT NULL DEFAULT 0,
+                    date_ms INTEGER NOT NULL DEFAULT 0,
+                    duration_s INTEGER NOT NULL DEFAULT 0,
+                    sub_id INTEGER NOT NULL DEFAULT -1,
+                    is_new INTEGER NOT NULL DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS call_log_date ON call_log(date_ms DESC);
+                "#,
+            )?;
             self.conn
                 .pragma_update(None, "user_version", SCHEMA_VERSION)?;
-            info!("cache schema created (v{SCHEMA_VERSION})");
+            info!("cache schema migrated to v{SCHEMA_VERSION} (call log)");
         }
         Ok(())
+    }
+
+    // ----- call log --------------------------------------------------------
+
+    /// Insert or update call log entries; returns how many ids were new.
+    pub fn upsert_call_log(&self, entries: &[pb::CallLogEntry]) -> anyhow::Result<usize> {
+        let tx = self.conn.unchecked_transaction()?;
+        let mut added = 0;
+        {
+            let mut exists = tx.prepare_cached("SELECT 1 FROM call_log WHERE id = ?1")?;
+            let mut upsert = tx.prepare_cached(
+                "INSERT INTO call_log(id, number, name, type, date_ms, duration_s, sub_id, is_new)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(id) DO UPDATE SET number = excluded.number, name = excluded.name,
+                   type = excluded.type, date_ms = excluded.date_ms, duration_s = excluded.duration_s,
+                   sub_id = excluded.sub_id, is_new = excluded.is_new",
+            )?;
+            for e in entries {
+                if e.id.is_empty() {
+                    continue;
+                }
+                if !exists.exists(params![e.id])? {
+                    added += 1;
+                }
+                upsert.execute(params![
+                    e.id,
+                    e.number,
+                    e.name,
+                    e.r#type,
+                    e.date_ms as i64,
+                    e.duration_s,
+                    e.sub_id,
+                    e.new
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(added)
+    }
+
+    /// Newest first; `before_ms = 0` = newest page; `before_ms` is exclusive
+    /// here (the D-Bus `GetCallLog` pages by the last row's date and id).
+    pub fn call_log(&self, before_ms: u64, limit: u32) -> anyhow::Result<Vec<pb::CallLogEntry>> {
+        let limit = if limit == 0 { -1 } else { limit as i64 };
+        let before = if before_ms == 0 {
+            i64::MAX
+        } else {
+            before_ms as i64
+        };
+        let mut st = self.conn.prepare_cached(
+            "SELECT id, number, name, type, date_ms, duration_s, sub_id, is_new FROM call_log
+             WHERE date_ms < ?1 ORDER BY date_ms DESC, CAST(id AS INTEGER) DESC, id DESC LIMIT ?2",
+        )?;
+        let rows = st
+            .query_map(params![before, limit], |r| {
+                Ok(pb::CallLogEntry {
+                    id: r.get(0)?,
+                    number: r.get(1)?,
+                    name: r.get(2)?,
+                    r#type: r.get(3)?,
+                    date_ms: r.get::<_, i64>(4)? as u64,
+                    duration_s: r.get(5)?,
+                    sub_id: r.get(6)?,
+                    new: r.get(7)?,
+                })
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    /// `(newest, oldest)` cached call date, `(0, 0)` when empty.
+    pub fn call_log_bounds(&self) -> anyhow::Result<(u64, u64)> {
+        Ok(self.conn.query_row(
+            "SELECT COALESCE(MAX(date_ms), 0), COALESCE(MIN(date_ms), 0) FROM call_log",
+            [],
+            |r| Ok((r.get::<_, i64>(0)? as u64, r.get::<_, i64>(1)? as u64)),
+        )?)
+    }
+
+    /// Number of cached call log entries.
+    pub fn call_log_len(&self) -> anyhow::Result<u64> {
+        Ok(self
+            .conn
+            .query_row("SELECT COUNT(*) FROM call_log", [], |r| r.get::<_, i64>(0))?
+            as u64)
+    }
+
+    /// Unseen missed calls: `MISSED`, flagged new by the phone and newer than
+    /// the desktop's `seen_ms` mark.
+    pub fn missed_calls_since(&self, seen_ms: u64) -> anyhow::Result<u32> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM call_log WHERE type = ?1 AND is_new = 1 AND date_ms > ?2",
+            params![pb::CallLogType::Missed as i32, seen_ms as i64],
+            |r| r.get::<_, i64>(0),
+        )? as u32)
     }
 
     // ----- threads ---------------------------------------------------------
@@ -982,6 +1097,39 @@ mod tests {
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
+    }
+
+    #[test]
+    fn migrates_v1_cache_to_call_log_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.db");
+        {
+            // A Milestone 2 cache: v1 tables only, with data.
+            let db = Db::open(&path).unwrap();
+            db.kv_set("messages.last_sync_ms", "42").unwrap();
+            db.conn
+                .execute_batch("DROP TABLE call_log; PRAGMA user_version = 1;")
+                .unwrap();
+        }
+        let db = Db::open(&path).unwrap();
+        let v: i32 = db
+            .conn
+            .pragma_query_value(None, "user_version", |r| r.get(0))
+            .unwrap();
+        assert_eq!(v, 2);
+        assert_eq!(
+            db.kv_get("messages.last_sync_ms").unwrap().as_deref(),
+            Some("42"),
+            "v1 data survives"
+        );
+        assert_eq!(db.call_log_len().unwrap(), 0);
+        db.upsert_call_log(&[pb::CallLogEntry {
+            id: "1".into(),
+            date_ms: 5,
+            ..Default::default()
+        }])
+        .unwrap();
+        assert_eq!(db.call_log_bounds().unwrap(), (5, 5));
     }
 
     #[test]

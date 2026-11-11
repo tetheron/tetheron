@@ -2,19 +2,37 @@
 //! Mirrors phone notifications to `org.freedesktop.Notifications` and routes
 //! desktop interactions (actions, replies, dismissals) back to the phone.
 //! Also posts the daemon's own notifications: new messages (with a Reply
-//! action), received files (Open folder), pairing requests (Confirm/Reject).
+//! action), received files (Open folder), pairing requests (Confirm/Reject),
+//! incoming calls (Answer/Decline) and missed calls (Call back).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use futures::StreamExt;
 use tether_core::{Core, Notification};
+use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 use zbus::zvariant::Value;
 use zbus::Connection;
 
 use crate::dbus::device_path;
+
+/// Longest we wait for the notification server to answer `Notify`. The
+/// bridge posts inline, so a stalled server must not hold up later events
+/// (an incoming call behind a slow mirrored notification).
+const NOTIFY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(4);
+
+/// `Notify` with [`NOTIFY_TIMEOUT`].
+async fn capped<T>(f: impl std::future::Future<Output = zbus::Result<T>>) -> zbus::Result<T> {
+    tokio::time::timeout(NOTIFY_TIMEOUT, f)
+        .await
+        .unwrap_or_else(|_| {
+            Err(zbus::Error::Failure(
+                "notification server did not answer".into(),
+            ))
+        })
+}
 
 /// Desktop-entry hint for notifications from Tether.
 pub const DESKTOP_ENTRY: &str = "org.tether.Tether";
@@ -63,6 +81,22 @@ enum Kind {
     File { path: PathBuf },
     /// A pairing request from the phone (`key` = `pair`).
     Pair,
+    /// A ringing call (`key` = `call:<call_id>`).
+    Call { call_id: String },
+    /// A missed call (`key` = `missed:<call_id>`).
+    MissedCall { number: String },
+}
+
+/// A call-related action the user took on a desktop notification; handled
+/// by the calls feature (which tracks the resulting `CallCommand`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum CallNotifAction {
+    /// Answer the ringing call.
+    Answer { device_id: String, call_id: String },
+    /// Decline the ringing call.
+    Decline { device_id: String, call_id: String },
+    /// Call the number back.
+    CallBack { device_id: String, number: String },
 }
 
 /// One desktop notification posted by the daemon.
@@ -86,6 +120,7 @@ pub struct NotificationMirror {
     core: Core,
     inline_reply: bool,
     state: Mutex<MirrorState>,
+    call_actions: OnceLock<mpsc::UnboundedSender<CallNotifAction>>,
 }
 
 impl NotificationMirror {
@@ -102,6 +137,7 @@ impl NotificationMirror {
             core,
             inline_reply,
             state: Mutex::new(MirrorState::default()),
+            call_actions: OnceLock::new(),
         });
         tokio::spawn(this.clone().signal_loop());
         Ok(this)
@@ -178,19 +214,17 @@ impl NotificationMirror {
         }
         let timeout = if p.conversation { 0 } else { -1 };
         let action_refs: Vec<&str> = actions.iter().map(String::as_str).collect();
-        match self
-            .proxy
-            .notify(
-                "Tether",
-                replaces,
-                &icon,
-                &summary,
-                &body,
-                &action_refs,
-                hints,
-                timeout,
-            )
-            .await
+        match capped(self.proxy.notify(
+            "Tether",
+            replaces,
+            &icon,
+            &summary,
+            &body,
+            &action_refs,
+            hints,
+            timeout,
+        ))
+        .await
         {
             Ok(id) => {
                 let mut st = self.lock();
@@ -232,12 +266,10 @@ impl NotificationMirror {
             .copied()
             .unwrap_or(0);
         hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
-        match self
-            .proxy
-            .notify(
-                "Tether", replaces, icon, summary, body, actions, hints, timeout,
-            )
-            .await
+        match capped(self.proxy.notify(
+            "Tether", replaces, icon, summary, body, actions, hints, timeout,
+        ))
+        .await
         {
             Ok(id) => {
                 debug!("posted desktop notification {id} ({key}): {summary}");
@@ -346,6 +378,95 @@ impl NotificationMirror {
         .await;
     }
 
+    /// Where Answer/Decline/Call back actions go (set once by the calls feature).
+    pub fn set_call_actions(&self, tx: mpsc::UnboundedSender<CallNotifAction>) {
+        let _ = self.call_actions.set(tx);
+    }
+
+    /// Incoming call: critical, `call.incoming`, Answer/Decline; replaces
+    /// itself per call and stays until [`Self::close_incoming_call`].
+    pub async fn post_incoming_call(
+        &self,
+        device_id: &str,
+        call_id: &str,
+        caller: &str,
+        detail: &str,
+        icon_path: &str,
+    ) {
+        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
+        hints.insert("urgency", Value::U8(2));
+        hints.insert("category", Value::from("call.incoming"));
+        hints.insert("resident", Value::Bool(true));
+        // The desktop plays our own ringtone; no notification sound on top.
+        hints.insert("suppress-sound", Value::Bool(true));
+        if !icon_path.is_empty() {
+            hints.insert("image-path", Value::from(icon_path.to_string()));
+        }
+        self.post_keyed(
+            device_id,
+            &format!("call:{call_id}"),
+            Kind::Call {
+                call_id: call_id.to_string(),
+            },
+            "call-start",
+            &format!("Incoming call from {caller}"),
+            detail,
+            &["answer", "Answer", "decline", "Decline"],
+            hints,
+            0,
+        )
+        .await;
+    }
+
+    /// The call stopped ringing: withdraw its notification.
+    pub async fn close_incoming_call(&self, device_id: &str, call_id: &str) {
+        self.close(device_id, &format!("call:{call_id}")).await;
+    }
+
+    /// Missed call with a Call back action (when the number is known).
+    pub async fn post_missed_call(
+        &self,
+        device_id: &str,
+        call_id: &str,
+        caller: &str,
+        number: &str,
+        icon_path: &str,
+    ) {
+        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
+        hints.insert("category", Value::from("call.unanswered"));
+        if !icon_path.is_empty() {
+            hints.insert("image-path", Value::from(icon_path.to_string()));
+        }
+        let actions: &[&str] = if number.trim().is_empty() {
+            &[]
+        } else {
+            &["callback", "Call back"]
+        };
+        self.post_keyed(
+            device_id,
+            &format!("missed:{call_id}"),
+            Kind::MissedCall {
+                number: number.to_string(),
+            },
+            "call-missed",
+            &format!("Missed call from {caller}"),
+            if caller == number { "" } else { number },
+            actions,
+            hints,
+            0,
+        )
+        .await;
+    }
+
+    fn send_call_action(&self, a: CallNotifAction) {
+        match self.call_actions.get() {
+            Some(tx) => {
+                let _ = tx.send(a);
+            }
+            None => debug!("call notification action without a handler: {a:?}"),
+        }
+    }
+
     /// Pairing ended: withdraw the request notification.
     pub async fn close_pair_request(&self, device_id: &str) {
         self.close(device_id, "pair").await;
@@ -379,10 +500,11 @@ impl NotificationMirror {
     pub async fn simple(&self, icon: &str, summary: &str, body: &str) {
         let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
         hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
-        if let Err(e) = self
-            .proxy
-            .notify("Tether", 0, icon, summary, body, &[], hints, -1)
-            .await
+        if let Err(e) = capped(
+            self.proxy
+                .notify("Tether", 0, icon, summary, body, &[], hints, -1),
+        )
+        .await
         {
             warn!("desktop Notify failed: {e}");
         }
@@ -471,6 +593,29 @@ impl NotificationMirror {
                     path.clone()
                 };
                 open_with_xdg(&target);
+            }
+            Kind::Call { call_id } => {
+                self.consume(id);
+                let device_id = m.device_id.clone();
+                let call_id = call_id.clone();
+                match action {
+                    "answer" => {
+                        self.send_call_action(CallNotifAction::Answer { device_id, call_id })
+                    }
+                    "decline" => {
+                        self.send_call_action(CallNotifAction::Decline { device_id, call_id })
+                    }
+                    _ => {}
+                }
+            }
+            Kind::MissedCall { number } => {
+                self.consume(id);
+                if action == "callback" {
+                    self.send_call_action(CallNotifAction::CallBack {
+                        device_id: m.device_id.clone(),
+                        number: number.clone(),
+                    });
+                }
             }
             Kind::Pair => {
                 self.consume(id);

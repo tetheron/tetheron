@@ -2,6 +2,7 @@
 //! The core engine: owns identity, trust, transport, discovery and the
 //! device registry, and exposes the operations the daemon maps to D-Bus.
 
+mod call_flow;
 mod feature_flow;
 mod net;
 mod notif_flow;
@@ -1085,6 +1086,15 @@ impl FrameHandler for Arc<Inner> {
                 result: r,
             }),
             Msg::MediaChanged(_) => self.emit_feature(Event::MediaChanged { device_id: peer }),
+            // Calls (M3): gated on both sides' capabilities.
+            Msg::CallState(_)
+            | Msg::CallCommand(_)
+            | Msg::CallCommandResult(_)
+            | Msg::CallLogRequest(_)
+            | Msg::CallLog(_)
+            | Msg::CallLogChanged(_)
+            | Msg::BtIdentity(_)
+            | Msg::BtRequest(_) => self.on_call_frame(session, msg),
         }
     }
 

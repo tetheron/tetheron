@@ -167,3 +167,76 @@ pub fn media_item_dict(r: &MediaRow) -> Dict {
     put(&mut m, "thumb_path", r.thumb_path.clone());
     m
 }
+
+/// `CallStatus` as the D-Bus string.
+pub fn call_status_str(v: i32) -> &'static str {
+    match pb::CallStatus::try_from(v) {
+        Ok(pb::CallStatus::Ringing) => "ringing",
+        Ok(pb::CallStatus::Dialing) => "dialing",
+        Ok(pb::CallStatus::Active) => "active",
+        Ok(pb::CallStatus::Holding) => "holding",
+        Ok(pb::CallStatus::Ended) => "ended",
+        _ => "ended",
+    }
+}
+
+/// `AudioRoute` as the D-Bus string.
+pub fn audio_route_str(v: i32) -> &'static str {
+    match pb::AudioRoute::try_from(v) {
+        Ok(pb::AudioRoute::Speaker) => "speaker",
+        Ok(pb::AudioRoute::Bluetooth) => "bluetooth",
+        _ => "phone",
+    }
+}
+
+/// `CallLogType` as the D-Bus string.
+pub fn call_log_type_str(v: i32) -> &'static str {
+    match pb::CallLogType::try_from(v) {
+        Ok(pb::CallLogType::Outgoing) => "outgoing",
+        Ok(pb::CallLogType::Missed) => "missed",
+        Ok(pb::CallLogType::Rejected) => "rejected",
+        Ok(pb::CallLogType::Blocked) => "blocked",
+        Ok(pb::CallLogType::Voicemail) => "voicemail",
+        _ => "incoming",
+    }
+}
+
+/// Call dict (docs/dbus-api.md "Milestone 3 additions"); name and photo
+/// resolved by the caller.
+pub fn call_dict(c: &pb::Call, display_name: &str, photo_path: &str, audio_on_pc: bool) -> Dict {
+    let mut m = Dict::new();
+    put(&mut m, "id", c.id.clone());
+    put(&mut m, "number", c.number.clone());
+    put(&mut m, "display_name", display_name.to_string());
+    put(&mut m, "photo_path", photo_path.to_string());
+    put(&mut m, "status", call_status_str(c.status));
+    let direction = if c.direction == pb::CallDirection::Outgoing as i32 {
+        "outgoing"
+    } else {
+        "incoming"
+    };
+    put(&mut m, "direction", direction);
+    put(&mut m, "start_ms", c.start_ms);
+    put(&mut m, "connected_ms", c.connected_ms);
+    put(&mut m, "sub_id", c.sub_id);
+    put(&mut m, "muted", c.muted);
+    put(&mut m, "route", audio_route_str(c.route));
+    put(&mut m, "audio_on_pc", audio_on_pc);
+    m
+}
+
+/// Call log dict; `name` is the resolved contact name (falls back to the
+/// log's cached name).
+pub fn call_log_dict(e: &pb::CallLogEntry, name: &str, photo_path: &str) -> Dict {
+    let mut m = Dict::new();
+    put(&mut m, "id", e.id.clone());
+    put(&mut m, "number", e.number.clone());
+    put(&mut m, "name", name.to_string());
+    put(&mut m, "photo_path", photo_path.to_string());
+    put(&mut m, "type", call_log_type_str(e.r#type));
+    put(&mut m, "date_ms", e.date_ms);
+    put(&mut m, "duration_s", e.duration_s);
+    put(&mut m, "sub_id", e.sub_id);
+    put(&mut m, "new", e.new);
+    m
+}

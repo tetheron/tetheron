@@ -1,0 +1,26 @@
+# WirePlumber drop-ins for Tether calls
+
+Call audio on the PC uses PipeWire's native Bluetooth hands-free (HFP HF) role
+([ADR-0015](../../../docs/adr/0015-calls-and-hfp-audio.md)). Stock WirePlumber
+0.4.17 and 0.5 already enable `hfp_hf`, so **most systems need nothing**. These
+files are shipped in `/usr/share/doc/tether/wireplumber/` and are never
+installed automatically. Use one only when:
+
+- `tether-cli bt <id> status` says `connected` but calls never move to the PC
+  (`CallAudio` stays `phone`, log line "no HFP node appeared within 3 s"), and
+- your own WirePlumber configuration sets `bluez5.roles` without `hfp_hf`
+  (`grep -r bluez5.roles ~/.config/wireplumber /etc/wireplumber`).
+
+| File | WirePlumber | Copy to |
+|---|---|---|
+| `51-tether.lua` | 0.4 (`wireplumber --version`) | `~/.config/wireplumber/bluetooth.lua.d/` |
+| `51-tether.conf` | 0.5 | `~/.config/wireplumber/wireplumber.conf.d/` |
+
+Then `systemctl --user restart wireplumber` and reconnect the phone
+(`tether-cli bt <id> disconnect && tether-cli bt <id> connect`).
+
+Both files pin the default roles plus `hfp_hf`, select the native HFP backend
+and enable mSBC wideband. Each has a commented rule that keeps the phone from
+using the PC as an A2DP speaker. For echo-free calls on laptop speakers, load
+PipeWire's echo-cancel module (`libpipewire-module-echo-cancel`) and make its
+source/sink the defaults; Tether links the phone to whatever the defaults are.

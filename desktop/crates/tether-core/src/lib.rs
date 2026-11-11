@@ -56,7 +56,16 @@ pub const CAPABILITIES: &[&str] = &[
     "clipboard",
     "files",
     "photos",
+    "calls",
+    "calls.dial",
+    "calllog",
+    "bluetooth",
 ];
+
+/// Capabilities introduced in Milestone 3. Frames that need one of these are
+/// only processed when *both* sides announced it (inbound gating; the send
+/// side is always gated on the peer's `Hello`).
+pub const M3_CAPABILITIES: &[&str] = &["calls", "calls.dial", "calllog", "bluetooth"];
 
 /// Current time as Unix milliseconds.
 pub fn now_ms() -> u64 {

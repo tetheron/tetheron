@@ -28,6 +28,9 @@ pub struct DeviceConfig {
     /// Index the photo gallery on demand (default true).
     #[serde(default = "yes")]
     pub sync_photos: bool,
+    /// The phone's Bluetooth address once it was matched/paired through
+    /// BlueZ (the phone cannot report it itself).
+    pub bt_address: String,
 }
 
 impl Default for DeviceConfig {
@@ -37,6 +40,7 @@ impl Default for DeviceConfig {
             sync_messages: true,
             sync_contacts: true,
             sync_photos: true,
+            bt_address: String::new(),
         }
     }
 }
@@ -66,6 +70,13 @@ pub struct Config {
     pub clipboard_sync: String,
     /// Post a desktop notification for new incoming messages.
     pub message_notifications: bool,
+    /// Route call audio to the PC automatically when a call connects and
+    /// the phone's Bluetooth hands-free link is up.
+    pub call_audio_on_pc: bool,
+    /// Play a ringtone on the PC for incoming calls.
+    pub call_ringtone: bool,
+    /// Pause desktop MPRIS players while a call rings or is in progress.
+    pub pause_media_on_call: bool,
     /// Per-device settings keyed by device id.
     pub devices: BTreeMap<String, DeviceConfig>,
 }
@@ -82,6 +93,9 @@ impl Default for Config {
             auto_accept_files: true,
             clipboard_sync: "both".into(),
             message_notifications: true,
+            call_audio_on_pc: true,
+            call_ringtone: true,
+            pause_media_on_call: true,
             devices: BTreeMap::new(),
         }
     }
@@ -251,6 +265,9 @@ mod tests {
         assert_eq!(cfg.clipboard_sync, "both");
         assert!(cfg.device("abc").sync_messages);
         assert!(cfg.download_dir().ends_with("Downloads/Tether"));
+        // Milestone 3 keys default on.
+        assert!(cfg.call_audio_on_pc && cfg.call_ringtone && cfg.pause_media_on_call);
+        assert!(cfg.device("abc").bt_address.is_empty());
     }
 
     #[test]
