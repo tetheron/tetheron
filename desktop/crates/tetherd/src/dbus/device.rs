@@ -266,7 +266,7 @@ impl DeviceIface {
             .into_iter()
             .filter(|n| !cfg.is_blocked(&self.id, &n.posted.package))
             .collect();
-        list.sort_by(|a, b| b.posted.when_ms.cmp(&a.posted.when_ms));
+        list.sort_by_key(|a| std::cmp::Reverse(a.posted.when_ms));
         list.iter().map(notification_dict).collect()
     }
 

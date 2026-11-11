@@ -312,7 +312,7 @@ impl Store {
                 })
             })
             .collect();
-        out.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+        out.sort_by_key(|a| std::cmp::Reverse(a.date_ms));
         out
     }
 
@@ -330,7 +330,7 @@ impl Store {
             .filter(|m| req.since_ms == 0 || m.date_ms >= req.since_ms)
             .cloned()
             .collect();
-        msgs.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+        msgs.sort_by_key(|a| std::cmp::Reverse(a.date_ms));
         let more = msgs.len() > limit;
         msgs.truncate(limit);
         pb::Messages {
@@ -1027,7 +1027,7 @@ async fn handle_request(
                 .filter(|i| q.album.is_empty() || i.album == q.album)
                 .filter(|i| q.before_ms == 0 || i.date_ms < q.before_ms)
                 .collect();
-            items.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+            items.sort_by_key(|a| std::cmp::Reverse(a.date_ms));
             let limit = if q.limit == 0 { 500 } else { q.limit as usize };
             let more = items.len() > limit;
             items.truncate(limit);

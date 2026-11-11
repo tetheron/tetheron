@@ -279,7 +279,7 @@ impl DeviceObject {
 
     /// Replace the whole notification list.
     pub fn set_notifications(&self, mut list: Vec<Notification>) {
-        list.sort_by(|a, b| b.when_ms.cmp(&a.when_ms));
+        list.sort_by_key(|a| std::cmp::Reverse(a.when_ms));
         let objs: Vec<NotificationObject> = list.into_iter().map(NotificationObject::new).collect();
         self.imp()
             .notifications
@@ -389,7 +389,7 @@ impl DeviceObject {
     /// selected row) where the thread id is unchanged. Items move rather than
     /// being recreated so the list box does not flicker.
     pub fn set_conversations(&self, mut list: Vec<Conversation>) {
-        list.sort_by(|a, b| b.date_ms.cmp(&a.date_ms));
+        list.sort_by_key(|a| std::cmp::Reverse(a.date_ms));
         let store = &self.imp().conversations;
         // Drop threads that no longer exist.
         let keep: std::collections::HashSet<&str> =
@@ -514,7 +514,7 @@ impl DeviceObject {
     }
 
     pub fn set_transfers(&self, mut list: Vec<Transfer>) {
-        list.sort_by(|a, b| b.started_ms.cmp(&a.started_ms));
+        list.sort_by_key(|a| std::cmp::Reverse(a.started_ms));
         let objs: Vec<TransferObject> = list.into_iter().map(TransferObject::new).collect();
         let store = &self.imp().transfers;
         store.splice(0, store.n_items(), &objs);
