@@ -19,7 +19,7 @@ import java.io.InputStream
  * Gallery access over `MediaStore.Files` filtered to images and videos
  * (docs/protocol.md "Photos"). Blocking; call on Dispatchers.IO.
  */
-class PhotosRepository(context: Context) {
+class PhotosRepository(private val context: Context) {
     private val cr: ContentResolver = context.contentResolver
     private val collection: Uri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
 
@@ -158,11 +158,35 @@ class PhotosRepository(context: Context) {
 
     /** Direct delete (needs MANAGE_EXTERNAL_STORAGE or ownership); returns the ids actually removed. */
     fun deleteDirect(ids: List<Long>): List<Long> = ids.filter { id ->
-        try {
+        val viaProvider = try {
             cr.delete(uriFor(id), null, null) > 0
         } catch (e: Exception) {
+            TLog.d(TAG, "provider delete of $id failed: ${e.message}")
             false
         }
+        viaProvider || deleteFile(id)
+    }
+
+    /**
+     * Fallback for all-files access: some OEM providers refuse cross-app deletes even with
+     * MANAGE_EXTERNAL_STORAGE, but the file itself can be removed; the row is then dropped.
+     */
+    @Suppress("DEPRECATION")
+    private fun deleteFile(id: Long): Boolean = try {
+        val path = cr.query(uriFor(id), arrayOf(android.provider.MediaStore.MediaColumns.DATA), null, null, null)?.use { c ->
+            if (c.moveToFirst()) c.getString(0) else null
+        }
+        val file = path?.let { java.io.File(it) }
+        if (file != null && file.exists() && file.delete()) {
+            runCatching { cr.delete(uriFor(id), null, null) }
+            android.media.MediaScannerConnection.scanFile(context, arrayOf(file.absolutePath), null, null)
+            true
+        } else {
+            false
+        }
+    } catch (e: Exception) {
+        TLog.d(TAG, "file delete of $id failed: ${e.message}")
+        false
     }
 
     private fun android.database.Cursor.stringOr(i: Int): String = if (i < 0 || isNull(i)) "" else getString(i) ?: ""

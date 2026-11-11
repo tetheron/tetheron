@@ -9,6 +9,57 @@ use tracing::{debug, info};
 
 use super::{device_props_changed, device_signal, lock, DeviceState, Features};
 
+/// Bus name of the GTK app (GApplication id).
+const GTK_APP_ID: &str = "org.tether.Tether";
+
+/// Sets the desktop clipboard with `wl-copy` (Wayland) or `xclip` (X11) when installed.
+async fn set_clipboard_with_tool(text: &str) {
+    use tokio::io::AsyncWriteExt;
+    let wayland = std::env::var_os("WAYLAND_DISPLAY").is_some();
+    let (prog, args): (&str, &[&str]) = if wayland {
+        ("wl-copy", &[])
+    } else {
+        ("xclip", &["-selection", "clipboard"])
+    };
+    let child = tokio::process::Command::new(prog)
+        .args(args)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    match child {
+        Ok(mut child) => {
+            if let Some(mut stdin) = child.stdin.take() {
+                let _ = stdin.write_all(text.as_bytes()).await;
+            }
+            // xclip/wl-copy fork to keep serving the selection; reap the parent.
+            tokio::spawn(async move {
+                let _ = child.wait().await;
+            });
+            debug!("desktop clipboard set with {prog}");
+        }
+        Err(e) => debug!("cannot set clipboard without the GTK app ({prog}: {e})"),
+    }
+}
+
+/// Current X11 CLIPBOARD text via `xclip`, `None` if unavailable or not text.
+async fn read_clipboard_x11() -> Option<String> {
+    let out = tokio::time::timeout(
+        Duration::from_secs(2),
+        tokio::process::Command::new("xclip")
+            .args(["-selection", "clipboard", "-o", "-t", "UTF8_STRING"])
+            .stderr(std::process::Stdio::null())
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    if !out.status.success() || out.stdout.len() > 1024 * 1024 {
+        return None;
+    }
+    String::from_utf8(out.stdout).ok()
+}
+
 /// `RingPhone` auto-stops on the phone after this long; mirror it locally.
 const RING_TIMEOUT: Duration = Duration::from_secs(60);
 
@@ -107,6 +158,81 @@ impl Features {
         }
         info!("clipboard from {} ({} bytes)", &dev.id[..8], c.text.len());
         self.store_clipboard(dev, &c.text).await;
+        // The GTK app owns the desktop clipboard (ADR-0013). When it is not running, set
+        // the clipboard ourselves so phone -> desktop sync still works.
+        if !self.gtk_app_running().await {
+            set_clipboard_with_tool(&c.text).await;
+        }
+    }
+
+    /// X11 fallback for desktop -> phone sync while the GTK app is not running: poll the
+    /// CLIPBOARD selection with `xclip` once a second and send changes to connected phones.
+    /// The GTK app does this itself when it runs (ADR-0013); Wayland has no daemon-side way.
+    pub fn spawn_clipboard_poller(self: &Arc<Self>) {
+        if std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var_os("DISPLAY").is_none() {
+            return;
+        }
+        let me = self.clone();
+        tokio::spawn(async move {
+            let mut last: Option<String> = None;
+            let mut tick = tokio::time::interval(Duration::from_secs(1));
+            loop {
+                tick.tick().await;
+                if !me.ctx.config.get().clipboard_to_phone() || me.gtk_app_running().await {
+                    last = None;
+                    continue;
+                }
+                let targets: Vec<String> = me
+                    .ctx
+                    .core
+                    .devices()
+                    .into_iter()
+                    .filter(|d| d.connected && d.capabilities.iter().any(|c| c == "clipboard"))
+                    .map(|d| d.id)
+                    .collect();
+                if targets.is_empty() {
+                    continue;
+                }
+                let Some(text) = read_clipboard_x11().await else {
+                    continue;
+                };
+                let first = last.is_none();
+                if last.as_deref() == Some(text.as_str()) {
+                    continue;
+                }
+                last = Some(text.clone());
+                if first || text.trim().is_empty() {
+                    continue;
+                }
+                for id in targets {
+                    let echo = me
+                        .device(&id)
+                        .map(|d| lock(&d.misc).last_clipboard == text)
+                        .unwrap_or(false);
+                    if echo {
+                        continue;
+                    }
+                    match me.ctx.core.send_clipboard(&id, &text) {
+                        Ok(()) => info!(
+                            "clipboard to {} ({} bytes, daemon poller)",
+                            &id[..8],
+                            text.len()
+                        ),
+                        Err(e) => debug!("clipboard to {}: {e}", &id[..8]),
+                    }
+                }
+            }
+        });
+    }
+
+    async fn gtk_app_running(&self) -> bool {
+        let Ok(proxy) = zbus::fdo::DBusProxy::new(&self.ctx.conn).await else {
+            return false;
+        };
+        let Ok(name) = zbus::names::BusName::try_from(GTK_APP_ID) else {
+            return false;
+        };
+        proxy.name_has_owner(name).await.unwrap_or(false)
     }
 
     /// `ShareText` from the phone's share sheet.

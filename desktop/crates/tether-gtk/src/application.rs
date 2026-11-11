@@ -1275,7 +1275,8 @@ impl TetherApplication {
                         battery_charging: s.battery_charging,
                         unread_messages: d.unread_messages(),
                         can_send_files: s.connected && s.has_capability("files"),
-                        can_send_clipboard: s.connected && s.has_capability("clipboard"),
+                        // Clipboard syncs automatically; the tray no longer offers a manual send.
+                        can_send_clipboard: false,
                         has_messages: s.has_capability("messages"),
                     }
                 })

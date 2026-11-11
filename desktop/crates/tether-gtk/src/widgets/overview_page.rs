@@ -329,7 +329,7 @@ impl OverviewPage {
         imp.ring_row.add_suffix(&imp.ring_button);
         imp.controls_group.add(&imp.ring_row);
 
-        imp.clipboard_row.set_title("Phone clipboard");
+        imp.clipboard_row.set_title("Clipboard sync");
         imp.clipboard_row
             .add_prefix(&gtk::Image::from_icon_name("edit-copy-symbolic"));
         imp.clipboard_row.set_subtitle_lines(2);
@@ -354,7 +354,7 @@ impl OverviewPage {
             app.clipboard().send_now(&app, &page.device_object());
         });
         imp.clipboard_row.add_suffix(&imp.clipboard_copy);
-        imp.clipboard_row.add_suffix(&imp.clipboard_send);
+        // Clipboard is synced automatically both ways; no manual "send" button.
         imp.controls_group.add(&imp.clipboard_row);
         root.append(&imp.controls_group);
 
@@ -712,7 +712,7 @@ impl OverviewPage {
         if clip {
             imp.clipboard_row
                 .set_subtitle(&if d.last_clipboard.is_empty() {
-                    "Nothing received yet. Use the Tether tile or share sheet on the phone to send its clipboard.".to_owned()
+                    "Synced automatically in both directions. Last text from the phone appears here.".to_owned()
                 } else {
                     glib::markup_escape_text(&crate::clipboard::preview(&d.last_clipboard)).to_string()
                 });

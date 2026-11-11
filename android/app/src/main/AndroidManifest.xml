@@ -16,6 +16,12 @@
     <uses-permission android:name="android.permission.REQUEST_COMPANION_SELF_MANAGED"
         tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Background clipboard sync (KDE Connect technique). Both are granted once over adb:
+         READ_LOGS is a development permission, SYSTEM_ALERT_WINDOW allows the invisible
+         reader activity to start from the background. Never requested at runtime. -->
+    <uses-permission android:name="android.permission.READ_LOGS"
+        tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <!-- Declared so a later milestone can request it; M1 never asks for it at runtime. -->
     <uses-permission android:name="android.permission.READ_PHONE_NUMBERS" />
     <!-- Needed to resolve labels/icons of arbitrary packages that post notifications.
@@ -104,6 +110,7 @@
         <activity
             android:name=".features.misc.ClipboardSendActivity"
             android:exported="false"
+            android:taskAffinity=""
             android:excludeFromRecents="true"
             android:noHistory="true"
             android:theme="@style/Theme.Tether.Translucent" />

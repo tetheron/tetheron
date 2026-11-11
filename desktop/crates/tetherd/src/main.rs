@@ -95,6 +95,7 @@ async fn main() -> anyhow::Result<()> {
         mirror: mirror.clone(),
         paths: paths.clone(),
     });
+    features.spawn_clipboard_poller();
 
     conn.object_server()
         .at(

@@ -50,6 +50,16 @@ class ClipboardSendActivity : ComponentActivity() {
         handled = true
         val cm = getSystemService(ClipboardManager::class.java)
         val text = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+        if (intent.getBooleanExtra(EXTRA_AUTO, false)) {
+            // Background sync: silent, all desktops, gone before the user notices.
+            if (!text.isNullOrEmpty() && cm.primaryClipDescription?.label?.toString() != ClipboardFeature.LABEL) {
+                AppGraph.scope.launch { AppGraph.clipboard.autoSend(text) }
+            }
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+            return
+        }
         if (text.isNullOrEmpty()) {
             toast("Clipboard is empty")
             finish()
@@ -79,4 +89,9 @@ class ClipboardSendActivity : ComponentActivity() {
     }
 
     private fun toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+
+    companion object {
+        /** Started by the background clipboard watcher: no UI, send to every desktop. */
+        const val EXTRA_AUTO = "org.tether.android.extra.CLIPBOARD_AUTO"
+    }
 }

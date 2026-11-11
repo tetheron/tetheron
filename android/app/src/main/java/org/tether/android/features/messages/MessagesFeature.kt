@@ -149,6 +149,9 @@ class MessagesFeature(
         }
         TLog.i(TAG, "send ${req.request_id}: ok=${outcome.ok} ${outcome.error}")
         reply(session, req.request_id, outcome)
+        // The platform stores the sent message itself; diff now so the desktop gets the
+        // stored row even if the provider's change notification is late or missing.
+        if (outcome.ok) scheduleDiff()
     }
 
     private suspend fun sendMms(peerId: String, req: SendMessage): SendOutcome {
@@ -217,7 +220,13 @@ class MessagesFeature(
         observerMutex.withLock {
             if (observerRegistered) return
             try {
-                context.contentResolver.registerContentObserver(Telephony.MmsSms.CONTENT_URI, true, observer)
+                // Providers notify on their own authority: Samsung Messages and the platform
+                // send notifications to content://sms and content://mms, which are not
+                // descendants of content://mms-sms/. Observe all three.
+                val cr = context.contentResolver
+                cr.registerContentObserver(Telephony.MmsSms.CONTENT_URI, true, observer)
+                cr.registerContentObserver(Telephony.Sms.CONTENT_URI, true, observer)
+                cr.registerContentObserver(Telephony.Mms.CONTENT_URI, true, observer)
                 observerRegistered = true
             } catch (e: Exception) {
                 TLog.w(TAG, "cannot observe the SMS provider", e)
