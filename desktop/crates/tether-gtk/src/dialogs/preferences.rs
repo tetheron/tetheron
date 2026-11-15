@@ -39,6 +39,9 @@ mod imp {
         pub ringtone_row: adw::SwitchRow,
         pub pause_media_row: adw::SwitchRow,
         pub version_row: adw::ActionRow,
+        pub screen_off_row: adw::SwitchRow,
+        pub software_decoding_row: adw::SwitchRow,
+        pub adb_row: adw::ActionRow,
         /// Guard against feeding programmatic updates back to the daemon.
         pub updating: Cell<bool>,
     }
@@ -267,6 +270,49 @@ impl PreferencesDialog {
         imp.clipboard_group.add(&imp.clipboard_row);
         page.add(&imp.clipboard_group);
 
+        // --- Phone screen ----------------------------------------------------
+        let screen_group = adw::PreferencesGroup::builder()
+            .title("Phone screen")
+            .build();
+        imp.screen_off_row
+            .set_title("Turn the phone's screen off while it is shown here");
+        imp.screen_off_row
+            .set_subtitle("Applies when a phone-screen window opens; the button in that window switches it at any time");
+        let dialog = self.clone();
+        imp.screen_off_row.connect_active_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let on = row.is_active();
+            TetherApplication::default().update_config(|c| c.mirror_screen_off = on);
+        });
+        screen_group.add(&imp.screen_off_row);
+        imp.software_decoding_row
+            .set_title("Decode video without the graphics card");
+        imp.software_decoding_row.set_subtitle(
+            "Slower, but helps when the picture is garbled or missing. Takes effect the next time a phone-screen window opens",
+        );
+        #[cfg(not(feature = "mirror"))]
+        {
+            imp.software_decoding_row.set_sensitive(false);
+            imp.software_decoding_row
+                .set_subtitle("This build of Tether cannot show video");
+        }
+        let dialog = self.clone();
+        imp.software_decoding_row.connect_active_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let on = row.is_active();
+            TetherApplication::default().update_config(|c| c.mirror_software_decoding = on);
+        });
+        screen_group.add(&imp.software_decoding_row);
+        imp.adb_row.set_title("Developer connection tool (adb)");
+        imp.adb_row.set_subtitle_lines(0);
+        imp.adb_row.add_css_class("property");
+        screen_group.add(&imp.adb_row);
+        page.add(&screen_group);
+
         // --- Desktop integration -------------------------------------------
         let desktop_group = adw::PreferencesGroup::builder()
             .title("Desktop integration")
@@ -387,8 +433,16 @@ impl PreferencesDialog {
                     .set_description(Some("Start the Tether service to change these settings."));
             }
         }
+        let cfg = app.config();
+        imp.screen_off_row.set_active(cfg.mirror_screen_off);
+        imp.software_decoding_row
+            .set_active(cfg.mirror_software_decoding);
+        let adb = app.daemon_info().unwrap_or_default();
+        imp.adb_row.set_subtitle(&gtk::glib::markup_escape_text(
+            &adb.adb_state.summary(&adb.adb_version),
+        ));
         imp.autostart_row.set_active(config::autostart_enabled());
-        imp.tray_row.set_active(app.config().show_tray);
+        imp.tray_row.set_active(cfg.show_tray);
         imp.updating.set(false);
     }
 

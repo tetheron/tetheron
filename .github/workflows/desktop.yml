@@ -37,7 +37,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config build-essential
+            libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config build-essential \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            gstreamer1.0-libav gstreamer1.0-gl
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -70,7 +73,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config build-essential lintian
+            libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config build-essential lintian \
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 
       - uses: dtolnay/rust-toolchain@stable
 

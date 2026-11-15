@@ -24,14 +24,16 @@ use async_trait::async_trait;
 use tokio::sync::Mutex;
 use tracing::info;
 
+mod enhance;
+
 use super::mock_data::{self as data, Rng};
 use super::{
     AudioTarget, Backend, BackendError, BackendEvent, BtPairingStage, BtState, Call, CallAudio,
     CallDirection, CallLogEntry, CallLogType, CallRoute, CallStatus, ClipboardSyncMode, Contact,
-    Conversation, DaemonInfo, DeviceKind, DeviceSnapshot, DndFilter, EventSender, MediaAction,
-    MediaItem, MediaKind, MediaPage, MediaSession, Message, MessageType, Notification,
-    NotificationAction, NotificationMessage, OfferedFile, PairState, Result, SimInfo, Transfer,
-    TransferDirection, TransferFile, TransferState, Volume,
+    Conversation, DaemonInfo, DeviceKind, DeviceSnapshot, DndFilter, EventSender, GrantItem,
+    MediaAction, MediaItem, MediaKind, MediaPage, MediaSession, Message, MessageType, MirrorConfig,
+    MirrorOptions, Notification, NotificationAction, NotificationMessage, OfferedFile, PairState,
+    Result, SimInfo, Transfer, TransferDirection, TransferFile, TransferState, Volume,
 };
 
 const PHONE_ID: &str = "5b7ad2d123b4cbc97dddc13b75f67df2f68a9150930c9476d059ea53e9b0c915";
@@ -60,6 +62,7 @@ const PHONE_CAPABILITIES: &[&str] = &[
     "calls.dial",
     "calllog",
     "bluetooth",
+    "enhance",
 ];
 
 /// An unanswered incoming call becomes a missed call after this long.
@@ -142,6 +145,8 @@ struct State {
     next_incoming_ms: u64,
     caller_index: usize,
     bt_pairing: bool,
+    // --- Milestone 4 (phone only; see mock/enhance.rs) ---
+    enhance: enhance::EnhanceState,
 }
 
 impl State {
@@ -549,6 +554,7 @@ impl MockBackend {
                 call_audio_on_pc: true,
                 call_ringtone: true,
                 pause_media_on_call: true,
+                ..Default::default()
             },
             call_log,
             // `TETHER_MOCK_FIRST_CALL=<s>` moves the first fake call (screenshots).
@@ -619,6 +625,7 @@ impl MockBackend {
             bt_state,
             call_audio: CallAudio::None,
             missed_calls,
+            ..Default::default()
         });
         state.devices.push(DeviceSnapshot {
             id: TABLET_ID.into(),
@@ -740,6 +747,7 @@ impl MockBackend {
             started_ms: now,
         });
         state.next_id = 10;
+        enhance::init(&mut state);
 
         let backend = Arc::new(Self {
             state: Arc::new(Mutex::new(state)),
@@ -2835,6 +2843,66 @@ impl Backend for MockBackend {
         self.state.lock().await.info.pause_media_on_call = enabled;
         self.emit_daemon().await;
         Ok(())
+    }
+
+    // --- enhanced tier (M4): see mock/enhance.rs ---------------------------------
+
+    async fn start_adb_pairing(&self) -> Result<(String, String)> {
+        self.mock_start_adb_pairing().await
+    }
+
+    async fn pair_adb_with_code(&self, code: &str) -> Result<()> {
+        self.mock_pair_adb_with_code(code).await
+    }
+
+    async fn cancel_adb_pairing(&self) -> Result<()> {
+        self.mock_cancel_adb_pairing().await
+    }
+
+    async fn set_up_enhanced(&self, device_id: &str) -> Result<()> {
+        self.mock_set_up_enhanced(device_id).await
+    }
+
+    async fn restart_helper(&self, device_id: &str) -> Result<()> {
+        self.mock_restart_helper(device_id).await
+    }
+
+    async fn enable_wireless_debugging(&self, device_id: &str) -> Result<()> {
+        self.mock_enable_wireless_debugging(device_id).await
+    }
+
+    async fn start_mirror(
+        &self,
+        device_id: &str,
+        options: &MirrorOptions,
+    ) -> Result<(String, std::os::fd::OwnedFd)> {
+        self.mock_start_mirror(device_id, options).await
+    }
+
+    async fn configure_mirror(
+        &self,
+        device_id: &str,
+        mirror_id: &str,
+        config: MirrorConfig,
+    ) -> Result<()> {
+        self.mock_configure_mirror(device_id, mirror_id, config)
+            .await
+    }
+
+    async fn stop_mirror(&self, device_id: &str, mirror_id: &str) -> Result<()> {
+        self.mock_stop_mirror(device_id, mirror_id).await
+    }
+
+    async fn get_grants(&self, device_id: &str) -> Result<Vec<GrantItem>> {
+        self.mock_get_grants(device_id).await
+    }
+
+    async fn apply_grants(&self, device_id: &str, items: &[String]) -> Result<Vec<GrantItem>> {
+        self.mock_apply_grants(device_id, items).await
+    }
+
+    async fn set_screen_power(&self, device_id: &str, on: bool) -> Result<()> {
+        self.mock_set_screen_power(device_id, on).await
     }
 
     async fn start_service(&self) -> Result<DaemonInfo> {

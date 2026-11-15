@@ -5,6 +5,9 @@
 //! tether                 open the window (talks to tetherd over the session bus)
 //! tether --background    start hidden; tray icon only (used by the autostart entry)
 //! tether --mock          run against an in-process fake daemon (feature `mock`)
+//! tether --mirror <device id> [--screen-off]
+//!                        open the phone-screen window of a device (in the
+//!                        running app if there is one)
 //! ```
 
 mod application;
@@ -13,6 +16,8 @@ mod calls;
 mod clipboard;
 mod config;
 mod dialogs;
+mod enhance;
+mod mirror;
 mod models;
 #[cfg(feature = "tray")]
 mod tray;

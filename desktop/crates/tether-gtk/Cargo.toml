@@ -15,10 +15,15 @@ name = "tether"
 path = "src/main.rs"
 
 [features]
-default = ["tray"]
+default = ["tray", "mirror"]
 # StatusNotifierItem tray icon via ksni (needs a StatusNotifierWatcher on the bus;
 # on GNOME that means an AppIndicator extension; degrades silently without one).
 tray = ["dep:ksni"]
+# Phone-screen video (ADR-0018): GStreamer decode into a statically linked
+# gtk4paintablesink. Needs libgstreamer1.0-dev and
+# libgstreamer-plugins-base1.0-dev at build time. Without it the mirror window
+# still opens (navigation buttons work) but shows no video.
+mirror = ["dep:gst", "dep:gst-app", "dep:gst-plugin-gtk4"]
 # In-process fake daemon for UI development: `tether --mock`.
 mock = []
 
@@ -39,6 +44,11 @@ futures.workspace = true
 async-trait.workspace = true
 async-channel.workspace = true
 ksni = { workspace = true, optional = true }
+tether-proto.workspace = true
+prost.workspace = true
+gst = { package = "gstreamer", version = "0.23", optional = true }
+gst-app = { package = "gstreamer-app", version = "0.23", optional = true }
+gst-plugin-gtk4 = { version = "0.13", optional = true, features = ["wayland", "x11egl", "x11glx", "dmabuf", "gtk_v4_14"] }
 
 [build-dependencies]
 glib-build-tools.workspace = true

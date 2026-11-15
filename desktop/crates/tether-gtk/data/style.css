@@ -420,3 +420,27 @@ menubutton.call-control > button {
   border-radius: 999px;
   -gtk-icon-size: 22px;
 }
+
+/* --- Phone screen (enhanced tier, mirror window) --------------------------- */
+.enhanced-status-icon.success {
+  color: @success_color;
+}
+.enhanced-status-icon.warning {
+  color: @warning_color;
+}
+.enhanced-wizard-icon {
+  color: @accent_color;
+}
+/* Numbered steps in the set-up wizard */
+.step-number {
+  min-width: 24px;
+  min-height: 24px;
+  border-radius: 999px;
+  font-weight: 700;
+  color: @accent_fg_color;
+  background-color: @accent_bg_color;
+}
+/* Letterbox bars around the phone's picture */
+.mirror-window .mirror-video {
+  background-color: black;
+}

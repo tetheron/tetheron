@@ -13,10 +13,12 @@
 //! Every type below is the typed form of a D-Bus property, method argument,
 //! return value or signal from `docs/dbus-api.md`, Milestone 1 and the
 //! "Milestone 2 additions" and "Milestone 3 additions (calls)" sections
-//! (the call types live in [`calls`]). Field names follow the dict keys.
+//! (the call types live in [`calls`]) and "Milestone 4 additions (enhanced
+//! tier)" (types in [`enhance`]). Field names follow the dict keys.
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::os::fd::OwnedFd;
 
 use async_trait::async_trait;
 
@@ -25,8 +27,14 @@ pub use calls::{
     CallLogType, CallRoute, CallStatus,
 };
 
+pub use enhance::{
+    AdbPairingStage, AdbState, AdbTransport, EnhancedCaps, EnhancedState, GrantItem, MirrorConfig,
+    MirrorInfo, MirrorOptions,
+};
+
 pub mod calls;
 pub mod dbus;
+pub mod enhance;
 #[cfg(feature = "mock")]
 pub mod mock;
 #[cfg(feature = "mock")]
@@ -297,6 +305,19 @@ pub struct DeviceSnapshot {
     pub call_audio: CallAudio,
     /// Unseen missed calls (desktop-local).
     pub missed_calls: u32,
+    // --- Milestone 4: enhanced tier ---
+    pub enhanced_state: EnhancedState,
+    /// Human-readable reason for `error`, `unauthorized`, `debugging_off`.
+    pub enhanced_detail: String,
+    /// `ShellHello.abilities` while `ready`.
+    pub enhanced_abilities: Vec<String>,
+    /// Linked adb serial, empty if none.
+    pub adb_serial: String,
+    pub adb_transport: AdbTransport,
+    /// The app can switch Wireless debugging on.
+    pub can_rearm_adb: bool,
+    /// Running mirrors.
+    pub mirrors: Vec<MirrorInfo>,
 }
 
 impl DeviceSnapshot {
@@ -376,6 +397,10 @@ pub struct DaemonInfo {
     pub call_ringtone: bool,
     /// Pause desktop MPRIS players while ringing/in call.
     pub pause_media_on_call: bool,
+    /// Is a usable adb installed (Milestone 4)?
+    pub adb_state: AdbState,
+    /// e.g. `34.0.4`, empty when missing.
+    pub adb_version: String,
 }
 
 // ---------------------------------------------------------------------------
@@ -983,6 +1008,18 @@ pub enum BackendEvent {
         device_id: String,
         number: String,
     },
+    /// `Daemon1.AdbPairingChanged`: Wireless debugging pairing progress; at
+    /// `failed` the detail is the reason.
+    AdbPairingChanged {
+        stage: AdbPairingStage,
+        detail: String,
+    },
+    /// `Device1.MirrorEnded`: a mirror ended on the phone side.
+    MirrorEnded {
+        device_id: String,
+        mirror_id: String,
+        reason: String,
+    },
 }
 
 impl fmt::Display for BackendEvent {
@@ -1108,6 +1145,14 @@ impl fmt::Display for BackendEvent {
             Self::CallBackRequested { device_id, .. } => {
                 write!(f, "CallBackRequested({device_id})")
             }
+            Self::AdbPairingChanged { stage, .. } => {
+                write!(f, "AdbPairingChanged({})", stage.as_str())
+            }
+            Self::MirrorEnded {
+                device_id,
+                mirror_id,
+                reason,
+            } => write!(f, "MirrorEnded({device_id}, {mirror_id}, {reason})"),
         }
     }
 }
@@ -1298,6 +1343,43 @@ pub trait Backend: Send + Sync {
     async fn set_call_audio_on_pc(&self, enabled: bool) -> Result<()>;
     async fn set_call_ringtone(&self, enabled: bool) -> Result<()>;
     async fn set_pause_media_on_call(&self, enabled: bool) -> Result<()>;
+
+    // --- org.tether.Daemon1: adb pairing (M4) -------------------------------------
+
+    /// Begin Wireless debugging pairing. Returns `(qr_payload, service_name)`;
+    /// progress arrives as [`BackendEvent::AdbPairingChanged`].
+    async fn start_adb_pairing(&self) -> Result<(String, String)>;
+    /// Fallback: pair with the 6-digit code the phone shows.
+    async fn pair_adb_with_code(&self, code: &str) -> Result<()>;
+    async fn cancel_adb_pairing(&self) -> Result<()>;
+
+    // --- org.tether.Device1: enhanced tier (M4) -----------------------------------
+
+    /// Link an adb device that is already connected and authorised (USB, or
+    /// Wi-Fi after pairing) to this phone and start the helper.
+    async fn set_up_enhanced(&self, device_id: &str) -> Result<()>;
+    async fn restart_helper(&self, device_id: &str) -> Result<()>;
+    /// Fails unless `CanRearmAdb`.
+    async fn enable_wireless_debugging(&self, device_id: &str) -> Result<()>;
+    /// Returns the mirror id and the mirror connection (`shell.proto` MIRROR
+    /// framing; the first record is a `MirrorMeta`).
+    async fn start_mirror(
+        &self,
+        device_id: &str,
+        options: &MirrorOptions,
+    ) -> Result<(String, OwnedFd)>;
+    async fn configure_mirror(
+        &self,
+        device_id: &str,
+        mirror_id: &str,
+        config: MirrorConfig,
+    ) -> Result<()>;
+    /// Closing the connection has the same effect.
+    async fn stop_mirror(&self, device_id: &str, mirror_id: &str) -> Result<()>;
+    async fn get_grants(&self, device_id: &str) -> Result<Vec<GrantItem>>;
+    /// Empty list = all. Returns the state read back for the items applied.
+    async fn apply_grants(&self, device_id: &str, items: &[String]) -> Result<Vec<GrantItem>>;
+    async fn set_screen_power(&self, device_id: &str, on: bool) -> Result<()>;
 
     // --- service lifecycle -------------------------------------------------
 

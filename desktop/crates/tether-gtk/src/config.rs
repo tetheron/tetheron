@@ -23,6 +23,14 @@ pub struct GtkConfig {
     pub window_width: i32,
     pub window_height: i32,
     pub window_maximized: bool,
+    /// Turn the phone's own screen off when a mirror window opens.
+    pub mirror_screen_off: bool,
+    /// Skip hardware video decoders in the mirror window.
+    pub mirror_software_decoding: bool,
+    /// Longest side of the mirrored video in pixels, 0 = the phone's own size.
+    pub mirror_max_size: u32,
+    /// Video bitrate in bit/s, 0 = the phone's default (8 Mbit/s).
+    pub mirror_bitrate: u32,
 }
 
 impl Default for GtkConfig {
@@ -32,6 +40,10 @@ impl Default for GtkConfig {
             window_width: 900,
             window_height: 640,
             window_maximized: false,
+            mirror_screen_off: false,
+            mirror_software_decoding: false,
+            mirror_max_size: 0,
+            mirror_bitrate: 0,
         }
     }
 }

@@ -208,6 +208,9 @@ mod imp {
                     Signal::builder("call-command-failed")
                         .param_types([String::static_type(), String::static_type()])
                         .build(),
+                    // Any enhanced-tier property changed (state, detail,
+                    // abilities, adb link, mirrors).
+                    Signal::builder("enhanced-changed").build(),
                 ]
             })
         }
@@ -310,6 +313,16 @@ impl DeviceObject {
         changed!(call_audio, notify_call_audio);
         if old.calls != new.calls {
             self.emit_by_name::<()>("calls-changed", &[]);
+        }
+        if old.enhanced_state != new.enhanced_state
+            || old.enhanced_detail != new.enhanced_detail
+            || old.enhanced_abilities != new.enhanced_abilities
+            || old.adb_serial != new.adb_serial
+            || old.adb_transport != new.adb_transport
+            || old.can_rearm_adb != new.can_rearm_adb
+            || old.mirrors != new.mirrors
+        {
+            self.emit_by_name::<()>("enhanced-changed", &[]);
         }
         if old.kind != new.kind {
             self.notify_icon_name();
@@ -905,6 +918,15 @@ impl DeviceObject {
             glib::closure_local!(move |obj: Self, stage: String, detail: String| f(
                 &obj, &stage, &detail
             )),
+        )
+    }
+
+    /// Any enhanced-tier property changed.
+    pub fn connect_enhanced_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "enhanced-changed",
+            false,
+            glib::closure_local!(move |obj: Self| f(&obj)),
         )
     }
 

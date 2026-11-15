@@ -102,3 +102,26 @@ pub fn keep_above_top_right(window: &gtk::Window) {
     ];
     run(vec![above, mv]);
 }
+
+/// Is this window on X11 (so [`set_keep_above`] can work)?
+pub fn is_x11(window: &gtk::Window) -> bool {
+    match glib::Type::from_name("GdkX11Display") {
+        Some(x11) => gtk::prelude::WidgetExt::display(window).type_().is_a(x11),
+        None => false,
+    }
+}
+
+/// Ask the window manager to keep `window` above others, or stop doing so.
+/// X11 with `wmctrl` only; silently does nothing elsewhere.
+pub fn set_keep_above(window: &gtk::Window, above: bool) {
+    let Some(id) = xid(window) else {
+        return;
+    };
+    run(vec![vec![
+        "-i".into(),
+        "-r".into(),
+        format!("0x{id:08x}"),
+        "-b".into(),
+        if above { "add,above" } else { "remove,above" }.into(),
+    ]]);
+}

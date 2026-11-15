@@ -14,6 +14,7 @@ use gtk::glib;
 use crate::application::TetherApplication;
 use crate::backend::{DndFilter, PairState};
 use crate::clipboard::ClipboardSync;
+use crate::enhance::EnhancedStatusRow;
 use crate::models::{DeviceObject, NotificationObject};
 use crate::util;
 use crate::widgets::{BtStatusRow, MediaCard, NotificationRow};
@@ -57,6 +58,9 @@ mod imp {
         pub calls_group: adw::PreferencesGroup,
         pub missed_row: adw::ActionRow,
         pub bt_row: OnceCell<BtStatusRow>,
+
+        pub screen_group: adw::PreferencesGroup,
+        pub screen_row: OnceCell<EnhancedStatusRow>,
 
         pub controls_group: adw::PreferencesGroup,
         pub dnd_row: adw::SwitchRow,
@@ -279,6 +283,11 @@ impl OverviewPage {
         imp.calls_group.add(&imp.missed_row);
         root.append(&imp.calls_group);
 
+        // --- Phone screen (enhanced tier) ------------------------------------------
+        imp.screen_group.set_title("Phone screen");
+        imp.screen_group.set_visible(false);
+        root.append(&imp.screen_group);
+
         // --- Phone controls ------------------------------------------------------
         imp.controls_group.set_title("Phone");
         imp.dnd_row.set_title("Do not disturb");
@@ -481,6 +490,9 @@ impl OverviewPage {
         let bt_row = BtStatusRow::new(device);
         imp.calls_group.add(&bt_row);
         imp.bt_row.set(bt_row).expect("fresh page");
+        let screen_row = EnhancedStatusRow::new(device);
+        imp.screen_group.add(&screen_row);
+        imp.screen_row.set(screen_row).expect("fresh page");
         let weak = self.downgrade();
         let id = device.connect_notify_local(None, move |_, _| {
             if let Some(page) = weak.upgrade() {
@@ -699,6 +711,20 @@ impl OverviewPage {
             row.set_visible(caps.bluetooth);
         }
         imp.missed_row.set_visible(caps.calls && d.missed_calls > 0);
+
+        // Phone screen: hidden for desktops, unpaired devices and daemons
+        // without the enhanced tier; the row explains every other state.
+        let adb_state = TetherApplication::default()
+            .daemon_info()
+            .map(|i| i.adb_state)
+            .unwrap_or_default();
+        imp.screen_group
+            .set_visible(crate::backend::enhance::enhanced_section_visible(
+                &d, adb_state,
+            ));
+        if let Some(row) = imp.screen_row.get() {
+            row.refresh();
+        }
         imp.missed_row
             .set_subtitle(&format!("{} unseen — open the Calls tab", d.missed_calls));
 

@@ -31,12 +31,13 @@ use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
 
 use super::{
-    Attachment, AudioTarget, Backend, BackendError, BackendEvent, BtPairingStage, BtState, Call,
-    CallAudio, CallDirection, CallLogEntry, CallLogType, CallRoute, CallStatus, ClipboardSyncMode,
-    Contact, Conversation, DaemonInfo, DeviceKind, DeviceSnapshot, DndFilter, EventSender,
-    MediaAction, MediaItem, MediaKind, MediaPage, MediaSession, Message, MessageType, Notification,
-    NotificationAction, NotificationMessage, OfferedFile, PairState, Result, SimInfo, Transfer,
-    TransferDirection, TransferFile, TransferState, Volume,
+    AdbPairingStage, AdbState, AdbTransport, Attachment, AudioTarget, Backend, BackendError,
+    BackendEvent, BtPairingStage, BtState, Call, CallAudio, CallDirection, CallLogEntry,
+    CallLogType, CallRoute, CallStatus, ClipboardSyncMode, Contact, Conversation, DaemonInfo,
+    DeviceKind, DeviceSnapshot, DndFilter, EnhancedState, EventSender, GrantItem, MediaAction,
+    MediaItem, MediaKind, MediaPage, MediaSession, Message, MessageType, MirrorConfig, MirrorInfo,
+    MirrorOptions, Notification, NotificationAction, NotificationMessage, OfferedFile, PairState,
+    Result, SimInfo, Transfer, TransferDirection, TransferFile, TransferState, Volume,
 };
 
 pub const BUS_NAME: &str = "org.tether.Daemon";
@@ -98,6 +99,13 @@ pub trait Daemon1 {
     fn pause_media_on_call(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn set_pause_media_on_call(&self, enabled: bool) -> zbus::Result<()>;
+
+    // Milestone 4 (AdbState / AdbVersion are read via GetAll).
+    fn start_adb_pairing(&self) -> zbus::Result<(String, String)>;
+    fn pair_adb_with_code(&self, code: &str) -> zbus::Result<()>;
+    fn cancel_adb_pairing(&self) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn adb_pairing_changed(&self, stage: String, detail: String) -> zbus::Result<()>;
 
     fn list_devices(&self) -> zbus::Result<Vec<OwnedObjectPath>>;
     fn start_discovery(&self) -> zbus::Result<()>;
@@ -277,6 +285,20 @@ pub trait Device1 {
     fn pair_bluetooth(&self) -> zbus::Result<()>;
     fn connect_bluetooth(&self) -> zbus::Result<()>;
     fn disconnect_bluetooth(&self) -> zbus::Result<()>;
+
+    // Enhanced tier (M4). Properties are read via GetAll; only methods here.
+    fn set_up_enhanced(&self) -> zbus::Result<()>;
+    fn restart_helper(&self) -> zbus::Result<()>;
+    fn enable_wireless_debugging(&self) -> zbus::Result<()>;
+    fn start_mirror(
+        &self,
+        options: HashMap<&str, Value<'_>>,
+    ) -> zbus::Result<(String, zbus::zvariant::OwnedFd)>;
+    fn configure_mirror(&self, id: &str, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+    fn stop_mirror(&self, id: &str) -> zbus::Result<()>;
+    fn get_grants(&self) -> zbus::Result<Vec<(String, bool, String)>>;
+    fn apply_grants(&self, items: &[String]) -> zbus::Result<Vec<(String, bool, String)>>;
+    fn set_screen_power(&self, on: bool) -> zbus::Result<()>;
 }
 
 // ---------------------------------------------------------------------------
@@ -668,6 +690,78 @@ pub fn call_log_entry_from_dict(dict: &HashMap<String, OwnedValue>) -> CallLogEn
     }
 }
 
+/// One entry of the `Mirrors` property.
+pub fn mirror_info_from_dict(dict: &HashMap<String, OwnedValue>) -> MirrorInfo {
+    MirrorInfo {
+        id: dict.str("id"),
+        kind: dict.str("kind"),
+        package: dict.str("package"),
+        screen_off: dict.bool("screen_off"),
+    }
+}
+
+fn mirrors_from_value(v: &Value<'_>) -> Vec<MirrorInfo> {
+    value_dicts(v)
+        .iter()
+        .map(mirror_info_from_dict)
+        .filter(|m| !m.id.is_empty())
+        .collect()
+}
+
+fn grants_from_tuples(list: Vec<(String, bool, String)>) -> Vec<GrantItem> {
+    list.into_iter()
+        .map(|(name, granted, detail)| GrantItem {
+            name,
+            granted,
+            detail,
+        })
+        .collect()
+}
+
+/// `StartMirror` options dict: only what the caller set, so the daemon's
+/// defaults apply to the rest.
+pub fn mirror_options_dict(o: &MirrorOptions) -> HashMap<&'static str, Value<'static>> {
+    let mut d: HashMap<&'static str, Value<'static>> = HashMap::new();
+    d.insert("screen_off", Value::Bool(o.screen_off));
+    if let Some(v) = o.stay_awake {
+        d.insert("stay_awake", Value::Bool(v));
+    }
+    if let Some(v) = o.show_touches {
+        d.insert("show_touches", Value::Bool(v));
+    }
+    if let Some(v) = o.max_size {
+        d.insert("max_size", Value::U32(v));
+    }
+    if let Some(v) = o.max_fps {
+        d.insert("max_fps", Value::U32(v));
+    }
+    if let Some(v) = o.bitrate {
+        d.insert("bitrate", Value::U32(v));
+    }
+    if let Some(v) = &o.codec {
+        d.insert("codec", Value::Str(v.clone().into()));
+    }
+    d
+}
+
+/// `ConfigureMirror` options dict.
+pub fn mirror_config_dict(c: MirrorConfig) -> HashMap<&'static str, Value<'static>> {
+    let mut d: HashMap<&'static str, Value<'static>> = HashMap::new();
+    if let Some(v) = c.screen_off {
+        d.insert("screen_off", Value::Bool(v));
+    }
+    if let Some(v) = c.bitrate {
+        d.insert("bitrate", Value::U32(v));
+    }
+    if let Some(v) = c.max_size {
+        d.insert("max_size", Value::U32(v));
+    }
+    if c.request_keyframe {
+        d.insert("request_keyframe", Value::Bool(true));
+    }
+    d
+}
+
 fn sims_from_value(v: &Value<'_>) -> Vec<SimInfo> {
     value_structs(v)
         .into_iter()
@@ -736,6 +830,17 @@ fn apply_device_props(snap: &mut DeviceSnapshot, props: &HashMap<String, OwnedVa
                     .and_then(|n| u32::try_from(n).ok())
                     .unwrap_or(0)
             }
+            "EnhancedState" => {
+                snap.enhanced_state = EnhancedState::parse(&value_str(v).unwrap_or_default())
+            }
+            "EnhancedDetail" => snap.enhanced_detail = value_str(v).unwrap_or_default(),
+            "EnhancedAbilities" => snap.enhanced_abilities = value_str_vec(v).unwrap_or_default(),
+            "AdbSerial" => snap.adb_serial = value_str(v).unwrap_or_default(),
+            "AdbTransport" => {
+                snap.adb_transport = AdbTransport::parse(&value_str(v).unwrap_or_default())
+            }
+            "CanRearmAdb" => snap.can_rearm_adb = value_bool(v).unwrap_or(false),
+            "Mirrors" => snap.mirrors = mirrors_from_value(v),
             other => debug!(property = other, "ignoring unknown Device1 property"),
         }
     }
@@ -772,6 +877,9 @@ fn daemon_info_from_props(props: &HashMap<String, OwnedValue>) -> DaemonInfo {
             .raw("PauseMediaOnCall")
             .and_then(value_bool)
             .unwrap_or(true),
+        // Absent on a daemon that predates M4: `Unknown` hides the feature.
+        adb_state: AdbState::parse(&props.str("AdbState")),
+        adb_version: props.str("AdbVersion"),
     }
 }
 
@@ -805,13 +913,33 @@ fn is_unavailable_name(name: &str) -> bool {
     )
 }
 
+/// Plain words for an `org.tether.Error.*` reply. The daemon's own message
+/// wins when it sent one that is not just the error name again.
+pub fn daemon_error_text(name: &str, message: Option<&str>) -> String {
+    let fallback = match name {
+        "org.tether.Error.NotReady" => "The phone screen is not ready yet",
+        "org.tether.Error.NotSupported" => "This is not available with this phone or computer",
+        "org.tether.Error.InvalidArgs" => "Tether sent a request the service did not accept",
+        "org.tether.Error.Failed" => "The phone could not do that",
+        _ => "",
+    };
+    match message
+        .map(str::trim)
+        .filter(|m| !m.is_empty() && *m != name)
+    {
+        Some(m) => m.to_owned(),
+        None if fallback.is_empty() => name.to_owned(),
+        None => fallback.to_owned(),
+    }
+}
+
 fn map_err(e: zbus::Error) -> BackendError {
     match e {
         zbus::Error::MethodError(name, msg, _) => {
             if is_unavailable_name(name.as_str()) {
                 BackendError::Unavailable
             } else {
-                BackendError::Daemon(msg.unwrap_or_else(|| name.to_string()))
+                BackendError::Daemon(daemon_error_text(name.as_str(), msg.as_deref()))
             }
         }
         zbus::Error::FDO(fdo_err) => match *fdo_err {
@@ -1395,6 +1523,75 @@ impl Backend for DbusBackend {
             .map_err(map_err)
     }
 
+    // --- adb pairing and the enhanced tier (M4) --------------------------------
+
+    async fn start_adb_pairing(&self) -> Result<(String, String)> {
+        self.daemon.start_adb_pairing().await.map_err(map_err)
+    }
+
+    async fn pair_adb_with_code(&self, code: &str) -> Result<()> {
+        self.daemon.pair_adb_with_code(code).await.map_err(map_err)
+    }
+
+    async fn cancel_adb_pairing(&self) -> Result<()> {
+        self.daemon.cancel_adb_pairing().await.map_err(map_err)
+    }
+
+    async fn set_up_enhanced(&self, device_id: &str) -> Result<()> {
+        dev_call!(self, device_id, set_up_enhanced())
+    }
+
+    async fn restart_helper(&self, device_id: &str) -> Result<()> {
+        dev_call!(self, device_id, restart_helper())
+    }
+
+    async fn enable_wireless_debugging(&self, device_id: &str) -> Result<()> {
+        dev_call!(self, device_id, enable_wireless_debugging())
+    }
+
+    async fn start_mirror(
+        &self,
+        device_id: &str,
+        options: &MirrorOptions,
+    ) -> Result<(String, std::os::fd::OwnedFd)> {
+        let (id, fd) = self
+            .device_proxy(device_id)
+            .await?
+            .start_mirror(mirror_options_dict(options))
+            .await
+            .map_err(map_err)?;
+        Ok((id, fd.into()))
+    }
+
+    async fn configure_mirror(
+        &self,
+        device_id: &str,
+        mirror_id: &str,
+        config: MirrorConfig,
+    ) -> Result<()> {
+        dev_call!(
+            self,
+            device_id,
+            configure_mirror(mirror_id, mirror_config_dict(config))
+        )
+    }
+
+    async fn stop_mirror(&self, device_id: &str, mirror_id: &str) -> Result<()> {
+        dev_call!(self, device_id, stop_mirror(mirror_id))
+    }
+
+    async fn get_grants(&self, device_id: &str) -> Result<Vec<GrantItem>> {
+        dev_call!(self, device_id, get_grants()).map(grants_from_tuples)
+    }
+
+    async fn apply_grants(&self, device_id: &str, items: &[String]) -> Result<Vec<GrantItem>> {
+        dev_call!(self, device_id, apply_grants(items)).map(grants_from_tuples)
+    }
+
+    async fn set_screen_power(&self, device_id: &str, on: bool) -> Result<()> {
+        dev_call!(self, device_id, set_screen_power(on))
+    }
+
     // --- lifecycle -----------------------------------------------------------
 
     async fn start_service(&self) -> Result<DaemonInfo> {
@@ -1464,6 +1661,10 @@ impl Watcher {
         let mut device_removed = daemon.receive_device_removed().await.map_err(map_err)?;
         let mut qr_started = daemon.receive_qr_pairing_started().await.map_err(map_err)?;
         let mut file_offered = daemon.receive_file_offered().await.map_err(map_err)?;
+        let mut adb_pairing = daemon
+            .receive_adb_pairing_changed()
+            .await
+            .map_err(map_err)?;
         let daemon_props = fdo::PropertiesProxy::builder(&conn)
             .destination(BUS_NAME)
             .map_err(map_err)?
@@ -1537,6 +1738,15 @@ impl Watcher {
                             device_id,
                             transfer_id: args.transfer_id().clone(),
                             files,
+                        })
+                        .await;
+                    }
+                }
+                Some(sig) = adb_pairing.next() => {
+                    if let Ok(args) = sig.args() {
+                        w.emit(BackendEvent::AdbPairingChanged {
+                            stage: AdbPairingStage::parse(args.stage()),
+                            detail: args.detail().clone(),
                         })
                         .await;
                     }
@@ -1902,6 +2112,15 @@ async fn watch_device(
                         detail,
                     })
             }
+            "MirrorEnded" => {
+                body.deserialize::<(String, String)>()
+                    .ok()
+                    .map(|(mirror_id, reason)| BackendEvent::MirrorEnded {
+                        device_id,
+                        mirror_id,
+                        reason,
+                    })
+            }
             "MessageReplyRequested" | "ThreadReplyRequested" => body
                 .deserialize::<String>()
                 .ok()
@@ -2186,5 +2405,100 @@ mod tests {
     fn device_id_from_object_path() {
         let p = ObjectPath::try_from("/org/tether/Devices/abcdef").unwrap();
         assert_eq!(device_id_from_path(&p), "abcdef");
+    }
+
+    #[test]
+    fn enhanced_properties_and_option_dicts() {
+        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        props.insert("EnhancedState".into(), s("ready"));
+        props.insert("EnhancedDetail".into(), s(""));
+        props.insert(
+            "EnhancedAbilities".into(),
+            ov(Value::from(vec!["mirror.main", "mirror.input"])),
+        );
+        props.insert("AdbSerial".into(), s("R5CX12ABCDE"));
+        props.insert("AdbTransport".into(), s("usb"));
+        props.insert("CanRearmAdb".into(), ov(Value::Bool(true)));
+        let mut mirror: HashMap<String, Value<'static>> = HashMap::new();
+        mirror.insert("id".into(), Value::from("m1"));
+        mirror.insert("kind".into(), Value::from("main"));
+        mirror.insert("package".into(), Value::from(""));
+        mirror.insert("screen_off".into(), Value::Bool(true));
+        props.insert("Mirrors".into(), ov(Value::from(vec![mirror])));
+        let mut snap = DeviceSnapshot::default();
+        apply_device_props(&mut snap, &props);
+        assert_eq!(snap.enhanced_state, EnhancedState::Ready);
+        assert_eq!(snap.enhanced_abilities, ["mirror.main", "mirror.input"]);
+        assert_eq!(snap.adb_serial, "R5CX12ABCDE");
+        assert_eq!(snap.adb_transport, AdbTransport::Usb);
+        assert!(snap.can_rearm_adb);
+        assert_eq!(
+            snap.mirrors,
+            [MirrorInfo {
+                id: "m1".into(),
+                kind: "main".into(),
+                package: String::new(),
+                screen_off: true,
+            }]
+        );
+
+        // A daemon without Milestone 4 has no adb properties.
+        let info = daemon_info_from_props(&HashMap::new());
+        assert_eq!(info.adb_state, AdbState::Unknown);
+        let mut dprops: HashMap<String, OwnedValue> = HashMap::new();
+        dprops.insert("AdbState".into(), s("too_old"));
+        dprops.insert("AdbVersion".into(), s("33.0.3"));
+        let info = daemon_info_from_props(&dprops);
+        assert_eq!(info.adb_state, AdbState::TooOld);
+        assert_eq!(info.adb_version, "33.0.3");
+
+        // Only what was set travels, with the documented types.
+        let d = mirror_options_dict(&MirrorOptions::default());
+        assert_eq!(d.len(), 1);
+        assert_eq!(d["screen_off"], Value::Bool(false));
+        let d = mirror_options_dict(&MirrorOptions {
+            screen_off: true,
+            stay_awake: Some(true),
+            show_touches: Some(false),
+            max_size: Some(1280),
+            max_fps: Some(60),
+            bitrate: Some(8_000_000),
+            codec: Some("h264".into()),
+        });
+        assert_eq!(d.len(), 7);
+        assert_eq!(d["max_size"], Value::U32(1280));
+        assert_eq!(d["bitrate"], Value::U32(8_000_000));
+        assert_eq!(d["codec"], Value::from("h264"));
+        assert!(mirror_config_dict(MirrorConfig::default()).is_empty());
+        let d = mirror_config_dict(MirrorConfig {
+            screen_off: Some(false),
+            request_keyframe: true,
+            ..Default::default()
+        });
+        assert_eq!(d.len(), 2);
+        assert_eq!(d["screen_off"], Value::Bool(false));
+        assert_eq!(d["request_keyframe"], Value::Bool(true));
+
+        assert_eq!(
+            daemon_error_text("org.tether.Error.NotReady", None),
+            "The phone screen is not ready yet"
+        );
+        assert_eq!(
+            daemon_error_text("org.tether.Error.NotSupported", Some("adb is too old")),
+            "adb is too old"
+        );
+        assert_eq!(
+            daemon_error_text("org.tether.Error.Failed", Some("  ")),
+            "The phone could not do that"
+        );
+        assert_eq!(
+            daemon_error_text("com.example.Odd", None),
+            "com.example.Odd"
+        );
+
+        let grants = grants_from_tuples(vec![("read_logs".into(), false, "denied".into())]);
+        assert_eq!(grants[0].name, "read_logs");
+        assert!(!grants[0].granted);
+        assert_eq!(grants[0].detail, "denied");
     }
 }

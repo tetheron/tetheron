@@ -9,7 +9,7 @@
 
 mod banner;
 mod in_call;
-mod x11;
+pub mod x11;
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};

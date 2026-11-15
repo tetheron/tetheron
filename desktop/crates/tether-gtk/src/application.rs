@@ -24,6 +24,8 @@ use crate::config::{GtkConfig, APP_ID};
 use crate::dialogs::{
     image_viewer, AddAddressDialog, AppSettingsDialog, FileOfferDialog, PreferencesDialog, QrDialog,
 };
+use crate::enhance::{EnhanceUi, WizardStart};
+use crate::mirror::MirrorUi;
 use crate::models::DeviceObject;
 #[cfg(feature = "tray")]
 use crate::tray::{self, TrayCommand, TrayDevice};
@@ -52,6 +54,15 @@ mod imp {
         pub conv_refresh_pending: RefCell<HashSet<String>>,
         /// Incoming-call banners, in-call windows, Bluetooth pairing dialogs.
         pub calls: CallUi,
+        /// Phone-screen windows.
+        pub mirrors: MirrorUi,
+        /// Phone-screen set-up wizards.
+        pub enhance: EnhanceUi,
+        /// `--mirror <id>` given at launch: `(device id, screen off)`, opened
+        /// once the device is known.
+        pub pending_mirror: RefCell<Option<(String, bool)>>,
+        /// Keeps the process alive between a `--mirror` launch and its window.
+        pub mirror_hold: RefCell<Option<gio::ApplicationHoldGuard>>,
         #[cfg(feature = "tray")]
         pub tray: RefCell<Option<tray::TrayHandle>>,
         #[cfg(feature = "tray")]
@@ -139,9 +150,37 @@ impl TetherApplication {
             "Run against an in-process fake daemon (needs the `mock` feature)",
             None,
         );
+        app.add_main_option(
+            "mirror",
+            glib::Char::from(0u8),
+            glib::OptionFlags::NONE,
+            glib::OptionArg::String,
+            "Open the phone-screen window of a device",
+            Some("DEVICE-ID"),
+        );
+        app.add_main_option(
+            "screen-off",
+            glib::Char::from(0u8),
+            glib::OptionFlags::NONE,
+            glib::OptionArg::None,
+            "With --mirror: turn the phone's own screen off while it is shown",
+            None,
+        );
         app.connect_handle_local_options(|app, opts| {
             if opts.contains("background") {
                 app.imp().background.set(true);
+            }
+            if let Ok(Some(id)) = opts.lookup::<String>("mirror") {
+                let screen_off = opts.contains("screen-off");
+                // A running instance opens the window; this process is done.
+                if app.register(gio::Cancellable::NONE).is_ok() && app.is_remote() {
+                    app.activate_action("mirror", Some(&(id, screen_off).to_variant()));
+                    return 0;
+                }
+                // First instance: only the mirror window, not the main one.
+                *app.imp().pending_mirror.borrow_mut() = Some((id, screen_off));
+                app.imp().background.set(true);
+                *app.imp().mirror_hold.borrow_mut() = Some(app.hold());
             }
             -1
         });
@@ -215,6 +254,22 @@ impl TetherApplication {
     /// Call windows manager.
     pub fn call_ui(&self) -> &CallUi {
         &self.imp().calls
+    }
+
+    /// Phone-screen windows manager.
+    pub fn mirror_ui(&self) -> &MirrorUi {
+        &self.imp().mirrors
+    }
+
+    /// Phone-screen set-up wizards manager.
+    pub fn enhance_ui(&self) -> &EnhanceUi {
+        &self.imp().enhance
+    }
+
+    /// Replace the cached daemon properties (after an explicit re-read).
+    pub fn set_daemon_info(&self, info: DaemonInfo) {
+        *self.imp().daemon_info.borrow_mut() = Some(info);
+        self.daemon_info_changed();
     }
 
     /// The main window, if it has been created.
@@ -379,7 +434,16 @@ impl TetherApplication {
                 }
             })
             .build();
+        let mirror = gio::ActionEntry::builder("mirror")
+            .parameter_type(Some(&<(String, bool)>::static_variant_type()))
+            .activate(|app: &Self, _, param| {
+                if let Some((id, screen_off)) = param.and_then(|p| p.get::<(String, bool)>()) {
+                    app.open_mirror_by_id(&id, screen_off);
+                }
+            })
+            .build();
         self.add_action_entries([
+            mirror,
             open_call,
             show_calls,
             quit,
@@ -460,15 +524,26 @@ impl TetherApplication {
                 imp.daemon_available.set(true);
                 // Windows bound to the old device objects are stale now.
                 self.call_ui().close_all();
+                self.mirror_ui().close_all();
+                self.enhance_ui().close_all();
                 self.replace_devices(devices);
                 self.with_window(|w| w.set_daemon_available(true));
                 self.refresh_preferences();
                 self.update_tray();
+                self.open_pending_mirror();
             }
             BackendEvent::DaemonUnavailable => {
                 imp.daemon_available.set(false);
                 *imp.daemon_info.borrow_mut() = None;
                 self.call_ui().close_all();
+                self.mirror_ui().close_all();
+                self.enhance_ui().close_all();
+                // A `--mirror` launch without the service: say so in the
+                // main window instead of waiting invisibly.
+                if imp.pending_mirror.borrow_mut().take().is_some() {
+                    self.present_window();
+                    imp.mirror_hold.borrow_mut().take();
+                }
                 self.devices().remove_all();
                 self.with_window(|w| w.set_daemon_available(false));
                 self.refresh_preferences();
@@ -476,7 +551,7 @@ impl TetherApplication {
             }
             BackendEvent::DaemonChanged(info) => {
                 *imp.daemon_info.borrow_mut() = Some(info);
-                self.refresh_preferences();
+                self.daemon_info_changed();
             }
             BackendEvent::DeviceAdded(snap) => {
                 let id = snap.id.clone();
@@ -495,9 +570,12 @@ impl TetherApplication {
                 self.with_window(|w| w.device_changed(&dev));
                 self.call_ui().calls_changed(self, &dev);
                 self.update_tray();
+                self.open_pending_mirror();
             }
             BackendEvent::DeviceRemoved(id) => {
                 self.call_ui().close_device(&id);
+                self.mirror_ui().close_device(&id);
+                self.enhance_ui().close_device(&id);
                 let store = self.devices();
                 for i in 0..store.n_items() {
                     if store
@@ -814,6 +892,17 @@ impl TetherApplication {
                 if let Some(dev) = self.device_by_id(&device_id) {
                     self.show_calls_tab(&dev, Some(&number));
                 }
+            }
+            BackendEvent::AdbPairingChanged { stage, detail } => {
+                self.enhance_ui().pairing_changed(stage, &detail);
+            }
+            BackendEvent::MirrorEnded {
+                device_id,
+                mirror_id,
+                reason,
+            } => {
+                self.mirror_ui()
+                    .mirror_ended(&device_id, &mirror_id, &reason);
             }
         }
     }
@@ -1230,6 +1319,81 @@ impl TetherApplication {
         let dialog = self.call_ui().present_pairing(self, dev);
         if dialog.can_start() {
             dialog.start();
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Phone screen (enhanced tier)
+    // ---------------------------------------------------------------------
+
+    /// Daemon properties changed: preferences, the "Phone screen" rows and
+    /// an open wizard depend on `AdbState`.
+    fn daemon_info_changed(&self) {
+        self.refresh_preferences();
+        self.enhance_ui().daemon_changed();
+        let store = self.devices();
+        for dev in (0..store.n_items()).filter_map(|i| store.item(i).and_downcast::<DeviceObject>())
+        {
+            self.with_window(|w| w.device_changed(&dev));
+        }
+    }
+
+    /// Open the set-up wizard from its first page.
+    pub fn show_enhanced_setup(&self, dev: &DeviceObject) {
+        self.show_enhanced_wizard(dev, WizardStart::Intro);
+    }
+
+    pub fn show_enhanced_wizard(&self, dev: &DeviceObject, start: WizardStart) {
+        self.enhance_ui().present(self, dev, start);
+    }
+
+    /// Open (or present) the phone-screen window. `screen_off = None` uses
+    /// the preference.
+    pub fn open_mirror(&self, dev: &DeviceObject, screen_off: Option<bool>) {
+        let screen_off = screen_off.unwrap_or_else(|| self.config().mirror_screen_off);
+        self.mirror_ui().open(self, dev, screen_off);
+    }
+
+    /// `tether --mirror <id>`: the id may be abbreviated to a unique prefix.
+    fn open_mirror_by_id(&self, id: &str, screen_off: bool) {
+        match self.device_by_id_prefix(id) {
+            Some(dev) => {
+                self.open_mirror(&dev, Some(screen_off));
+                self.imp().mirror_hold.borrow_mut().take();
+            }
+            None if self.daemon_available() => {
+                warn!(device = id, "--mirror: no such device");
+                let n = gio::Notification::new("Phone screen");
+                n.set_body(Some(&format!("Tether does not know a device “{id}”.")));
+                self.send_notification(Some("mirror-unknown-device"), &n);
+                self.imp().mirror_hold.borrow_mut().take();
+            }
+            // The device list has not arrived yet.
+            None => *self.imp().pending_mirror.borrow_mut() = Some((id.to_owned(), screen_off)),
+        }
+    }
+
+    fn device_by_id_prefix(&self, id: &str) -> Option<DeviceObject> {
+        if let Some(dev) = self.device_by_id(id) {
+            return Some(dev);
+        }
+        if id.is_empty() {
+            return None;
+        }
+        let store = self.devices();
+        let mut matches = (0..store.n_items())
+            .filter_map(|i| store.item(i).and_downcast::<DeviceObject>())
+            .filter(|d| d.id().starts_with(id));
+        match (matches.next(), matches.next()) {
+            (Some(dev), None) => Some(dev),
+            _ => None,
+        }
+    }
+
+    fn open_pending_mirror(&self) {
+        let pending = self.imp().pending_mirror.borrow_mut().take();
+        if let Some((id, screen_off)) = pending {
+            self.open_mirror_by_id(&id, screen_off);
         }
     }
 
