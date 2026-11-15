@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Milestone 2 and 3 features on top of the protocol core: per-device SQLite
+//! Milestone 2, 3 and 4 features on top of the protocol core: per-device SQLite
 //! cache, sync orchestration, MPRIS, desktop notifications and the state the
 //! D-Bus interfaces read. Each submodule is an `impl Features` block; the
 //! bridge forwards every core event to [`Features::handle`].
@@ -9,6 +9,7 @@ pub mod bt;
 pub mod calllog;
 pub mod calls;
 pub mod contacts;
+pub mod enhance;
 pub mod files;
 pub mod media;
 pub mod messages;
@@ -74,6 +75,10 @@ pub struct DeviceState {
     pub calls: Mutex<calls::CallsState>,
     /// Serialises audio routing changes.
     pub audio_lock: tokio::sync::Mutex<()>,
+    /// Enhanced tier (adb link, shell helper).
+    pub enhance: Mutex<enhance::EnhanceState>,
+    /// Serialises helper start/stop decisions.
+    pub enhance_lock: tokio::sync::Mutex<()>,
 }
 
 impl DeviceState {
@@ -105,6 +110,8 @@ pub struct Features {
     pub mpris: MprisManager,
     /// Ringtone and media pause shared by all phones.
     pub call_ui: tokio::sync::Mutex<calls::CallUi>,
+    /// adb servers, Wireless debugging pairing and linking (enhanced tier).
+    pub enhance: enhance::Enhance,
     me: Weak<Features>,
 }
 
@@ -143,6 +150,7 @@ impl Features {
             devices: Mutex::new(HashMap::new()),
             mpris: MprisManager::default(),
             call_ui: tokio::sync::Mutex::new(calls::CallUi::default()),
+            enhance: enhance::Enhance::default(),
             me: me.clone(),
         })
     }
@@ -188,6 +196,8 @@ impl Features {
             photos: Mutex::new(photos::PhotosState::default()),
             calls: Mutex::new(calls::CallsState::default()),
             audio_lock: tokio::sync::Mutex::new(()),
+            enhance: Mutex::new(enhance::EnhanceState::default()),
+            enhance_lock: tokio::sync::Mutex::new(()),
         });
         map.insert(id.to_string(), dev.clone());
         Ok(dev)
@@ -262,6 +272,7 @@ impl Features {
         }
         self.photos_on_connected(&state).await;
         self.calls_on_connected(&state).await;
+        self.clone_arc().enhance_on_connected(&state).await;
     }
 
     async fn on_disconnected(&self, id: &str) {
@@ -275,6 +286,7 @@ impl Features {
         self.files_on_disconnected(&state).await;
         self.photos_on_disconnected(&state).await;
         self.calls_on_disconnected(&state).await;
+        self.clone_arc().enhance_on_disconnected(&state).await;
     }
 
     /// Route a core event to the feature that owns it.
@@ -307,7 +319,9 @@ impl Features {
             | Event::CallCommandResult { device_id, .. }
             | Event::CallLog { device_id, .. }
             | Event::CallLogChanged { device_id, .. }
-            | Event::BtIdentity { device_id, .. } => device_id.clone(),
+            | Event::BtIdentity { device_id, .. }
+            | Event::AdbLink { device_id, .. }
+            | Event::AdbWifiState { device_id, .. } => device_id.clone(),
             Event::BlobReceived { hash, path } => {
                 self.media_on_blob_received(hash, path).await;
                 self.calls_on_blob_received(hash, path).await;
@@ -350,6 +364,10 @@ impl Features {
             Event::CallLog { log, .. } => self.on_call_log(&dev, log).await,
             Event::CallLogChanged { changed, .. } => self.on_call_log_changed(&dev, changed).await,
             Event::BtIdentity { identity, .. } => self.on_bt_identity(&dev, identity).await,
+            Event::AdbLink { token, .. } => self.clone_arc().on_adb_link(&dev, token).await,
+            Event::AdbWifiState { state, .. } => {
+                self.clone_arc().on_adb_wifi_state(&dev, state).await
+            }
             Event::StreamStarted {
                 ref_id,
                 index,

@@ -463,6 +463,22 @@ pub enum Event {
         /// The frame.
         identity: pb::BtIdentity,
     },
+    /// The phone echoed the one-time token it received through adb
+    /// (`AdbLink`, capability `enhance`): the adb device that got the token
+    /// and this paired session are the same phone.
+    AdbLink {
+        /// Peer device id.
+        device_id: String,
+        /// The echoed token.
+        token: String,
+    },
+    /// The phone's developer options / debugging switches (`AdbWifiState`).
+    AdbWifiState {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        state: pb::AdbWifiState,
+    },
     /// The peer asked us for something a phone normally answers (used when
     /// this endpoint plays the phone role: tests, `fake_phone`).
     PeerRequest {
@@ -588,6 +604,8 @@ pub enum PeerRequest {
     CallLog(pb::CallLogRequest),
     /// `BtRequest`.
     Bt(pb::BtRequest),
+    /// `AdbWifiRequest`.
+    AdbWifi(pb::AdbWifiRequest),
 }
 
 /// Per-device bookkeeping that is not part of the public snapshot.

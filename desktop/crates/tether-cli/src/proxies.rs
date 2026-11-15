@@ -68,6 +68,15 @@ pub trait Daemon {
     fn start_discovery(&self) -> zbus::Result<()>;
     fn stop_discovery(&self) -> zbus::Result<()>;
     fn add_manual_address(&self, address: &str) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn adb_state(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn adb_version(&self) -> zbus::Result<String>;
+    fn start_adb_pairing(&self) -> zbus::Result<(String, String)>;
+    fn pair_adb_with_code(&self, code: &str) -> zbus::Result<()>;
+    fn cancel_adb_pairing(&self) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn adb_pairing_changed(&self, stage: String, detail: String) -> zbus::Result<()>;
     fn generate_pairing_qr(&self) -> zbus::Result<String>;
     fn cancel_pairing_qr(&self) -> zbus::Result<()>;
     fn accept_file_offer(
@@ -231,6 +240,26 @@ pub trait Device {
     fn pair_bluetooth(&self) -> zbus::Result<()>;
     fn connect_bluetooth(&self) -> zbus::Result<()>;
     fn disconnect_bluetooth(&self) -> zbus::Result<()>;
+
+    #[zbus(property)]
+    fn enhanced_state(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn enhanced_detail(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn enhanced_abilities(&self) -> zbus::Result<Vec<String>>;
+    #[zbus(property)]
+    fn adb_serial(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn adb_transport(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn can_rearm_adb(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn mirrors(&self) -> zbus::Result<Vec<Dict>>;
+    fn set_up_enhanced(&self) -> zbus::Result<()>;
+    fn restart_helper(&self) -> zbus::Result<()>;
+    fn enable_wireless_debugging(&self) -> zbus::Result<()>;
+    fn get_grants(&self) -> zbus::Result<Vec<(String, bool, String)>>;
+    fn apply_grants(&self, items: &[&str]) -> zbus::Result<Vec<(String, bool, String)>>;
 
     #[zbus(signal)]
     fn notification_posted(&self, notification: Dict) -> zbus::Result<()>;

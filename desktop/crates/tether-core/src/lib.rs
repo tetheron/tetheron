@@ -60,12 +60,17 @@ pub const CAPABILITIES: &[&str] = &[
     "calls.dial",
     "calllog",
     "bluetooth",
+    "enhance",
 ];
 
 /// Capabilities introduced in Milestone 3. Frames that need one of these are
 /// only processed when *both* sides announced it (inbound gating; the send
 /// side is always gated on the peer's `Hello`).
 pub const M3_CAPABILITIES: &[&str] = &["calls", "calls.dial", "calllog", "bluetooth"];
+
+/// Capability introduced in Milestone 4.1 (enhanced tier through adb;
+/// ADR-0016). Gated on both sides like the Milestone 3 ones.
+pub const M4_CAPABILITIES: &[&str] = &["enhance"];
 
 /// Current time as Unix milliseconds.
 pub fn now_ms() -> u64 {

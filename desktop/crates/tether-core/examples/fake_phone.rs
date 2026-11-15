@@ -1515,6 +1515,22 @@ async fn handle_request(
             }
         }
         PeerRequest::CallCommand(_) | PeerRequest::CallLog(_) | PeerRequest::Bt(_) => {}
+        PeerRequest::AdbWifi(r) => {
+            println!(
+                "<- {} AdbWifiRequest enable={} (a real phone would switch Wireless debugging)",
+                &id[..8],
+                r.enable
+            );
+            let _ = core.send_adb_wifi_state(
+                id,
+                pb::AdbWifiState {
+                    developer_options: true,
+                    usb_debugging: true,
+                    wireless_debugging: r.enable,
+                    can_change: true,
+                },
+            );
+        }
         PeerRequest::MediaDelete(d) => {
             println!(
                 "<- {} MediaDelete {} {:?} (asking for confirmation first)",

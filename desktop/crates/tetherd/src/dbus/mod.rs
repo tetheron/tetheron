@@ -40,6 +40,36 @@ pub const SMS_PACKAGES: &[&str] = &[
     "com.textra",
     "com.moez.QKSMS",
 ];
+/// Errors of the Milestone 4 methods (`org.tether.Error.*`). Earlier
+/// methods keep answering `org.freedesktop.DBus.Error.Failed`.
+#[derive(Debug, zbus::DBusError)]
+#[zbus(prefix = "org.tether.Error")]
+pub enum TetherError {
+    /// Transport-level error.
+    #[zbus(error)]
+    ZBus(zbus::Error),
+    /// The enhanced tier (or adb) is not in the state the call needs.
+    NotReady(String),
+    /// This computer, the phone or the helper lacks the feature.
+    NotSupported(String),
+    /// A malformed argument.
+    InvalidArgs(String),
+    /// Anything else.
+    Failed(String),
+}
+
+impl From<crate::features::enhance::EnhanceError> for TetherError {
+    fn from(e: crate::features::enhance::EnhanceError) -> Self {
+        use crate::features::enhance::EnhanceError as E;
+        match e {
+            E::NotReady(s) => TetherError::NotReady(s),
+            E::NotSupported(s) => TetherError::NotSupported(s),
+            E::InvalidArgs(s) => TetherError::InvalidArgs(s),
+            E::Failed(s) => TetherError::Failed(s),
+        }
+    }
+}
+
 /// Root object path.
 pub const DAEMON_PATH: &str = "/org/tether/Daemon";
 

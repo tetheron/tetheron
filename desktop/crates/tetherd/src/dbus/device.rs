@@ -9,7 +9,7 @@ use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{OwnedValue, Value};
 
 use super::dicts::{contact_dict, Dict};
-use super::KnownPackages;
+use super::{KnownPackages, TetherError};
 use crate::config::ConfigStore;
 use crate::features::misc::{dnd_filter_str, sim_tuples};
 use crate::features::{lock, DeviceState, Features};
@@ -48,6 +48,13 @@ impl DeviceIface {
     /// Feature state (opens the cache on first use).
     fn state(&self) -> zbus::fdo::Result<Arc<DeviceState>> {
         self.features.device(&self.id).map_err(failed)
+    }
+
+    /// Feature state for the Milestone 4 methods (`org.tether.Error.*`).
+    fn enhance_state(&self) -> Result<Arc<DeviceState>, TetherError> {
+        self.features
+            .device(&self.id)
+            .map_err(|e| TetherError::Failed(e.to_string()))
     }
 
     /// Feature state only if already open (property getters must stay cheap).
@@ -780,7 +787,129 @@ impl DeviceIface {
             .map_err(failed)
     }
 
+    // ----- enhanced tier (M4) ------------------------------------------------
+
+    /// `unavailable` / `not_set_up` / `debugging_off` / `offline` /
+    /// `unauthorized` / `starting` / `ready` / `error`.
+    #[zbus(property)]
+    fn enhanced_state(&self) -> String {
+        self.features.enhance_published(&self.id).state.to_string()
+    }
+
+    /// Human-readable reason for `error`, `unauthorized`, `debugging_off`, ...
+    #[zbus(property)]
+    fn enhanced_detail(&self) -> String {
+        self.features.enhance_published(&self.id).detail
+    }
+
+    /// `ShellHello.abilities` while `ready`.
+    #[zbus(property)]
+    fn enhanced_abilities(&self) -> Vec<String> {
+        self.features.enhance_published(&self.id).abilities
+    }
+
+    /// Linked adb serial, empty if none.
+    #[zbus(property)]
+    fn adb_serial(&self) -> String {
+        self.features.enhance_published(&self.id).serial
+    }
+
+    /// `usb`, `wifi` or empty.
+    #[zbus(property)]
+    fn adb_transport(&self) -> String {
+        self.features
+            .enhance_published(&self.id)
+            .transport
+            .to_string()
+    }
+
+    /// The app can switch Wireless debugging on.
+    #[zbus(property)]
+    fn can_rearm_adb(&self) -> bool {
+        self.features.enhance_published(&self.id).can_rearm
+    }
+
+    /// Running mirrors: `id`, `kind`, `package`, `screen_off`.
+    #[zbus(property)]
+    fn mirrors(&self) -> Vec<Dict> {
+        self.state_if_open()
+            .map(|st| self.features.mirror_dicts(&st))
+            .unwrap_or_default()
+    }
+
+    /// Link a connected, authorised adb device to this phone and start the helper.
+    async fn set_up_enhanced(&self) -> Result<(), TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.set_up_enhanced(&st).await?)
+    }
+
+    /// Stop and start the shell helper.
+    async fn restart_helper(&self) -> Result<(), TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.restart_helper(&st).await?)
+    }
+
+    /// Ask the app to switch Wireless debugging on (needs `CanRearmAdb`).
+    fn enable_wireless_debugging(&self) -> Result<(), TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.enable_wireless_debugging(&st)?)
+    }
+
+    /// Start mirroring: the mirror id and the mirror connection as a Unix fd.
+    async fn start_mirror(
+        &self,
+        options: HashMap<String, OwnedValue>,
+    ) -> Result<(String, zbus::zvariant::OwnedFd), TetherError> {
+        let st = self.enhance_state()?;
+        let (id, fd) = self.features.start_mirror(&st, &options).await?;
+        Ok((id, fd.into()))
+    }
+
+    /// Change a running mirror.
+    async fn configure_mirror(
+        &self,
+        id: String,
+        options: HashMap<String, OwnedValue>,
+    ) -> Result<(), TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.configure_mirror(&st, &id, &options).await?)
+    }
+
+    /// Stop a mirror (closing the fd has the same effect).
+    fn stop_mirror(&self, id: String) -> Result<(), TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.stop_mirror(&st, &id)?)
+    }
+
+    /// Name, granted, detail for every grant item.
+    async fn get_grants(&self) -> Result<Vec<(String, bool, String)>, TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.grants(&st, Vec::new(), false).await?)
+    }
+
+    /// Apply grants (empty list = all) and report their state.
+    async fn apply_grants(
+        &self,
+        items: Vec<String>,
+    ) -> Result<Vec<(String, bool, String)>, TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.grants(&st, items, true).await?)
+    }
+
+    /// Phone panel on or off (outside a mirror).
+    async fn set_screen_power(&self, on: bool) -> Result<(), TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.set_screen_power(&st, on).await?)
+    }
+
     // ----- signals ---------------------------------------------------------
+
+    #[zbus(signal)]
+    async fn mirror_ended(
+        emitter: &SignalEmitter<'_>,
+        id: String,
+        reason: String,
+    ) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn notification_posted(

@@ -31,6 +31,9 @@ pub struct DeviceConfig {
     /// The phone's Bluetooth address once it was matched/paired through
     /// BlueZ (the phone cannot report it itself).
     pub bt_address: String,
+    /// Hardware serial (`ro.serialno`, the USB adb serial) of the adb device
+    /// linked to this phone for the enhanced tier; empty = not set up.
+    pub adb_serial: String,
 }
 
 impl Default for DeviceConfig {
@@ -41,6 +44,7 @@ impl Default for DeviceConfig {
             sync_contacts: true,
             sync_photos: true,
             bt_address: String::new(),
+            adb_serial: String::new(),
         }
     }
 }
@@ -80,6 +84,12 @@ pub struct Config {
     pub call_ringtone: bool,
     /// Pause desktop MPRIS players while a call rings or is in progress.
     pub pause_media_on_call: bool,
+    /// `private` (own adb server and key, default) or `shared` (the user's).
+    pub adb_server: String,
+    /// Port of the private adb server.
+    pub adb_server_port: u16,
+    /// adb binary; empty = search `PATH`.
+    pub adb_path: String,
     /// Per-device settings keyed by device id.
     pub devices: BTreeMap<String, DeviceConfig>,
 }
@@ -100,6 +110,9 @@ impl Default for Config {
             call_echo_cancel: true,
             call_ringtone: true,
             pause_media_on_call: true,
+            adb_server: "private".into(),
+            adb_server_port: crate::adb::PRIVATE_SERVER_PORT,
+            adb_path: String::new(),
             devices: BTreeMap::new(),
         }
     }
@@ -272,6 +285,11 @@ mod tests {
         // Milestone 3 keys default on.
         assert!(cfg.call_audio_on_pc && cfg.call_ringtone && cfg.pause_media_on_call);
         assert!(cfg.device("abc").bt_address.is_empty());
+        // Milestone 4 keys.
+        assert_eq!(cfg.adb_server, "private");
+        assert_eq!(cfg.adb_server_port, 5038);
+        assert!(cfg.adb_path.is_empty());
+        assert!(cfg.device("abc").adb_serial.is_empty());
     }
 
     #[test]

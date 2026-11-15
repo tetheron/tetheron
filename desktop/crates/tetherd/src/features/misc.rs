@@ -212,6 +212,9 @@ impl Features {
                     if echo {
                         continue;
                     }
+                    if let Some(d) = me.device_if_open(&id) {
+                        lock(&d.enhance).last_to_phone = text.clone();
+                    }
                     match me.ctx.core.send_clipboard(&id, &text) {
                         Ok(()) => info!(
                             "clipboard to {} ({} bytes, daemon poller)",
@@ -319,6 +322,8 @@ impl Features {
         if !self.ctx.config.get().clipboard_to_phone() {
             anyhow::bail!("ClipboardSync does not allow desktop → phone");
         }
+        // The shell helper reports the phone's clipboard; this is our own text.
+        lock(&dev.enhance).last_to_phone = text.to_string();
         self.ctx.core.send_clipboard(&dev.id, text)?;
         Ok(())
     }

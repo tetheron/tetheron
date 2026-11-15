@@ -452,3 +452,204 @@ fn event_from_resolved(r: &Resolved, self_id: &str) -> Option<DiscoveryEvent> {
         source: DiscoverySource::Mdns,
     })
 }
+
+/// A DNS-SD instance of an arbitrary service type, as seen by
+/// [`browse_service`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServiceEvent {
+    /// An instance appeared (or was resolved again with new data).
+    Resolved {
+        /// Instance name.
+        name: String,
+        /// Resolved address (IPv4 preferred).
+        addr: IpAddr,
+        /// Service port.
+        port: u16,
+    },
+    /// The instance is no longer advertised on any interface.
+    Removed {
+        /// Instance name.
+        name: String,
+    },
+}
+
+const PROTO_INET: i32 = 0;
+
+/// Browse `stype` (e.g. `_adb-tls-connect._tcp`) through Avahi until `cancel`
+/// fires or `tx` closes. Instances are resolved to an IPv4 address when they
+/// have one; IPv6 link-local addresses are skipped (they need a scope that
+/// most consumers cannot pass on). Returns early, with a warning, when Avahi
+/// is not reachable.
+pub async fn browse_service(
+    stype: &str,
+    tx: mpsc::Sender<ServiceEvent>,
+    cancel: CancellationToken,
+) {
+    let conn = match Connection::system().await {
+        Ok(c) => c,
+        Err(e) => {
+            warn!("mDNS browse of {stype} disabled: cannot connect to the system bus: {e}");
+            return;
+        }
+    };
+    let server = match ServerProxy::new(&conn).await {
+        Ok(s) => s,
+        Err(e) => {
+            warn!("mDNS browse of {stype} disabled: Avahi proxy: {e}");
+            return;
+        }
+    };
+    // Subscribe before creating the browser (see `browse`).
+    let rule = match zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface(BROWSER_IFACE)
+    {
+        Ok(b) => b.build(),
+        Err(e) => {
+            warn!("mDNS browse of {stype} disabled: bad match rule: {e}");
+            return;
+        }
+    };
+    let mut stream = match MessageStream::for_match_rule(rule, &conn, Some(256)).await {
+        Ok(s) => s,
+        Err(e) => {
+            warn!("mDNS browse of {stype} disabled: {e}");
+            return;
+        }
+    };
+    let prepared = match Server2Proxy::new(&conn).await {
+        Ok(s2) => s2
+            .service_browser_prepare(IF_UNSPEC, PROTO_UNSPEC, stype, "local", 0)
+            .await
+            .ok(),
+        Err(_) => None,
+    };
+    let (path, start) = match prepared {
+        Some(p) => (p, true),
+        None => match server
+            .service_browser_new(IF_UNSPEC, PROTO_UNSPEC, stype, "local", 0)
+            .await
+        {
+            Ok(p) => (p, false),
+            Err(e) => {
+                warn!("mDNS browse of {stype} disabled: {e}");
+                return;
+            }
+        },
+    };
+    let browser = match async {
+        ServiceBrowserProxy::builder(&conn)
+            .path(path.clone())?
+            .build()
+            .await
+    }
+    .await
+    {
+        Ok(b) => b,
+        Err(e) => {
+            warn!("mDNS browse of {stype} disabled: {e}");
+            return;
+        }
+    };
+    if start {
+        if let Err(e) = browser.start().await {
+            warn!("mDNS browse of {stype} disabled: Start failed: {e}");
+            return;
+        }
+    }
+    debug!("mDNS: browsing for {stype}");
+    // Instance name -> (interface, protocol) pairs it is currently seen on.
+    let mut seen: std::collections::HashMap<String, std::collections::HashSet<(i32, i32)>> =
+        std::collections::HashMap::new();
+    loop {
+        tokio::select! {
+            _ = cancel.cancelled() => break,
+            _ = tx.closed() => break,
+            msg = stream.next() => {
+                let Some(Ok(msg)) = msg else {
+                    warn!("mDNS: message stream ended ({stype})");
+                    break;
+                };
+                let header = msg.header();
+                if header.path().map(|p| p.as_str()) != Some(path.as_str())
+                    || header.interface().map(|i| i.as_str()) != Some(BROWSER_IFACE)
+                {
+                    continue;
+                }
+                let member = header.member().map(|m| m.as_str().to_string());
+                match member.as_deref() {
+                    Some("ItemNew") => {
+                        let Ok((iface, proto, name, stype, domain, _flags)) = msg
+                            .body()
+                            .deserialize::<(i32, i32, String, String, String, u32)>()
+                        else {
+                            continue;
+                        };
+                        debug!("mDNS: {stype} ItemNew {name:?} on if {iface} proto {proto}");
+                        seen.entry(name.clone()).or_default().insert((iface, proto));
+                        let server = server.clone();
+                        let tx = tx.clone();
+                        tokio::spawn(async move {
+                            for aproto in [PROTO_INET, PROTO_UNSPEC] {
+                                let r = tokio::time::timeout(
+                                    Duration::from_secs(10),
+                                    server.resolve_service(
+                                        iface, proto, &name, &stype, &domain, aproto, 0,
+                                    ),
+                                )
+                                .await;
+                                let Ok(Ok(r)) = r else { continue };
+                                let Ok(addr) = r.7.parse::<IpAddr>() else {
+                                    continue;
+                                };
+                                if let IpAddr::V6(v6) = addr {
+                                    if (v6.segments()[0] & 0xffc0) == 0xfe80 {
+                                        continue;
+                                    }
+                                }
+                                let _ = tx
+                                    .send(ServiceEvent::Resolved {
+                                        name,
+                                        addr,
+                                        port: r.8,
+                                    })
+                                    .await;
+                                return;
+                            }
+                            debug!("mDNS: could not resolve {name:?} ({stype})");
+                        });
+                    }
+                    Some("ItemRemove") => {
+                        let Ok((iface, proto, name, _, _, _)) = msg
+                            .body()
+                            .deserialize::<(i32, i32, String, String, String, u32)>()
+                        else {
+                            continue;
+                        };
+                        debug!("mDNS: {stype} ItemRemove {name:?}");
+                        let gone = match seen.get_mut(&name) {
+                            Some(set) => {
+                                set.remove(&(iface, proto));
+                                set.is_empty()
+                            }
+                            None => true,
+                        };
+                        if gone {
+                            seen.remove(&name);
+                            if tx.send(ServiceEvent::Removed { name }).await.is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    Some("Failure") => {
+                        if let Ok(err) = msg.body().deserialize::<String>() {
+                            warn!("mDNS: browser failure ({stype}): {err}");
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    let _ = browser.free().await;
+}

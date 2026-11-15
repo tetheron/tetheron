@@ -405,6 +405,27 @@ enum Cmd {
         #[arg(default_value = "status")]
         action: String,
     },
+    /// Enhanced tier (adb): status | setup | pair | code <code> | grants [apply] | restart | rearm.
+    Enhance {
+        /// Device id or unique prefix.
+        id: String,
+        /// Action (default: status).
+        #[arg(default_value = "status")]
+        action: String,
+        /// The 6-digit code for `code`, or `apply` for `grants`.
+        arg: Option<String>,
+        /// Swap light and dark modules of the pairing QR (for light terminals).
+        #[arg(long)]
+        invert: bool,
+    },
+    /// Open the phone's screen in a window (starts the Tether app).
+    Mirror {
+        /// Device id or unique prefix.
+        id: String,
+        /// Switch the phone's screen off while mirroring.
+        #[arg(long)]
+        screen_off: bool,
+    },
 }
 
 /// Timeout for waits on daemon signals.
@@ -638,6 +659,13 @@ async fn main() -> anyhow::Result<()> {
             seen,
         } => calllog(&conn, &daemon, &id, missed, limit, seen).await,
         Cmd::Bt { id, action } => bt(&conn, &daemon, &id, &action).await,
+        Cmd::Enhance {
+            id,
+            action,
+            arg,
+            invert,
+        } => enhance(&conn, &daemon, &id, &action, arg.as_deref(), invert).await,
+        Cmd::Mirror { id, screen_off } => mirror(&conn, &daemon, &id, screen_off).await,
     }
 }
 
@@ -885,22 +913,27 @@ async fn config(daemon: &DaemonProxy<'_>, key: &str, value: Option<&str>) -> any
     Ok(())
 }
 
-async fn qr(daemon: &DaemonProxy<'_>, invert: bool) -> anyhow::Result<()> {
-    let uri = daemon.generate_pairing_qr().await.map_err(into_anyhow)?;
-    out!("{uri}\n");
-    let code = qrcode::QrCode::new(uri.as_bytes()).context("encoding QR")?;
+/// Render `text` as a QR code for the terminal.
+fn terminal_qr(text: &str, invert: bool) -> anyhow::Result<String> {
+    let code = qrcode::QrCode::new(text.as_bytes()).context("encoding QR")?;
     use qrcode::render::unicode::Dense1x2;
     let (dark, light) = if invert {
         (Dense1x2::Dark, Dense1x2::Light)
     } else {
         (Dense1x2::Light, Dense1x2::Dark)
     };
-    let image = code
+    Ok(code
         .render::<Dense1x2>()
         .dark_color(dark)
         .light_color(light)
         .quiet_zone(true)
-        .build();
+        .build())
+}
+
+async fn qr(daemon: &DaemonProxy<'_>, invert: bool) -> anyhow::Result<()> {
+    let uri = daemon.generate_pairing_qr().await.map_err(into_anyhow)?;
+    out!("{uri}\n");
+    let image = terminal_qr(&uri, invert)?;
     out!("{image}");
     out!("Scan with the Tether app within 5 minutes. (Use --invert on a light terminal.)");
     Ok(())
@@ -2320,4 +2353,220 @@ async fn bt(
         }
         other => bail!("unknown bt action {other:?}; one of status, pair, connect, disconnect"),
     }
+}
+
+fn print_grants(items: &[(String, bool, String)]) {
+    for (name, granted, detail) in items {
+        out!(
+            "{:<26} {}{}",
+            name,
+            if *granted { "granted" } else { "missing" },
+            if detail.is_empty() {
+                String::new()
+            } else {
+                format!("  ({detail})")
+            }
+        );
+    }
+}
+
+async fn enhance_status(daemon: &DaemonProxy<'_>, d: &DeviceProxy<'_>) -> anyhow::Result<()> {
+    let version = daemon.adb_version().await?;
+    out!(
+        "adb:        {}{}",
+        daemon.adb_state().await?,
+        if version.is_empty() {
+            String::new()
+        } else {
+            format!(" ({version})")
+        }
+    );
+    let detail = d.enhanced_detail().await?;
+    out!(
+        "state:      {}{}",
+        d.enhanced_state().await?,
+        if detail.is_empty() {
+            String::new()
+        } else {
+            format!(" ({detail})")
+        }
+    );
+    let or_dash = |s: String| if s.is_empty() { "-".to_string() } else { s };
+    out!("serial:     {}", or_dash(d.adb_serial().await?));
+    out!("transport:  {}", or_dash(d.adb_transport().await?));
+    out!("can re-arm: {}", d.can_rearm_adb().await?);
+    out!(
+        "abilities:  {}",
+        or_dash(d.enhanced_abilities().await?.join(" "))
+    );
+    for m in d.mirrors().await? {
+        out!(
+            "mirror:     {} {}{}",
+            get_str(&m, "id"),
+            get_str(&m, "kind"),
+            if get_bool(&m, "screen_off") {
+                " (screen off)"
+            } else {
+                ""
+            }
+        );
+    }
+    Ok(())
+}
+
+/// Follow `AdbPairingChanged` until `done` or `failed`.
+async fn follow_adb_pairing(
+    mut stages: proxies::AdbPairingChangedStream,
+    limit: Duration,
+) -> anyhow::Result<String> {
+    let deadline = tokio::time::Instant::now() + limit;
+    loop {
+        match tokio::time::timeout_at(deadline, stages.next()).await {
+            Ok(Some(sig)) => {
+                let a = sig.args()?;
+                match a.stage.as_str() {
+                    "waiting" => out!("waiting for the phone..."),
+                    "pairing" => out!("pairing with {}", a.detail),
+                    "connecting" => out!("paired; connecting to {}", a.detail),
+                    "linking" => out!("connected; linking adb device {}", a.detail),
+                    "done" => return Ok(a.detail.to_string()),
+                    "failed" => bail!("adb pairing failed: {}", a.detail),
+                    other => out!("{other} {}", a.detail),
+                }
+            }
+            Ok(None) => bail!("daemon went away"),
+            Err(_) => bail!("pairing did not finish in time"),
+        }
+    }
+}
+
+async fn enhance(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    action: &str,
+    arg: Option<&str>,
+    invert: bool,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let own_id = d.id().await?;
+    let paired_with = |linked: &str| {
+        if linked == own_id {
+            out!("done: this phone is linked");
+        } else {
+            out!(
+                "done, but the phone that paired is another Tether device: {}",
+                &linked[..linked.len().min(12)]
+            );
+        }
+    };
+    match action {
+        "status" => enhance_status(daemon, &d).await,
+        "setup" => {
+            d.set_up_enhanced().await.map_err(into_anyhow)?;
+            // The helper takes a second or two to say hello.
+            for _ in 0..20 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                if matches!(d.enhanced_state().await?.as_str(), "ready" | "error") {
+                    break;
+                }
+            }
+            enhance_status(daemon, &d).await
+        }
+        "pair" => {
+            let stages = daemon.receive_adb_pairing_changed().await?;
+            let (payload, name) = daemon.start_adb_pairing().await.map_err(into_anyhow)?;
+            let image = terminal_qr(&payload, invert)?;
+            out!("{image}");
+            out!("On the phone: Settings > Developer options > Wireless debugging >");
+            out!("Pair device with QR code, and scan the code above ({name}).");
+            out!("No camera? Choose \"Pair device with pairing code\" there and run");
+            out!("`tether-cli enhance <id> code <6 digits>` in another terminal.");
+            out!("(Use --invert on a light terminal. Ctrl+C cancels.)");
+            let result = tokio::select! {
+                r = follow_adb_pairing(stages, Duration::from_secs(330)) => r,
+                _ = tokio::signal::ctrl_c() => {
+                    let _ = daemon.cancel_adb_pairing().await;
+                    bail!("cancelled");
+                }
+            };
+            paired_with(&result?);
+            Ok(())
+        }
+        "code" => {
+            let code = arg.ok_or_else(|| anyhow!("usage: enhance <id> code <6-digit code>"))?;
+            let stages = daemon.receive_adb_pairing_changed().await?;
+            daemon
+                .pair_adb_with_code(code)
+                .await
+                .map_err(into_anyhow)?;
+            let linked = follow_adb_pairing(stages, Duration::from_secs(120)).await?;
+            paired_with(&linked);
+            Ok(())
+        }
+        "grants" => {
+            let items = match arg {
+                None => d.get_grants().await.map_err(into_anyhow)?,
+                Some("apply") => d.apply_grants(&[]).await.map_err(into_anyhow)?,
+                Some(other) => bail!("unknown grants argument {other:?}; use `grants` or `grants apply`"),
+            };
+            print_grants(&items);
+            Ok(())
+        }
+        "restart" => {
+            d.restart_helper().await.map_err(into_anyhow)?;
+            // Start polling after the change signal reached the proxy's
+            // property cache; the helper takes a second or two.
+            for _ in 0..20 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                if matches!(d.enhanced_state().await?.as_str(), "ready" | "error") {
+                    break;
+                }
+            }
+            enhance_status(daemon, &d).await
+        }
+        "rearm" => {
+            d.enable_wireless_debugging().await.map_err(into_anyhow)?;
+            out!("asked the phone to switch Wireless debugging on");
+            Ok(())
+        }
+        other => bail!(
+            "unknown enhance action {other:?}; one of status, setup, pair, code, grants, restart, rearm"
+        ),
+    }
+}
+
+/// `mirror <id>`: the window belongs to the GTK app (`tether --mirror <device id>`).
+async fn mirror(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    screen_off: bool,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let state = d.enhanced_state().await?;
+    if state != "ready" {
+        let detail = d.enhanced_detail().await?;
+        bail!(
+            "the enhanced tier is not ready (state {state}{}); see `tether-cli enhance {id} status`",
+            if detail.is_empty() {
+                String::new()
+            } else {
+                format!(": {detail}")
+            }
+        );
+    }
+    let app = std::env::var("TETHER_APP")
+        .ok()
+        .filter(|a| !a.trim().is_empty())
+        .unwrap_or_else(|| "tether".to_string());
+    let mut cmd = std::process::Command::new(&app);
+    cmd.arg("--mirror").arg(d.id().await?);
+    if screen_off {
+        cmd.arg("--screen-off");
+    }
+    use std::os::unix::process::CommandExt;
+    // Only returns on failure.
+    let err = cmd.exec();
+    Err(anyhow!("cannot start {app}: {err}"))
 }

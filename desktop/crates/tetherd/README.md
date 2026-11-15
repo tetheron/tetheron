@@ -80,6 +80,7 @@ clipboard); see `--help` for `--no-cap`, `--m1`, `--initiate` and
 | Per-phone database | `$XDG_DATA_HOME/tether/devices/<id>/cache.db` (SQLite) |
 | Attachments, thumbnails, photos, contact photos | `$XDG_CACHE_HOME/tether/devices/<id>/…` |
 | Received files | `download_dir`, default `~/Downloads/Tether` |
+| Private adb key | `$XDG_DATA_HOME/tether/adb/.android/adbkey` (created by adb on first start) |
 
 `config.toml` is created with defaults on first start:
 
@@ -97,15 +98,42 @@ call_audio_on_pc = true          # ask the phone to use this PC for calls
 call_echo_cancel = true          # echo canceller while a call uses the PC's speakers and mic
 call_ringtone = true
 pause_media_on_call = true
+adb_server = "private"           # private (own adb server and key) | shared (your own adb server)
+adb_server_port = 5038           # port of the private adb server
+adb_path = ""                    # empty = adb from PATH
 
 [devices."<device id>"]
 blocked_packages = ["com.example.spam"]
+adb_serial = ""                  # adb serial linked to this phone (set by the enhanced tier set-up)
 ```
 
 `name`, `discoverable` and `show_desktop_notifications` can also be changed at
 runtime through the D-Bus properties; the daemon writes them back to the file.
 Per-app blocking is managed with `SetAppNotificationsEnabled` on the device
 object.
+
+## Enhanced tier (adb)
+
+Screen mirroring, automatic permission grants and background clipboard sync
+run in a helper that the daemon starts on the phone through adb (ADR-0007,
+ADR-0016, ADR-0017). It needs `adb` 34.0.0 or newer (`AdbState` on D-Bus).
+
+- By default the daemon runs its **own adb server** (port 5038, key in the data
+  directory, no USB, no mDNS), so `adb devices` and `adb kill-server` on your
+  own server are unaffected. A phone on a **USB cable** is reached through your
+  normal adb server instead (the one that owns USB); the daemon starts it only
+  when you set up a phone by cable or one is linked. With
+  `adb_server = "shared"` everything goes through your own server and key.
+- Set-up over Wi-Fi: `tether-cli enhance <id> pair` shows a QR code for
+  Developer options > Wireless debugging > Pair device with QR code
+  (`enhance <id> code <6 digits>` for the pairing-code dialog). Over USB:
+  plug the phone in, accept the debugging prompt, `tether-cli enhance <id> setup`.
+- `tether-cli enhance <id> status` shows `EnhancedState`; `grants [apply]`,
+  `restart`, `rearm` and `tether-cli mirror <id> [--screen-off]` do the rest.
+- The helper runs only while the phone is connected over Tether and
+  authorised over adb; it is restarted with back-off when it exits and its
+  output is logged at debug level (`RUST_LOG=info,tetherd=debug`).
+- Debug instances: `TETHER_ADB_PORT` overrides `adb_server_port`.
 
 ## Networking
 

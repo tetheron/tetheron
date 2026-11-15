@@ -7,7 +7,7 @@ use tether_core::Core;
 use zbus::object_server::SignalEmitter;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath};
 
-use super::Registry;
+use super::{Registry, TetherError};
 use crate::config::{ConfigStore, CLIPBOARD_MODES};
 use crate::features::Features;
 
@@ -148,6 +148,8 @@ impl DaemonIface {
             )));
         }
         self.config.update(|c| c.clipboard_sync = mode);
+        // The shell helper watches the phone's clipboard only while needed.
+        self.features.enhance_clipboard_refresh_all();
         Ok(())
     }
 
@@ -250,6 +252,46 @@ impl DaemonIface {
             .await
             .map_err(failed)
     }
+
+    // ----- enhanced tier (M4) ------------------------------------------------
+
+    /// `missing` (no adb binary), `too_old` (< 34.0.0), `ready`.
+    #[zbus(property)]
+    fn adb_state(&self) -> String {
+        self.features.enhance.adb_state().to_string()
+    }
+
+    /// e.g. `34.0.4`; empty when missing.
+    #[zbus(property)]
+    fn adb_version(&self) -> String {
+        self.features.enhance.adb_version()
+    }
+
+    /// Begin Wireless debugging pairing: the QR payload
+    /// (`WIFI:T:ADB;S:…;P:…;;`) and its service name. Progress in
+    /// `AdbPairingChanged`.
+    fn start_adb_pairing(&self) -> Result<(String, String), TetherError> {
+        Ok(self.features.start_adb_pairing()?)
+    }
+
+    /// Pair with the 6-digit code against the pairing service the phone
+    /// currently advertises.
+    fn pair_adb_with_code(&self, code: String) -> Result<(), TetherError> {
+        Ok(self.features.pair_adb_with_code(&code)?)
+    }
+
+    /// Stop the pairing in progress.
+    async fn cancel_adb_pairing(&self) {
+        self.features.cancel_adb_pairing().await;
+    }
+
+    /// `stage` ∈ `waiting|pairing|connecting|linking|done|failed`.
+    #[zbus(signal)]
+    pub async fn adb_pairing_changed(
+        emitter: &SignalEmitter<'_>,
+        stage: String,
+        detail: String,
+    ) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn device_added(emitter: &SignalEmitter<'_>, path: ObjectPath<'_>) -> zbus::Result<()>;

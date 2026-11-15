@@ -23,6 +23,9 @@ serde_json.workspace = true
 base64.workspace = true
 uuid.workspace = true
 hex.workspace = true
+async-trait.workspace = true
+rand.workspace = true
+prost.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
@@ -42,8 +45,8 @@ copyright = "2026 Tether contributors"
 license-file = "../../../LICENSE"
 section = "net"
 priority = "optional"
-depends = "$auto, libgtk-4-1, libadwaita-1-0, avahi-daemon, adb, libspa-0.2-bluetooth, pipewire-bin"
-recommends = "ufw, bluez, wireplumber"
+depends = "$auto, libgtk-4-1, libadwaita-1-0, avahi-daemon, adb, libspa-0.2-bluetooth, pipewire-bin, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-gl"
+recommends = "ufw, bluez, wireplumber, gstreamer1.0-plugins-bad, gstreamer1.0-libav"
 maintainer-scripts = "../../packaging/debian"
 extended-description = """\
 Tether links an Android phone to a Linux desktop over the local network, in the

@@ -3,6 +3,7 @@
 //! device registry, and exposes the operations the daemon maps to D-Bus.
 
 mod call_flow;
+mod enhance_flow;
 mod feature_flow;
 mod net;
 mod notif_flow;
@@ -1095,6 +1096,10 @@ impl FrameHandler for Arc<Inner> {
             | Msg::CallLogChanged(_)
             | Msg::BtIdentity(_)
             | Msg::BtRequest(_) => self.on_call_frame(session, msg),
+            // Enhanced tier (M4): same two-sided gating.
+            Msg::AdbLink(_) | Msg::AdbWifiState(_) | Msg::AdbWifiRequest(_) => {
+                self.on_enhance_frame(session, msg)
+            }
         }
     }
 

@@ -4,6 +4,7 @@
 
 #![forbid(unsafe_code)]
 
+mod adb;
 mod battery;
 mod bluetooth;
 mod call_tracker;
@@ -16,6 +17,7 @@ mod mpris;
 mod notify;
 mod pipewire;
 mod ringtone;
+mod shell;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -115,6 +117,9 @@ async fn main() -> anyhow::Result<()> {
         m.set_call_actions(call_tx);
     }
     features.spawn_call_actions(call_rx);
+    // adb for the enhanced tier (ADR-0016); AdbState is known before the
+    // D-Bus objects appear.
+    features.enhance_init().await;
 
     conn.object_server()
         .at(
@@ -140,7 +145,7 @@ async fn main() -> anyhow::Result<()> {
         registry,
         packages,
         mirror,
-        features,
+        features.clone(),
     );
     let bridge_task = tokio::spawn(bridge.run());
 
@@ -152,6 +157,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     info!("shutting down");
+    features.enhance_shutdown().await;
     core.shutdown();
     tokio::time::sleep(Duration::from_millis(300)).await;
     bridge_task.abort();
