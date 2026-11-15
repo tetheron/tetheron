@@ -91,13 +91,27 @@ pub struct Graph {
     pub default_source: Option<String>,
 }
 
-/// The phone's HFP nodes.
+/// The phone's HFP nodes. They exist only while the phone keeps the SCO
+/// link open, so their presence means "call audio is on this PC".
+///
+/// With the phone as audio gateway PipeWire creates them as *streams*
+/// (`Stream/Output/Audio` for the caller's voice, `Stream/Input/Audio` for
+/// our microphone, both `media.role = Communication`), which WirePlumber
+/// links to the default sink/source by itself. A headset-style card exposes
+/// `Audio/Source` / `Audio/Sink` instead; both shapes are accepted.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct HfpNodes<'a> {
-    /// Phone → PC voice (an `Audio/Source`).
+    /// Phone → PC voice.
     pub source: Option<&'a Node>,
-    /// PC microphone → phone (an `Audio/Sink`).
+    /// PC microphone → phone.
     pub sink: Option<&'a Node>,
+}
+
+impl HfpNodes<'_> {
+    /// The SCO link is up.
+    pub fn any(&self) -> bool {
+        self.source.is_some() || self.sink.is_some()
+    }
 }
 
 /// Links to create for a routed call.
@@ -107,6 +121,9 @@ pub struct LinkPlan {
     pub create: Vec<(u32, u32)>,
     /// Wanted links that already exist (WirePlumber or a previous run made them).
     pub existing: Vec<(u32, u32)>,
+    /// Both directions are fully linked to the default sink and source
+    /// (the PC's own speakers and microphone rather than a headset).
+    pub on_defaults: bool,
 }
 
 fn props(obj: &Value) -> Option<&serde_json::Map<String, Value>> {
@@ -176,7 +193,12 @@ pub fn norm_mac(mac: &str) -> String {
 
 /// Parse `pw-dump` output.
 pub fn parse_dump(json: &str) -> anyhow::Result<Graph> {
-    let root: Value = serde_json::from_str(json)?;
+    // `pw-dump` prints a second array when the graph changes while it is
+    // dumping; the first one is the complete snapshot.
+    let root: Value = serde_json::Deserializer::from_str(json)
+        .into_iter::<Value>()
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("pw-dump printed nothing"))??;
     let arr = root
         .as_array()
         .ok_or_else(|| anyhow::anyhow!("pw-dump output is not an array"))?;
@@ -304,6 +326,22 @@ impl Node {
     }
 }
 
+impl Node {
+    /// Has output ports carrying audio into the graph (a source device or
+    /// an output stream).
+    fn produces_audio(&self) -> bool {
+        self.media_class.starts_with("Audio/Source")
+            || self.media_class.starts_with("Stream/Output/Audio")
+    }
+
+    /// Has input ports taking audio from the graph (a sink device or an
+    /// input stream).
+    fn consumes_audio(&self) -> bool {
+        self.media_class.starts_with("Audio/Sink")
+            || self.media_class.starts_with("Stream/Input/Audio")
+    }
+}
+
 impl Graph {
     /// The BlueZ card of `mac`.
     pub fn bluez_card(&self, mac: &str) -> Option<&Device> {
@@ -330,16 +368,8 @@ impl Graph {
                     || (!mac.is_empty() && n.bluez_address == mac))
         };
         HfpNodes {
-            source: self
-                .nodes
-                .iter()
-                .filter(mine)
-                .find(|n| n.media_class.starts_with("Audio/Source")),
-            sink: self
-                .nodes
-                .iter()
-                .filter(mine)
-                .find(|n| n.media_class.starts_with("Audio/Sink")),
+            source: self.nodes.iter().filter(mine).find(|n| n.produces_audio()),
+            sink: self.nodes.iter().filter(mine).find(|n| n.consumes_audio()),
         }
     }
 
@@ -373,37 +403,100 @@ impl Graph {
         v
     }
 
+    /// Existing links on the non-monitor `dir` ports of `node`.
+    fn links_of(&self, node: u32, dir: Direction) -> Vec<(u32, u32)> {
+        let ports = self.ports_of(node, dir);
+        self.links
+            .iter()
+            .copied()
+            .filter(|(o, i)| {
+                ports.iter().any(|p| match dir {
+                    Direction::Out => p.id == *o,
+                    Direction::In => p.id == *i,
+                })
+            })
+            .collect()
+    }
+
     /// Links between the phone's HFP nodes and the default sink/source:
     /// phone source → default sink, default source → phone sink. Mono ports
     /// fan out to every channel of the other side; a mono input takes only
     /// the `MONO`/`FL`/first output (no double gain from summing L+R); other
     /// layouts are matched by channel name.
+    ///
+    /// A direction the session manager already linked somewhere else (for
+    /// example to a headset the user picked for calls) is left alone and
+    /// reported as existing.
     pub fn plan_links(&self, mac: &str) -> LinkPlan {
         let hfp = self.hfp_nodes(mac);
-        let mut wanted = Vec::new();
-        if let (Some(src), Some(sink)) = (hfp.source, self.default_sink(mac)) {
-            wanted.extend(pair_ports(
-                &self.ports_of(src.id, Direction::Out),
-                &self.ports_of(sink.id, Direction::In),
-            ));
-        }
-        if let (Some(src), Some(sink)) = (self.default_source(mac), hfp.sink) {
-            wanted.extend(pair_ports(
-                &self.ports_of(src.id, Direction::Out),
-                &self.ports_of(sink.id, Direction::In),
-            ));
-        }
         let mut plan = LinkPlan::default();
-        for l in wanted {
-            if self.links.contains(&l) {
-                if !plan.existing.contains(&l) {
-                    plan.existing.push(l);
-                }
-            } else if !plan.create.contains(&l) {
-                plan.create.push(l);
+        let mut complete = 0;
+        let mut direction = |wanted: Vec<(u32, u32)>, present: Vec<(u32, u32)>| {
+            if !wanted.is_empty() && wanted.iter().all(|l| present.contains(l)) {
+                complete += 1;
             }
+            if present.iter().any(|l| !wanted.contains(l)) {
+                for l in present {
+                    if !plan.existing.contains(&l) {
+                        plan.existing.push(l);
+                    }
+                }
+                return;
+            }
+            for l in wanted {
+                let list = if present.contains(&l) {
+                    &mut plan.existing
+                } else {
+                    &mut plan.create
+                };
+                if !list.contains(&l) {
+                    list.push(l);
+                }
+            }
+        };
+        if let Some(src) = hfp.source {
+            let wanted = self
+                .default_sink(mac)
+                .map(|sink| {
+                    pair_ports(
+                        &self.ports_of(src.id, Direction::Out),
+                        &self.ports_of(sink.id, Direction::In),
+                    )
+                })
+                .unwrap_or_default();
+            direction(wanted, self.links_of(src.id, Direction::Out));
         }
+        if let Some(sink) = hfp.sink {
+            let wanted = self
+                .default_source(mac)
+                .map(|src| {
+                    pair_ports(
+                        &self.ports_of(src.id, Direction::Out),
+                        &self.ports_of(sink.id, Direction::In),
+                    )
+                })
+                .unwrap_or_default();
+            direction(wanted, self.links_of(sink.id, Direction::In));
+        }
+        plan.on_defaults = complete == 2;
         plan
+    }
+
+    /// Whether a node called `name` exists.
+    pub fn has_node(&self, name: &str) -> bool {
+        self.node_by_name(name).is_some()
+    }
+
+    /// Whether each direction of the call audio is linked to something:
+    /// `(caller's voice is played, our microphone reaches the phone)`.
+    pub fn hfp_linked(&self, mac: &str) -> (bool, bool) {
+        let hfp = self.hfp_nodes(mac);
+        (
+            hfp.source
+                .is_some_and(|n| !self.links_of(n.id, Direction::Out).is_empty()),
+            hfp.sink
+                .is_some_and(|n| !self.links_of(n.id, Direction::In).is_empty()),
+        )
     }
 }
 
@@ -458,17 +551,6 @@ pub fn choose_call_profile(card: &Device) -> Option<&Profile> {
     })
 }
 
-/// Whether `card` offers any call profile at all.
-pub fn has_call_profile(card: &Device) -> bool {
-    card.profiles
-        .iter()
-        .any(|p| CALL_PROFILES.contains(&p.name.as_str()))
-        || card
-            .current_profile
-            .as_ref()
-            .is_some_and(|p| CALL_PROFILES.contains(&p.name.as_str()))
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -516,9 +598,9 @@ pub(crate) mod tests {
         .to_string()
     }
 
-    /// Same desktop after switching the phone card to `audio-gateway`: the
-    /// SCO source/sink exist, and WirePlumber already linked the phone's
-    /// voice to the left speaker channel.
+    /// Same desktop while the phone holds the SCO link open: the SCO stream
+    /// nodes exist (as PipeWire 1.0 creates them for a phone), and the
+    /// phone's voice is already linked to the left speaker channel.
     pub fn dump_hfp() -> String {
         r#"[
   { "id": 33, "type": "PipeWire:Interface:Metadata",
@@ -546,11 +628,11 @@ pub(crate) mod tests {
         "Profile": [ { "index": 1, "name": "audio-gateway" } ]
       } } },
   { "id": 70, "type": "PipeWire:Interface:Node",
-    "info": { "props": { "node.name": "bluez_input.AA_BB_CC_DD_EE_FF.0", "media.class": "Audio/Source", "device.id": 52, "api.bluez5.address": "AA:BB:CC:DD:EE:FF", "api.bluez5.profile": "headset-audio-gateway", "api.bluez5.codec": "msbc" } } },
-  { "id": 71, "type": "PipeWire:Interface:Port", "info": { "direction": "output", "props": { "node.id": 70, "port.name": "capture_MONO", "audio.channel": "MONO" } } },
+    "info": { "props": { "node.name": "bluez_input.AA_BB_CC_DD_EE_FF.0", "media.class": "Stream/Output/Audio", "media.role": "Communication", "device.id": 52, "api.bluez5.address": "AA:BB:CC:DD:EE:FF", "api.bluez5.profile": "headset-audio-gateway", "api.bluez5.codec": "msbc" } } },
+  { "id": 71, "type": "PipeWire:Interface:Port", "info": { "direction": "output", "props": { "node.id": 70, "port.name": "output_MONO", "audio.channel": "MONO" } } },
   { "id": 72, "type": "PipeWire:Interface:Node",
-    "info": { "props": { "node.name": "bluez_output.AA_BB_CC_DD_EE_FF.0", "media.class": "Audio/Sink", "device.id": 52, "api.bluez5.address": "AA:BB:CC:DD:EE:FF", "api.bluez5.profile": "headset-audio-gateway", "api.bluez5.codec": "msbc" } } },
-  { "id": 73, "type": "PipeWire:Interface:Port", "info": { "direction": "input", "props": { "node.id": 72, "port.name": "playback_MONO", "audio.channel": "MONO" } } },
+    "info": { "props": { "node.name": "bluez_output.AA_BB_CC_DD_EE_FF.0", "media.class": "Stream/Input/Audio", "media.role": "Communication", "device.id": 52, "api.bluez5.address": "AA:BB:CC:DD:EE:FF", "api.bluez5.profile": "headset-audio-gateway", "api.bluez5.codec": "msbc" } } },
+  { "id": 73, "type": "PipeWire:Interface:Port", "info": { "direction": "input", "props": { "node.id": 72, "port.name": "input_MONO", "audio.channel": "MONO" } } },
   { "id": 74, "type": "PipeWire:Interface:Port", "info": { "direction": "output", "props": { "node.id": 72, "port.name": "monitor_MONO", "audio.channel": "MONO", "port.monitor": true } } },
   { "id": 90, "type": "PipeWire:Interface:Link", "info": { "output-node-id": 70, "output-port-id": 71, "input-node-id": 40, "input-port-id": 41, "state": "active" } }
 ]"#
@@ -583,7 +665,6 @@ pub(crate) mod tests {
     fn profile_choice() {
         let g = parse_dump(&dump_a2dp()).unwrap();
         let card = g.bluez_card(PHONE).unwrap();
-        assert!(has_call_profile(card));
         assert_eq!(choose_call_profile(card).map(|p| p.index), Some(1));
         // Already on the call profile: nothing to do.
         let g = parse_dump(&dump_hfp()).unwrap();
@@ -639,6 +720,44 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn leaves_directions_linked_elsewhere_alone() {
+        let mut g = parse_dump(&dump_hfp()).unwrap();
+        assert_eq!(g.hfp_linked(PHONE), (true, false));
+        // The session manager sent our microphone side to another source
+        // (port 99, e.g. a headset): do not add the built-in mic on top.
+        g.links.push((99, 73));
+        assert_eq!(g.hfp_linked(PHONE), (true, true));
+        let plan = g.plan_links(PHONE);
+        assert_eq!(plan.create, vec![(71, 42)]);
+        assert_eq!(plan.existing, vec![(71, 41), (99, 73)]);
+    }
+
+    #[test]
+    fn knows_when_the_call_uses_the_default_devices() {
+        let mut g = parse_dump(&dump_hfp()).unwrap();
+        assert!(!g.plan_links(PHONE).on_defaults);
+        g.links.extend([(71, 42), (46, 73)]);
+        let plan = g.plan_links(PHONE);
+        assert!(plan.create.is_empty() && plan.on_defaults);
+        // Microphone side moved to another source: not the default devices.
+        g.links.retain(|l| *l != (46, 73));
+        g.links.push((99, 73));
+        assert!(!g.plan_links(PHONE).on_defaults);
+    }
+
+    #[test]
+    fn headset_style_nodes_are_accepted_too() {
+        let json = dump_hfp()
+            .replace("Stream/Output/Audio", "Audio/Source")
+            .replace("Stream/Input/Audio", "Audio/Sink");
+        let g = parse_dump(&json).unwrap();
+        let h = g.hfp_nodes(PHONE);
+        assert!(h.any());
+        assert_eq!(h.source.map(|n| n.id), Some(70));
+        assert_eq!(h.sink.map(|n| n.id), Some(72));
+    }
+
+    #[test]
     fn channel_matching() {
         let p = |id, ch: &str, dir| Port {
             id,
@@ -661,5 +780,11 @@ pub(crate) mod tests {
         assert!(parse_dump("{}").is_err());
         assert!(parse_dump("not json").is_err());
         assert_eq!(parse_dump("[]").unwrap(), Graph::default());
+        // A change during the dump appends another array.
+        let twice = format!("{}\n[]\n", dump_hfp());
+        assert_eq!(
+            parse_dump(&twice).unwrap(),
+            parse_dump(&dump_hfp()).unwrap()
+        );
     }
 }

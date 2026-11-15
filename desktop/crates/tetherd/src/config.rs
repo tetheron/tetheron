@@ -73,6 +73,9 @@ pub struct Config {
     /// Route call audio to the PC automatically when a call connects and
     /// the phone's Bluetooth hands-free link is up.
     pub call_audio_on_pc: bool,
+    /// Cancel the echo of the caller's voice (PC speakers → PC microphone)
+    /// while a call's audio is on the PC.
+    pub call_echo_cancel: bool,
     /// Play a ringtone on the PC for incoming calls.
     pub call_ringtone: bool,
     /// Pause desktop MPRIS players while a call rings or is in progress.
@@ -94,6 +97,7 @@ impl Default for Config {
             clipboard_sync: "both".into(),
             message_notifications: true,
             call_audio_on_pc: true,
+            call_echo_cancel: true,
             call_ringtone: true,
             pause_media_on_call: true,
             devices: BTreeMap::new(),

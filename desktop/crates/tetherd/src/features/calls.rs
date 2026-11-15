@@ -75,10 +75,22 @@ pub struct CallsState {
     pub audio: CallAudio,
     /// `SetCallAudio` choice for the current calls (`Some(true)` = PC).
     pub audio_override: Option<bool>,
-    /// Routing to the PC failed for the current calls (do not retry on every update).
-    pub audio_failed: bool,
     /// Links/profile changed for the current call (restored afterwards).
     pub routed: Option<super::audio::Routed>,
+    /// Echo canceller loaded for the current calls.
+    pub echo: Option<super::audio::EchoCancel>,
+    /// When the phone's HFP nodes were first seen for the current SCO link.
+    pub sco_since: Option<Instant>,
+    /// The phone was asked to use this PC for the current calls.
+    pub asked_pc: bool,
+    /// The phone was asked to take the audio back for the current calls.
+    pub asked_phone: bool,
+    /// The link check of the current SCO link was logged.
+    pub links_reported: bool,
+    /// The once-a-second audio check is running.
+    pub audio_watch: bool,
+    /// `ROUTE` commands sent for the user: request id → target.
+    route_requests: HashMap<String, pb::AudioRoute>,
     /// The phone's `BtIdentity`.
     pub peer_bt: Option<PeerBt>,
     /// Last `BtIdentity` we sent on this session.
@@ -216,7 +228,7 @@ impl Features {
             }
             if !st.tracker.any_call() {
                 st.audio_override = None;
-                st.audio_failed = false;
+                st.route_requests.clear();
             }
             (t, st.audio)
         };
@@ -253,7 +265,10 @@ impl Features {
         self.refresh_call_mode().await;
         let features = self.clone_arc();
         let dev2 = dev.clone();
-        tokio::spawn(async move { features.audio_update(&dev2).await });
+        tokio::spawn(async move {
+            features.audio_update(&dev2).await;
+            features.audio_watch(&dev2);
+        });
     }
 
     async fn apply_transitions(&self, dev: &Arc<DeviceState>, transitions: Vec<Transition>) {
@@ -341,7 +356,26 @@ impl Features {
 
     /// `CallCommandResult`.
     pub async fn on_call_command_result(&self, dev: &Arc<DeviceState>, r: &pb::CallCommandResult) {
-        let pending = lock(&dev.calls).pending.remove(&r.request_id);
+        let (pending, route) = {
+            let mut st = lock(&dev.calls);
+            (
+                st.pending.remove(&r.request_id),
+                st.route_requests.remove(&r.request_id),
+            )
+        };
+        if let (Some(route), false) = (route, r.ok) {
+            debug!(
+                "route {} on {}: refused ({})",
+                r.request_id,
+                &dev.id[..8],
+                r.error
+            );
+            let features = self.clone_arc();
+            let dev = dev.clone();
+            let (rid, error) = (r.request_id.clone(), r.error.clone());
+            tokio::spawn(async move { features.route_refused(&dev, &rid, route, &error).await });
+            return;
+        }
         match pending {
             Some(p) => {
                 debug!(
@@ -550,17 +584,31 @@ impl Features {
                 anyhow::bail!("Bluetooth hands-free is not connected (BtState = {state})");
             }
         }
-        let mut cmd = self.command_for(&id, pb::CallAction::Route);
-        cmd.route = route as i32;
-        let rid = self.send_call_command(dev, cmd)?;
         {
             let mut st = lock(&dev.calls);
             st.audio_override = Some(route == pb::AudioRoute::Bluetooth);
-            st.audio_failed = false;
+            // This command is the request; the watcher need not repeat it.
+            st.asked_pc = true;
+            st.asked_phone = true;
         }
+        let rid = self.request_route(dev, &id, route)?;
         let features = self.clone_arc();
         let dev = dev.clone();
         tokio::spawn(async move { features.audio_update(&dev).await });
+        Ok(rid)
+    }
+
+    /// Send a tracked `ROUTE`; a refusal ends in [`Self::route_refused`].
+    pub(super) fn request_route(
+        &self,
+        dev: &Arc<DeviceState>,
+        call_id: &str,
+        route: pb::AudioRoute,
+    ) -> anyhow::Result<String> {
+        let mut cmd = self.command_for(call_id, pb::CallAction::Route);
+        cmd.route = route as i32;
+        let rid = self.send_call_command(dev, cmd)?;
+        lock(&dev.calls).route_requests.insert(rid.clone(), route);
         Ok(rid)
     }
 
@@ -628,7 +676,7 @@ impl Features {
             st.can_dial = None;
             st.silenced = false;
             st.audio_override = None;
-            st.audio_failed = false;
+            st.route_requests.clear();
             st.peer_bt = None;
             st.bt_sent = None;
             (t, pending, had)
