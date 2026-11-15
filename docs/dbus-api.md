@@ -271,7 +271,7 @@ Methods
 - `AnswerCall(s call_id)`, `RejectCall(s call_id)`, `HangUpCall(s call_id)`, `SilenceCall(s call_id)`
 - `Dial(s number, i sub_id) -> (s request_id)`
 - `SetCallMuted(s call_id, b muted)`
-- `SetCallAudio(s call_id, s target)` — `target` ∈ `pc|phone|speaker`; `pc` routes to Bluetooth and makes the daemon switch the default PipeWire sink/source to the HFP nodes; `phone` routes back.
+- `SetCallAudio(s call_id, s target)` — `target` ∈ `pc|phone|speaker`; `pc` asks the phone to route to this PC over Bluetooth; `phone` and `speaker` route back to the phone (see "`SetCallAudio`" below).
 - `GetCallLog(t before_ms, u limit) -> (aa{sv})` — newest first; `before_ms = 0` = newest.
 - `MarkCallsSeen()` — clears `MissedCalls`.
 - `PairBluetooth()` — starts the guided Bluetooth pairing (power on adapter if allowed, discover the phone, pair, trust, connect HFP). Progress via `BtState` and `BluetoothPairing`.
@@ -297,8 +297,8 @@ Call log dict: `id s`, `number s`, `name s` (contact name, falls back to the log
   both stop when the call leaves `ringing`.
 - MPRIS players on the desktop (other than Tether's own) are paused on `ringing`
   and resumed when all calls ended, if they were playing before.
-- When a call becomes active with `CallAudio = pc`, the default sink/source are
-  switched to the phone's HFP nodes and restored afterwards.
+- Call audio on the PC plays on the default sink and records from the default
+  source (see "Call audio" below); the defaults are not changed.
 - Missed calls post a notification ("Missed call from …") with **Call back**.
 
 ### Daemon properties
@@ -333,20 +333,39 @@ differ from the text above, this section wins.
   `new` flag set and `date_ms` after the desktop's seen mark. `MarkCallsSeen()`
   moves the mark to max(now, newest entry). It never changes the phone's
   call log.
-- **Call audio.** `CallAudio = pc` means the daemon selected the phone card's
-  call profile and **linked** the phone's HFP source to the default sink and
-  the default source to the phone's HFP sink (`pw-link`, port by port, skipping
-  links that already exist). It does **not** change the default sink/source.
-  The profile is PipeWire's `audio-gateway` (the name its bluez5 device uses
-  when the remote is a phone), with `headset-head-unit` as a fallback. The
-  previous profile and our links are restored when the calls end or audio
-  moves back to the phone. Routing starts once a call is active, holding or
-  dialling, never while it only rings. It also needs `BtState = connected`, a
-  known `BtAddress`, and either `SetCallAudio pc` or `CallAudioOnPc`. If any
-  step fails, or no HFP node appears within 3 s, `CallAudio = phone` and the
-  daemon does not retry for that call unless `SetCallAudio pc` is called
-  again. `CallAudio = none` whenever there is no call. `SetCallAudio pc`
-  fails right away unless `BtState = connected`.
+- **Call audio.** The phone decides where a call's audio goes by opening or
+  closing the Bluetooth SCO link to this PC. PipeWire creates the phone's HFP
+  nodes only while that link is up, as streams (`Stream/Output/Audio` for the
+  caller, `Stream/Input/Audio` for our microphone, `media.role =
+  Communication`), and WirePlumber links them to the default sink/source.
+  `CallAudio = pc` means those nodes exist; the daemon checks once a second
+  while a call is live, so the property also follows a switch made on the
+  phone. 2.5 s after the nodes appear the daemon adds any link that is still
+  missing between them and the default sink/source (`pw-link`, port by port)
+  and never touches a direction the session manager linked elsewhere (for
+  example to a headset). It does **not** change the default sink/source.
+  If the phone's card is not on a call profile (`audio-gateway`, fallback
+  `headset-head-unit`) the daemon selects it and restores the previous one
+  when the calls end. `CallAudio = phone` while a call exists without the
+  nodes, `none` without a call.
+- **Echo cancellation.** When the call uses the default sink and source (the
+  PC's speakers and microphone, not a headset), the daemon runs PipeWire's
+  `module-echo-cancel` (WebRTC, monitor mode) in a child `pipewire -c`
+  process for the duration of the calls. It records the default source,
+  uses the default sink's monitor as reference and offers the source
+  `tether_call_mic`; the phone's HFP microphone node is pointed at it
+  (`pw-metadata … target.object`). The caller's voice keeps playing on the
+  default sink. Otherwise the caller hears their own voice and the phone's
+  echo suppressor cuts the PC side. Config key `call_echo_cancel` (default
+  true).
+- **`SetCallAudio`.** Sends `ROUTE` to the phone. `pc` also needs `BtState =
+  connected`; with `CallAudioOnPc` the daemon sends `ROUTE bluetooth` once per
+  call by itself when the phone did not pick the PC. If the phone refuses
+  (`route_unsupported`: its in-call service is not bound, see
+  docs/testing-m3.md), `phone` is still carried out from the PC by closing the
+  SCO link (the phone card is switched off for a moment, then back), while
+  `speaker` and `pc` fail with `CallCommandFailed` and a readable reason: the
+  PC cannot open the SCO link itself.
 - **`BtState`.** `unavailable`: no system bus, no `org.bluez` or no adapter.
   `off`: adapter not powered, whatever the reason (rfkill included).
   `connected`: the matched BlueZ device is bonded and connected, and the phone
@@ -384,5 +403,5 @@ differ from the text above, this section wins.
   still `Paused`.
 - **Files.** `cache.db` schema v2 adds `call_log(id, number, name, type,
   date_ms, duration_s, sub_id, is_new)`. `config.toml` gains
-  `call_audio_on_pc`, `call_ringtone`, `pause_media_on_call` (all default
+  `call_audio_on_pc`, `call_echo_cancel`, `call_ringtone`, `pause_media_on_call` (all default
   true) and per-device `bt_address`.

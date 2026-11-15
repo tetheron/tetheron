@@ -348,9 +348,11 @@ protocol (documented gap, ADR-0015).
 
 Android implementation (deviations from the table above, M3):
 
-- When Telecom binds the phone's call-companion `InCallService` (One UI 8.5
-  has no `CALL_COMPANION` role; enabling it takes `adb shell telecom
-  add-or-remove-call-companion-app org.tether.android 1`), ANSWER/REJECT/HANGUP
+- When Telecom binds the phone's `InCallService` (it does once the app-op
+  `MANAGE_ONGOING_CALLS` is allowed: `adb shell appops set org.tether.android
+  MANAGE_ONGOING_CALLS allow`, a one-time grant that survives reboots; verified
+  on Android 16 / One UI 8.5, where `telecom add-or-remove-call-companion-app`
+  has no effect), ANSWER/REJECT/HANGUP
   act on the addressed `Call` (`answer`, `reject`, `disconnect`), MUTE uses
   `InCallService.setMuted` and ROUTE uses `InCallService.requestCallEndpointChange`
   (BLUETOOTH prefers the endpoint named like the desktop's `BtIdentity.name`).

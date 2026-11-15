@@ -173,6 +173,14 @@ adb shell appops set org.tether.android SYSTEM_ALERT_WINDOW allow
 adb shell appops set org.tether.android MANAGE_EXTERNAL_STORAGE allow
 ```
 
+For calls, one more grant lets the desktop switch a call's audio between this
+PC, the phone and the phone's loudspeaker (without it only "back to the phone"
+works from the desktop):
+
+```sh
+adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow
+```
+
 After that, anything you copy on the phone appears in the PC clipboard within
 about a second (Android may show a brief "Tether pasted from your clipboard"
 message), and photo deletes from the PC need no confirmation. The grants survive

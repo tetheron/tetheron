@@ -59,6 +59,21 @@ Research (November 2026, read-only on the target machine):
   many phones), conference merge/swap, video calls. The PipeWire ≥ 1.4
   telephony API may later replace parts of the routing logic.
 
+## Amendment 2026-11-15: field findings on PipeWire 1.0.5 and Android 16
+
+- With the phone as audio gateway PipeWire creates the HFP nodes only while
+  the phone holds the SCO link open, and as streams (`Stream/Output/Audio`,
+  `Stream/Input/Audio`, role `Communication`) that WirePlumber links to the
+  default devices. `tetherd` therefore treats "the nodes exist" as "audio is
+  on the PC", checks once a second during a call and only adds missing links.
+- The PC cannot open SCO (no node to start), so "transfer to the PC" always
+  goes through the phone. "Transfer to the phone" works from the PC by
+  switching the phone card off for a moment, which closes SCO.
+- Telecom binds our `InCallService` only with the app-op
+  `MANAGE_ONGOING_CALLS` (adb, one-time, survives reboots);
+  `telecom add-or-remove-call-companion-app` has no effect on One UI 8.5.
+  With it, `ROUTE` to Bluetooth, earpiece and loudspeaker all work.
+
 ## Consequences
 
 ### Positive

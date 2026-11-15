@@ -105,7 +105,7 @@ F-Droid repository. Then follow
 Samsung "never sleeping apps", messages and contacts, photos and files, and
 pairing by QR or six-digit code. Tether is not and will not be on Google Play.
 
-Two optional features need a one-time grant over `adb` (USB debugging on, phone
+Three optional features need a one-time grant over `adb` (USB debugging on, phone
 connected), because Android does not offer them to normal apps:
 
 ```sh
@@ -114,6 +114,8 @@ adb shell pm grant org.tether.android android.permission.READ_LOGS
 adb shell appops set org.tether.android SYSTEM_ALERT_WINDOW allow
 # delete photos from the desktop without a confirmation prompt on the phone
 adb shell appops set org.tether.android MANAGE_EXTERNAL_STORAGE allow
+# switch call audio (this PC / phone / speaker) from the desktop
+adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow
 ```
 
 The release APK is signed with the project key (signer SHA-256
