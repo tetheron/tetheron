@@ -14,6 +14,7 @@ import "tether/v1/misc.proto";
 import "tether/v1/files.proto";
 import "tether/v1/photos.proto";
 import "tether/v1/calls.proto";
+import "tether/v1/enhance.proto";
 
 option java_package = "org.tether.proto.v1";
 option java_multiple_files = true;
@@ -102,5 +103,11 @@ message Envelope {
     CallLogChanged call_log_changed = 135;
     BtIdentity bt_identity = 136;
     BtRequest bt_request = 137;
+
+    // Milestone 4 — enhanced tier (app side; the helper uses shell.proto)
+    AdbLink adb_link = 140;
+    AdbWifiState adb_wifi_state = 141;
+    AdbWifiRequest adb_wifi_request = 142;
+    // 143-149 reserved: app list (M4.2)
   }
 }

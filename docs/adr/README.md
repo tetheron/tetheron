@@ -28,4 +28,7 @@ typo fixes and cross-links. See [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)
 | [0012](0012-disconnect-hold.md) | Intentional disconnect: `Disconnect` frame with hold semantics | accepted |
 | [0013](0013-desktop-data-layer-m2.md) | Desktop data layer for M2: SQLite cache in `tetherd`, MPRIS, clipboard model | accepted (amended 2026-11-11) |
 | [0014](0014-secondary-streams.md) | Bulk transfer over secondary TLS connections | accepted |
-| [0015](0015-calls-and-hfp-audio.md) | Calls: control over Tether, audio over PipeWire's native HFP hands-free role | accepted |
+| [0015](0015-calls-and-hfp-audio.md) | Calls: control over Tether, audio over PipeWire's native HFP hands-free role | accepted (amended 2026-11-15) |
+| [0016](0016-adb-integration.md) | adb integration: private adb server, QR pairing, Avahi discovery, reverse tunnel | accepted |
+| [0017](0017-shell-helper.md) | Shell helper: app_process entry point in the APK, probed abilities, own protocol | accepted |
+| [0018](0018-mirror-media-pipeline.md) | Mirror media pipeline on the desktop: GStreamer with a statically linked GTK4 sink | accepted |

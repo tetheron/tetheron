@@ -252,6 +252,99 @@ Media item dict: `id s`, `name s`, `mime s`, `date_ms t`, `size t`, `width u`, `
 - Config additions in `config.toml`: `download_dir`, `auto_accept_files`, `clipboard_sync`, `message_notifications`, per-device `sync_messages`, `sync_contacts`, `sync_photos` (all default true).
 
 
+## Milestone 4 additions (enhanced tier)
+
+Design: ADR-0016 (adb), ADR-0017 (helper), ADR-0018 (media). Wire protocol:
+`docs/protocol.md` "Enhanced tier".
+
+### `org.tether.Daemon1`
+
+| Member | Kind | Signature | Meaning |
+|---|---|---|---|
+| `AdbState` | property | `s` | `missing` (no adb binary), `too_old` (< 34.0.0), `ready` |
+| `AdbVersion` | property | `s` | e.g. `34.0.4`, empty when missing |
+| `StartAdbPairing()` | method | `→ (ss)` | begins Wireless debugging pairing; returns the QR payload (`WIFI:T:ADB;S:…;P:…;;`) and the service name. Progress in `AdbPairingChanged` |
+| `PairAdbWithCode(s code)` | method | | fallback: pair with the 6-digit code against the pairing service the phone currently advertises |
+| `CancelAdbPairing()` | method | | |
+| `AdbPairingChanged(s stage, s detail)` | signal | | `waiting` (for the phone to scan or show a code), `pairing`, `connecting`, `linking`, `done`, `failed` (detail = reason) |
+
+Config keys: `adb_server = "private" | "shared"`, `adb_path` (empty = search
+`PATH`), per-device `adb_serial`.
+
+### `org.tether.Device1`
+
+| Member | Kind | Signature | Meaning |
+|---|---|---|---|
+| `EnhancedState` | property | `s` | `unavailable` (adb missing or too old), `not_set_up` (no adb device linked), `debugging_off` (linked, Wireless debugging off and no USB), `offline` (linked, device not reachable), `unauthorized`, `starting` (helper launching), `ready`, `error` |
+| `EnhancedDetail` | property | `s` | human-readable reason for `error`, `unauthorized`, `debugging_off` |
+| `EnhancedAbilities` | property | `as` | `ShellHello.abilities` while `ready` |
+| `AdbSerial` | property | `s` | linked adb serial, empty if none |
+| `AdbTransport` | property | `s` | `usb`, `wifi` or empty |
+| `CanRearmAdb` | property | `b` | the app can switch Wireless debugging on (`AdbWifiState.can_change`) |
+| `Mirrors` | property | `aa{sv}` | running mirrors: `id`, `kind` (`main`/`app`), `package`, `screen_off` |
+| `SetUpEnhanced()` | method | | link an adb device that is already connected and authorised (USB, or Wi-Fi after pairing) to this phone and start the helper |
+| `RestartHelper()` | method | | |
+| `EnableWirelessDebugging()` | method | | `AdbWifiRequest{enable = true}`; fails unless `CanRearmAdb` |
+| `StartMirror(a{sv} options)` | method | `→ (sh)` | mirror id and the mirror connection as a Unix fd (`shell.proto` MIRROR framing, first record is `MirrorMeta`). Options: `screen_off` b, `stay_awake` b (default true), `show_touches` b, `max_size` u, `max_fps` u, `bitrate` u, `codec` s (`h264`) |
+| `ConfigureMirror(s id, a{sv} options)` | method | | `screen_off` b, `bitrate` u, `max_size` u, `request_keyframe` b |
+| `StopMirror(s id)` | method | | closing the fd has the same effect |
+| `MirrorEnded(s id, s reason)` | signal | | |
+| `GetGrants()` | method | `→ a(sbs)` | name, granted, detail for every grant item |
+| `ApplyGrants(as items)` | method | `→ a(sbs)` | empty list = all |
+| `SetScreenPower(b on)` | method | | |
+
+The daemon starts the helper whenever a linked device is authorised and the
+phone is connected over Tether, restarts it with back-off when it exits, and
+turns `ClipboardWatch` on while clipboard sync from the phone is enabled.
+All methods that need the helper fail with `org.tether.Error.NotReady` unless
+`EnhancedState = ready`.
+
+`tether-cli`: `enhance <id> [status|setup|pair|code <code>|grants [apply]|restart|rearm]`,
+`mirror <id> [--screen-off]` (opens the app's mirror window; refuses unless
+the state is `ready`).
+
+### Implementation notes and deviations (M4.1, `tetherd`)
+
+- **Errors.** M4 members answer `org.tether.Error.NotReady`, `NotSupported`
+  (adb missing or too old, ability missing, helper answered `unsupported`,
+  `EnableWirelessDebugging` without `CanRearmAdb`), `InvalidArgs` (bad option
+  type, unknown codec or mirror id, code not six digits) or `Failed`.
+- **`AdbSerial`** is the phone's hardware serial (`ro.serialno`), stored as
+  per-device `adb_serial`. Wi-Fi transport serials (`ip:port`) change and are
+  mapped to it through the mDNS instance name or `getprop`.
+- **Two adb servers in private mode.** The private server (port
+  `adb_server_port`, default 5038) carries Wi-Fi connections only. A phone
+  attached by USB is reached through the user's default server and key; the
+  daemon watches that server and starts it only on `SetUpEnhanced()` or when
+  a device has an `adb_serial`. USB is preferred when a transport is chosen;
+  a running helper is not moved when a cable is plugged in later.
+- **`AdbPairingChanged` details.** `pairing` = `ip:port`, `connecting` =
+  guid, `linking` = hardware serial, `done` = the Tether device id that was
+  linked, `failed` = reason (`cancelled` after `CancelAdbPairing`).
+  `PairAdbWithCode` returns at once, starts a session if none runs and waits
+  up to 20 s for the phone to advertise a pairing service. A session times
+  out after 5 minutes; `StartAdbPairing` replaces a running one.
+- **`SetUpEnhanced`** needs the phone connected over Tether, waits up to
+  10 s for `AdbLink`, and only refreshes when the linked serial is already
+  authorised.
+- **`EnhancedState`.** `offline` also covers "adb is fine but the phone is
+  not connected over Tether"; `error` also covers USB `no permissions` and
+  stays shown while a failed helper start is retried; `unauthorized` is also
+  set when `adb connect` fails to authenticate.
+- **Helper.** Hello timeout 20 s, request timeout 15 s, restart back-off 1 s
+  to 60 s (reset after 30 s of `ready`). Its stderr is logged at debug level.
+- **`StartMirror`** hands the fd over in blocking mode; `screen_off` is
+  dropped when the helper lacks `mirror.screen_off`. One mirror per phone in
+  M4.1 (`busy` → `Failed`). `StopMirror` emits `MirrorEnded(id, "stopped")`
+  at once; a helper that goes away ends its mirrors with `helper_exited`.
+- **Re-arm.** After `ApplyGrants` grants `write_secure_settings` the daemon
+  asks the app to report again, so `CanRearmAdb` updates. An automatic
+  `EnableWirelessDebugging` is tried once per Tether session when the state
+  is `debugging_off`.
+- **Clipboard.** `ShellClipboard` equal to the last text sent to the phone
+  or to `LastClipboard` is dropped as an echo.
+- The daemon always announces `enhance`, also without adb.
+
 ## Milestone 3 additions (calls)
 
 ### `org.tether.Device1` — calls (`calls`, `calls.dial`, `calllog`, `bluetooth`)

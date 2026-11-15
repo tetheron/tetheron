@@ -199,6 +199,17 @@ Desktop: adb integration (require distro `adb` ≥34; locate binary; `adb mdns s
 
 Verification: pair wirelessly once; reboot phone → desktop detects helper missing and guides; mirror at ≤100 ms perceived latency on LAN; type into a phone app from PC keyboard; open WhatsApp in a separate window via app streaming while phone screen stays off; phone audio plays through PC; OTP SMS notification visible on desktop on Android 15 after grant; clipboard copied on phone appears on PC without any phone interaction; webcam appears in a video call app.
 
+### Milestone 4 phasing and status (started 2026-11-15)
+
+Research: `docs/notes/m4-research-shell-helper.md`, `docs/notes/m4-research-desktop.md`. Decisions: ADR-0016 (adb integration), ADR-0017 (shell helper), ADR-0018 (media pipeline). Contract: `proto/tether/v1/enhance.proto`, `shell.proto`, `docs/protocol.md` "Enhanced tier", `docs/dbus-api.md` "Milestone 4 additions".
+
+Changes against the plan above: QR pairing first with the 6-digit code as fallback; private adb server; the helper token goes over stdin, not argv; main-display capture through `DisplayManager.createVirtualDisplay` only; `RECEIVE_SENSITIVE_NOTIFICATIONS` is an app-op, not a `pm grant`; the app list comes from the normal app; audio sink is `pulsesink`; grants include `MANAGE_ONGOING_CALLS` (M3) and `WRITE_SECURE_SETTINGS` (lets the app re-arm Wireless debugging after a reboot).
+
+- **M4.1** adb set-up (QR/code pairing, USB), device linking, helper lifecycle with probed abilities, auto-grants, clipboard through the helper, whole-screen mirroring with input, screen off, stay awake; Enhanced set-up wizard, mirror window, `tether-cli enhance` / `mirror`.
+  Status 2026-11-15: built on all three stacks on branch `m4-enhanced`. Verified on the A55 over USB: linking, helper with all five abilities, grants read-back, H.264 mirror stream into the mirror window's decoder (`nvh264dec`), input events in the phone's input queue, screen off and its restore after a killed helper, clipboard through the helper. Tests: desktop 200, Android 109. Not yet verified: Wireless debugging pairing by QR and by code, Wi-Fi reconnect after a port change, re-arm after a phone reboot, Auto Blocker, typing/paste/scroll into real apps, rotation, measured latency, Wayland, VA-API decoders.
+- **M4.2** app streaming (virtual display per app, launcher grid, pin to desktop), phone audio on the PC.
+- **M4.3** phone as webcam.
+
 ## Milestone 5 — Files, phone-side controls, resume, relay, Flatpak, iOS spike
 
 - **Files in file manager**: `FileOps` protocol (`ListDir, Stat, Read{off,len}, Write, Mkdir, Rename, Delete, Trash`), phone side over `java.io.File` with `MANAGE_EXTERNAL_STORAGE` (SAF fallback if denied), desktop FUSE filesystem via `fuser` mounted at `~/Tether/<phone>` with Nemo/Nautilus sidebar bookmark, 30-day trash folder semantics like Phone Link, thumbnails via `ThumbnailRequest`.

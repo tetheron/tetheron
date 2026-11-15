@@ -1,0 +1,281 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Milestone 4, enhanced tier: protocol between the desktop daemon and the
+// shell helper (`org.tether.shell.Main`, started through adb with app_process,
+// uid 2000). See ADR-0017 and docs/protocol.md "Enhanced tier".
+//
+// The helper dials the daemon through an `adb reverse` tunnel. Every
+// connection starts with one length-prefixed ShellEnvelope{connect}; frames
+// are u32 big-endian length + protobuf, max 1 MiB, as on the main connection.
+// One CONTROL connection per helper carries ShellEnvelope frames both ways.
+// MIRROR connections use the framing described at MirrorMeta below.
+
+enum ShellChannel {
+  SHELL_CHANNEL_UNSPECIFIED = 0;
+  SHELL_CHANNEL_CONTROL = 1;
+  SHELL_CHANNEL_MIRROR = 2;   // ref_id = mirror_id
+  SHELL_CHANNEL_AUDIO = 3;    // ref_id = audio_id (M4.2)
+  SHELL_CHANNEL_CAMERA = 4;   // ref_id = camera_id (M4.3)
+}
+
+// Helper -> daemon, first frame of every connection.
+message ShellConnect {
+  string token = 1;           // one-time token the daemon wrote to the helper's stdin
+  ShellChannel channel = 2;
+  string ref_id = 3;
+}
+
+// Helper -> daemon, first frame after ShellConnect on the control channel.
+message ShellHello {
+  uint32 protocol = 1;        // 1
+  uint32 helper_version = 2;  // app versionCode the helper was loaded from
+  uint32 sdk = 3;             // Build.VERSION.SDK_INT
+  string release = 4;         // Build.VERSION.RELEASE
+  string manufacturer = 5;
+  string model = 6;
+  // Probed at start; a missing ability means the feature failed its probe on
+  // this build and must be hidden, not attempted:
+  //   mirror.main, mirror.input, mirror.screen_off, clipboard, grants,
+  //   display.new, apps.start (M4.2), audio.playback, audio.output (M4.2),
+  //   camera (M4.3)
+  repeated string abilities = 7;
+  uint32 display_width = 8;   // main display, current rotation
+  uint32 display_height = 9;
+  uint32 display_rotation = 10;  // 0..3
+  uint32 display_dpi = 11;
+}
+
+// Answer to any request that carries a request_id.
+message ShellResult {
+  string request_id = 1;
+  bool ok = 2;
+  string error = 3;           // machine-readable code, optionally ": detail"
+}
+
+enum VideoCodec {
+  VIDEO_CODEC_UNSPECIFIED = 0;
+  VIDEO_CODEC_H264 = 1;
+  VIDEO_CODEC_H265 = 2;
+  VIDEO_CODEC_AV1 = 3;
+}
+
+// A new virtual display for one app (M4.2).
+message NewDisplay {
+  uint32 width = 1;
+  uint32 height = 2;
+  uint32 dpi = 3;
+}
+
+// Daemon -> helper. The helper opens a MIRROR connection with
+// ref_id = mirror_id, then answers ShellResult.
+message MirrorStart {
+  string request_id = 1;
+  string mirror_id = 2;
+  NewDisplay new_display = 3; // unset = mirror the main display
+  VideoCodec codec = 4;       // default H264
+  uint32 bitrate = 5;         // bit/s, 0 = helper default (8 Mbit/s)
+  uint32 max_fps = 6;         // 0 = no limit
+  uint32 max_size = 7;        // longest side in pixels, 0 = native
+  bool screen_off = 8;        // turn the phone's panel off while mirroring
+  bool show_touches = 9;
+  bool stay_awake = 10;       // keep the device from sleeping while mirroring
+  string start_package = 11;  // with new_display: app to launch there (M4.2)
+}
+
+// Daemon -> helper: change a running mirror. Unset/zero fields are unchanged,
+// except the two booleans, which are applied when their has_* flag is set.
+message MirrorConfigure {
+  string mirror_id = 1;
+  uint32 bitrate = 2;
+  uint32 max_size = 3;
+  bool has_screen_off = 4;
+  bool screen_off = 5;
+  NewDisplay resize = 6;      // new-display mirrors only
+  bool request_keyframe = 7;
+}
+
+// Daemon -> helper.
+message MirrorStop {
+  string mirror_id = 1;
+}
+
+// Helper -> daemon: a mirror ended on the phone side.
+message MirrorEnded {
+  string mirror_id = 1;
+  string reason = 2;          // "stopped", "encoder_error", "display_removed", "socket_closed"
+}
+
+// --- MIRROR connection framing -------------------------------------------
+//
+// After ShellConnect, both directions use: u8 kind, u32 big-endian length,
+// payload.
+//   kind 1, helper -> desktop: MirrorMeta (protobuf). Sent before the first
+//           video packet and again whenever the stream restarts with a new
+//           size (rotation, resize).
+//   kind 2, helper -> desktop: video packet. Payload = u64 big-endian
+//           presentation time in microseconds, u8 flags (bit 0 codec config,
+//           bit 1 key frame), then one Annex-B access unit (or the codec
+//           config NALs when bit 0 is set).
+//   kind 3, desktop -> helper: InputEvent (protobuf).
+// The desktop end of this connection is handed to the GTK app as a file
+// descriptor, so video and input do not pass through the daemon.
+
+message MirrorMeta {
+  VideoCodec codec = 1;
+  uint32 width = 2;           // encoded frame size
+  uint32 height = 3;
+  uint32 rotation = 4;        // 0..3, informational
+  uint32 display_id = 5;
+}
+
+enum InputAction {
+  INPUT_ACTION_UNSPECIFIED = 0;
+  INPUT_ACTION_DOWN = 1;
+  INPUT_ACTION_UP = 2;
+  INPUT_ACTION_MOVE = 3;
+  INPUT_ACTION_CANCEL = 4;
+  INPUT_ACTION_HOVER = 5;     // pointer moved with no button pressed (mouse)
+}
+
+// Coordinates are pixels in a frame of frame_w x frame_h (the size from the
+// MirrorMeta the sender last saw); the helper scales them to the display and
+// drops events whose frame size is stale after a rotation.
+message InputTouch {
+  InputAction action = 1;
+  uint32 pointer_id = 2;      // 0 for the mouse
+  float x = 3;
+  float y = 4;
+  uint32 frame_w = 5;
+  uint32 frame_h = 6;
+  float pressure = 7;         // 0..1, 0 on UP
+  bool mouse = 8;             // source mouse instead of touchscreen
+  uint32 buttons = 9;         // android.view.MotionEvent BUTTON_* mask (mouse)
+}
+
+message InputKey {
+  InputAction action = 1;     // DOWN or UP
+  uint32 keycode = 2;         // android.view.KeyEvent KEYCODE_*
+  uint32 meta_state = 3;      // KeyEvent META_* mask
+  uint32 repeat = 4;
+}
+
+message InputScroll {
+  float x = 1;
+  float y = 2;
+  uint32 frame_w = 3;
+  uint32 frame_h = 4;
+  float hscroll = 5;          // positive = right
+  float vscroll = 6;          // positive = up (content moves down)
+}
+
+// Committed text (IME, compose, non-key characters).
+message InputText {
+  string text = 1;
+}
+
+// Set the phone clipboard to `text` and inject paste.
+message InputPaste {
+  string text = 1;
+}
+
+message InputEvent {
+  oneof event {
+    InputTouch touch = 1;
+    InputKey key = 2;
+    InputScroll scroll = 3;
+    InputText text = 4;
+    InputPaste paste = 5;
+  }
+}
+
+// --- Clipboard --------------------------------------------------------------
+
+// Daemon -> helper: report clipboard changes (ShellClipboard) while on.
+message ClipboardWatch {
+  bool on = 1;
+}
+
+// Helper -> daemon on change while watching; daemon -> helper to set it.
+message ShellClipboard {
+  string text = 1;
+  uint64 ts_ms = 2;
+}
+
+// --- Grants -----------------------------------------------------------------
+
+// Daemon -> helper. `items` come from a fixed list the helper knows; unknown
+// names fail with "unknown_item". apply = false only reports the state.
+//   notification_listener    cmd notification allow_listener
+//   battery_whitelist        dumpsys deviceidle whitelist +pkg
+//   runtime_permissions      pm grant for every dangerous permission the app declares
+//   manage_external_storage  appops MANAGE_EXTERNAL_STORAGE
+//   read_logs                pm grant READ_LOGS
+//   system_alert_window      appops SYSTEM_ALERT_WINDOW
+//   sensitive_notifications  appops RECEIVE_SENSITIVE_NOTIFICATIONS
+//   manage_ongoing_calls     appops MANAGE_ONGOING_CALLS
+//   write_secure_settings    pm grant WRITE_SECURE_SETTINGS
+message GrantRequest {
+  string request_id = 1;
+  repeated string items = 2;  // empty = all
+  bool apply = 3;
+}
+
+message GrantItem {
+  string name = 1;
+  bool granted = 2;           // state read back after the attempt
+  string detail = 3;          // error text when not granted
+}
+
+// Helper -> daemon.
+message GrantResult {
+  string request_id = 1;
+  repeated GrantItem items = 2;
+}
+
+// --- Display power -----------------------------------------------------------
+
+// Daemon -> helper: panel power outside a mirror (also restores on true).
+message DisplayPower {
+  string request_id = 1;
+  bool on = 2;
+}
+
+// --- Apps (M4.2) --------------------------------------------------------------
+
+// Daemon -> helper: launch `package` on a display (0 = main).
+message StartApp {
+  string request_id = 1;
+  string package = 2;
+  uint32 display_id = 3;
+}
+
+// --- Envelope -----------------------------------------------------------------
+
+message ShellEnvelope {
+  oneof msg {
+    ShellConnect connect = 1;
+    ShellHello hello = 2;
+    ShellResult result = 3;
+
+    MirrorStart mirror_start = 10;
+    MirrorConfigure mirror_configure = 11;
+    MirrorStop mirror_stop = 12;
+    MirrorEnded mirror_ended = 13;
+
+    ClipboardWatch clipboard_watch = 20;
+    ShellClipboard clipboard = 21;
+
+    GrantRequest grant_request = 30;
+    GrantResult grant_result = 31;
+
+    DisplayPower display_power = 40;
+
+    StartApp start_app = 50;
+    // 60-69 audio (M4.2), 70-79 camera (M4.3)
+  }
+}

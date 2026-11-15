@@ -1,0 +1,33 @@
+syntax = "proto3";
+
+package tether.v1;
+
+option java_package = "org.tether.proto.v1";
+option java_multiple_files = true;
+
+// Milestone 4, enhanced tier (ADR-0007, ADR-0016): frames on the normal Tether
+// control connection between the desktop and the *app*. They tie an adb device
+// to a paired phone and let the desktop see and re-arm Wireless debugging.
+// The shell helper itself speaks tether/v1/shell.proto on its own sockets.
+// Capability: `enhance`.
+
+// Phone -> desktop. The desktop sent a one-time token to the app through adb
+// (`am broadcast` to a shell-only receiver); the app echoes it here, which
+// proves that the adb device and this paired session are the same phone.
+message AdbLink {
+  string token = 1;
+}
+
+// Phone -> desktop on connect, on change and after AdbWifiRequest.
+message AdbWifiState {
+  bool developer_options = 1;   // Settings.Global development_settings_enabled
+  bool usb_debugging = 2;       // adb_enabled
+  bool wireless_debugging = 3;  // adb_wifi_enabled
+  bool can_change = 4;          // app holds WRITE_SECURE_SETTINGS (adb grant)
+}
+
+// Desktop -> phone. Switch Wireless debugging on or off; needs can_change.
+// The phone answers with AdbWifiState.
+message AdbWifiRequest {
+  bool enable = 1;
+}

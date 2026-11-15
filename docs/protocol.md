@@ -151,6 +151,7 @@ A feature is active only when both sides list the required capability.
 | `calls.dial` | M3 | `CallCommand{DIAL}` |
 | `calllog` | M3 | `CallLogRequest`, `CallLog`, `CallLogChanged` |
 | `bluetooth` | M3 | `BtIdentity`, `BtRequest` |
+| `enhance` | M4 | `AdbLink`, `AdbWifiState`, `AdbWifiRequest` (see "Enhanced tier") |
 
 The phone advertises a capability only when it holds the permission the feature
 needs (e.g. `messages` requires `READ_SMS`); it re-sends nothing when a
@@ -398,6 +399,91 @@ desktop's `mac`, which it can see). The desktop drives pairing: it sends
 makes itself discoverable via `ACTION_REQUEST_DISCOVERABLE` if needed), then
 discovers and pairs through BlueZ with numeric comparison shown on both sides.
 After bonding the desktop sends `BtRequest{CONNECT}` or connects HFP itself.
+
+## Enhanced tier (M4, ADR-0016, ADR-0017)
+
+Two parties on the phone take part: the **app** (the paired peer, normal
+Tether connection) and the **shell helper** (uid 2000, started by the desktop
+through adb, its own sockets and protocol in `shell.proto`).
+
+### App side (`enhance`)
+
+- `AdbWifiState` (phone → desktop on connect and on change): developer
+  options, USB debugging, Wireless debugging, and whether the app can switch
+  Wireless debugging itself (`WRITE_SECURE_SETTINGS`).
+- `AdbWifiRequest{enable}` (desktop → phone): the app writes
+  `Settings.Global adb_wifi_enabled` and answers with `AdbWifiState`.
+- `AdbLink{token}` (phone → desktop): sent when the app's shell-only receiver
+  `org.tether.android/.enhance.AdbLinkReceiver` (permission
+  `android.permission.DUMP`) receives
+  `am broadcast -n … --es token <token>`. The desktop matches the token to
+  the adb device it sent the broadcast through and stores serial ↔ device id.
+
+### Helper lifecycle
+
+1. The desktop has an authorised adb device linked to a paired phone.
+2. `adb reverse localabstract:tether_<nonce> tcp:<port>` to the daemon's
+   listener on 127.0.0.1.
+3. `adb shell CLASSPATH=<pm path of org.tether.android> app_process /
+   org.tether.shell.Main tether_<nonce>`; the daemon writes the one-time
+   token and a newline to the helper's stdin and keeps stdin open. The helper
+   exits when stdin or the control connection closes.
+4. The helper connects to `localabstract:tether_<nonce>` and sends
+   `ShellEnvelope{connect{token, CONTROL}}`, then `ShellEnvelope{hello}`.
+   A wrong token closes the connection.
+5. Requests carry a `request_id` and are answered with `ShellResult`
+   (or the specific result message). Unknown messages are ignored.
+
+### Mirroring
+
+`MirrorStart` → the helper opens a second connection, sends
+`connect{token, MIRROR, ref_id = mirror_id}`, then `ShellResult`. From then on
+that connection uses `u8 kind, u32 length, payload` records: `MirrorMeta`
+(kind 1), video packets (kind 2: `u64` PTS in µs, `u8` flags, Annex-B access
+unit) and, towards the phone, `InputEvent` (kind 3). A rotation or resize
+restarts the encoder and sends a new `MirrorMeta` followed by codec config
+and a key frame. Input coordinates are in pixels of the frame size the sender
+last saw; the helper scales them and drops events with a stale frame size.
+Closing the connection from either side ends the mirror; `MirrorEnded` is
+sent on the control channel when the phone side ends it.
+
+`screen_off` turns the panel off for the mirror's lifetime and is restored
+when the last mirror that asked for it ends or the helper exits (a detached
+cleanup process covers a killed helper). `stay_awake` keeps the device from
+sleeping while mirroring.
+
+### Clipboard, grants, display power
+
+- `ClipboardWatch{on}` makes the helper send `ShellClipboard` on every
+  primary-clip change; the daemon treats it like `Clipboard` from the app.
+  `ShellClipboard` towards the helper sets the phone clipboard.
+- `GrantRequest{items, apply}` → `GrantResult` with the state of each item
+  read back after the attempt. Item names are fixed (see `shell.proto`).
+- `DisplayPower{on}` switches the panel outside a mirror.
+
+Helper behaviour worth knowing (M4.1, verified on a Galaxy A55, Android 16):
+
+- Start to `ShellHello` takes 1–2 s. The helper dials the MIRROR connection
+  before it answers `MirrorStart`. It exits with 0 when stdin or the control
+  connection closes (1 crash, 2 usage or no token, 3 cannot connect); stderr
+  lines are `tether-helper: <I|W|E> text`.
+- `MirrorEnded` is sent for every started mirror, also after `MirrorStop`
+  (`stopped`) and when the desktop closes the connection (`socket_closed`).
+- Video PTS is the encoder's monotonic clock, not zero-based; config packets
+  carry PTS 0. One mirror at a time (`busy`); H.265 and AV1 answer
+  `unsupported: codec`; `StartApp` answers `unsupported` until M4.2.
+- `InputTouch` with `mouse`: `buttons` is the mask after the event, a move
+  with no button is a hover, pressure 0 on down/move means 1.0. `InputText`
+  falls back to a paste for unmapped characters and restores the previous
+  clip; `InputPaste` does not restore.
+- `ClipboardWatch` reports changes only, not the current clip.
+- `AdbLink` goes to every paired session that announced `enhance`; with none
+  connected the token is kept for 60 s. `AdbWifiState.can_change` is not
+  refreshed by itself when the permission is granted later.
+
+Error codes in `ShellResult.error`: `unsupported` (ability missing),
+`bad_request`, `busy`, `not_found`, `encoder_error`, `denied`, `internal`,
+optionally followed by `: detail`.
 
 ## Test vectors (M2)
 
