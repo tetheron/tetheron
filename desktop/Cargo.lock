@@ -2158,7 +2158,7 @@ dependencies = [
 
 [[package]]
 name = "tether-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -2170,7 +2170,7 @@ dependencies = [
 
 [[package]]
 name = "tether-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64",
@@ -2205,7 +2205,7 @@ dependencies = [
 
 [[package]]
 name = "tether-gtk"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -2228,7 +2228,7 @@ dependencies = [
 
 [[package]]
 name = "tether-proto"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "bytes",
  "prost",
@@ -2238,7 +2238,7 @@ dependencies = [
 
 [[package]]
 name = "tetherd"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64",

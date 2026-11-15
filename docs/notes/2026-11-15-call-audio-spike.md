@@ -198,7 +198,17 @@ Things to keep in mind:
 
 ## Open items
 
+- **Occasional static-like noises during PC calls** (reported by the user on
+  the final test with the release build, 2026-11-15; accepted for 0.3.0).
+  Not diagnosed. Candidates: the remaining `out of buffers` drops on the
+  microphone path, `corrupted SCO packet` bursts from the Realtek adapter
+  with mSBC, or WebRTC canceller artefacts (try its noise-suppression and
+  gain-control arguments, or CVSD). Capture `pw-top`, the WirePlumber
+  journal and `dmesg` during a call where it happens.
+
 - Re-check the app-op grant after a phone reboot.
+- Each switch back to the PC re-points the microphone node about a second
+  after the nodes appear; until then the raw microphone is linked.
 - Cancellation starts a few seconds into the call; starting the canceller as
   soon as the nodes appear would close that gap.
 - In-band ringing opens SCO while the call still rings, so the PC ringtone

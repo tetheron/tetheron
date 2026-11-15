@@ -5,6 +5,42 @@ All notable changes to Tether are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump marks a
 major feature release and may change the wire protocol additively).
 
+## [0.3.0] - 2026-11-15
+
+Milestone 3: calls. Protocol v1, additive (new capabilities `calls`,
+`calls.dial`, `calllog`, `bluetooth`; older peers keep their feature set).
+
+### Added
+- **Calls**: incoming-call banner and notification with Answer and Decline,
+  ringtone on the PC, in-call window with timer, mute and hang up, dialling
+  from the desktop (dual-SIM aware), missed-call notifications with Call back.
+  Desktop media players pause while a call rings or is in progress.
+- **Call log**: synced from the phone with contact names, Calls tab with a
+  missed-call badge.
+- **Call audio on the PC** over Bluetooth hands-free (ADR-0015): guided
+  Bluetooth pairing from the Calls tab, two-way call audio through the PC's
+  speakers and microphone, with echo cancellation (PipeWire's WebRTC
+  canceller) when no headset is used.
+- **Audio switching** between this PC, the phone and the phone's loudspeaker
+  from the in-call window; the selection follows switches made on the phone.
+  Needs a one-time adb grant on the phone (see the release notes); without
+  it only "Phone" works from the desktop.
+- `tether-cli` commands for calls, the call log and Bluetooth.
+- Config keys `call_audio_on_pc`, `call_echo_cancel`, `call_ringtone`,
+  `pause_media_on_call`.
+
+### Known limitations
+- Call audio is verified on one setup (PipeWire 1.0.5 / WirePlumber 0.4.17,
+  Realtek RTL8852BU, Galaxy A55 on Android 16). Occasional short static-like
+  noises can occur during PC calls; under investigation.
+- Echo cancellation starts a few seconds into a PC call.
+- The PC cannot take the call audio by itself; "This PC" asks the phone to
+  switch and therefore needs the adb grant, or a tap on the phone.
+- With in-band ringing the phone's ringtone may play on the PC next to the
+  PC's own.
+- No in-call DTMF keypad, conference merge/swap or video calls.
+- Untested: GNOME Wayland session.
+
 ## [0.2.0] - 2026-11-11
 
 Milestone 2: messages and everyday sync. Protocol v1, additive (new
@@ -54,5 +90,6 @@ capabilities; 0.1.x peers keep working with the M1 feature set).
 Milestone 1: pairing (SAS and QR), notification mirroring with actions,
 replies and dismiss sync, battery status, `.deb` packaging.
 
+[0.3.0]: https://github.com/Manas-salian/tether/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Manas-salian/tether/compare/v0.1.0-m1...v0.2.0
 [0.1.0]: https://github.com/Manas-salian/tether/releases/tag/v0.1.0-m1

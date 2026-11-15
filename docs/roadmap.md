@@ -179,11 +179,13 @@ Desktop: BlueZ D-Bus (`org.bluez.Adapter1/Device1/Agent1`): guided pairing flow 
 
 Risks: HFP role negotiation (ensure PipeWire takes HF role, phone AG; disable `hfp_ag` role in WirePlumber config if conflicting), SCO/mSBC quality on specific adapters, Samsung audio routing to BT only when BT is "active for calls" (user guidance). Verification: call from another phone → banner within 1 s → answer on PC → two-way audio through PC → hangup on PC; outgoing dial from desktop; missed call appears in log and as notification; transfer to phone mid-call.
 
-### Milestone 3 status (2026-11-11, in verification)
+### Milestone 3 status (released as 0.3.0 on 2026-11-15)
 
 Built on all three stacks (contract `1910c34`, Android `4470b82`, desktop `bbdbf4f`, GTK `c98c57f`). Tests: desktop 131 passing, Android 84; clippy clean on stable 1.99. Verified on the A55: `calls`/`calls.dial`/`calllog`/`bluetooth` negotiated, call log synced with contact names, Bluetooth state reported. Pending a human: real incoming/outgoing calls (checklist `docs/testing-m3.md` K1–K7), Bluetooth pairing and HFP audio on the PC (B1–B6), the PipeWire profile name (`audio-gateway` vs `headset-head-unit`) on real hardware, One UI call-companion binding via `telecom add-or-remove-call-companion-app`.
 
 Update 2026-11-15: call audio verified on the A55 with the laptop's own speakers and microphone, both call directions (incoming and outgoing), two-way audio clear and without echo, switching This PC / Phone / Speaker from the in-call window. Three fixes got it there: the daemon recognises PipeWire's stream-class HFP nodes and follows the graph during a call, the phone's in-call service is bound through the app-op `MANAGE_ONGOING_CALLS` (the `telecom add-or-remove-call-companion-app` route has no effect on One UI 8.5), and the daemon runs a WebRTC echo canceller on the microphone path. Details and open items: `docs/notes/2026-11-15-call-audio-spike.md`, ADR-0015 amendment. Tests: desktop 134 passing, Android unit tests passing. Still open from the checklist: K4–K5 and B5 were not walked through formally, the grant after a phone reboot, GNOME Wayland.
+
+Released as 0.3.0 on 2026-11-15 after a final test with the release `.deb` (audio switching and echo cancellation confirmed in the daemon log). Carried over as known issue: occasional static-like noises during PC calls, see the open items in the spike notes.
 
 ## Milestone 4 — Enhanced tier via adb (mirroring, app streaming, audio, grants)
 

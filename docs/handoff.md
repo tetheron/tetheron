@@ -1,5 +1,33 @@
 # Tether — session handoff
 
+## Update 2026-11-15: 0.3.0 released (Milestone 3 closed)
+
+Calls, call log, Bluetooth hands-free audio on the PC with echo cancellation
+and audio switching are in `v0.3.0`. What was learned getting call audio to
+work, the diagnosis recipe and the open items (first of all: occasional
+static-like noises during PC calls) are in
+`docs/notes/2026-11-15-call-audio-spike.md`; decisions in ADR-0015 and its
+amendment. The phone needs one more one-time grant for audio switching:
+`adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow`.
+
+Field findings from M3 (do not regress):
+
+10. With a phone as audio gateway PipeWire creates the HFP nodes as streams
+    (`Stream/Output/Audio`, `Stream/Input/Audio`) and only while the phone
+    holds SCO open; WirePlumber links them. The PC can close SCO (card
+    profile off) but not open it.
+11. Telecom binds our `InCallService` only with the app-op
+    `MANAGE_ONGOING_CALLS`; `telecom add-or-remove-call-companion-app` has no
+    effect on One UI 8.5.
+12. Echo cancellation must run in monitor mode (caller's voice stays on the
+    real sink); routing both directions through virtual devices caused
+    drop-outs.
+
+Next: Milestone 4 (enhanced adb tier) per `docs/roadmap.md`; its auto-grants
+step should include `MANAGE_ONGOING_CALLS`.
+
+---
+
 ## Update 2026-11-11: 0.2.0 released (Milestone 2 closed)
 
 `v0.2.0` is tagged and published on GitHub with the CI-built `.deb`, a signed
