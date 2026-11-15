@@ -64,6 +64,8 @@ object Protocol {
         }
         if (settings?.syncCallLog != false && Permissions.callLog(context)) add("calllog")
         if (settings?.bluetoothEnabled != false && Permissions.bluetooth(context)) add("bluetooth")
+        // Milestone 4 (docs/protocol.md "Enhanced tier"): AdbLink, AdbWifiState, AdbWifiRequest.
+        add("enhance")
     }
 
     /** Throttles from docs/protocol.md "Calls". */

@@ -109,9 +109,35 @@ org.tether.android
 │   │                           CallerLookup, SubIds
 │   ├── bluetooth/              BluetoothFeature (BtIdentity, connect requests), BtIdentityModel
 │   └── share/                  ShareReceiverActivity ("Send to PC" share target)
+├── enhance/                    EnhanceFeature (AdbWifiState, AdbWifiRequest, AdbLink), AdbLinkReceiver
+│                               (shell-only broadcast, permission DUMP); capability `enhance`
 └── ui/                         Compose/M3: onboarding, Find PC, QR scanner (CameraX+ZXing),
                                 SAS confirm, CDM, Home (PC cards, sync toggle, per-app switches), Settings
 ```
+
+### Shell helper (`org.tether.shell`, Milestone 4, ADR-0017)
+
+The same APK carries the enhanced-tier helper. It is not part of the app process: the desktop
+starts it through adb as uid 2000 and it talks `proto/tether/v1/shell.proto` over an
+`adb reverse` tunnel.
+
+```sh
+adb reverse localabstract:tether_<nonce> tcp:<port>
+adb shell 'CLASSPATH=$(pm path org.tether.android | sed -n "s/^package://;/base\.apk$/p") \
+    exec app_process / org.tether.shell.Main tether_<nonce>'     # one-time token = first line of stdin
+```
+
+`Main` (entry, probes, control channel), `Workarounds` + `FakeContext` (system context as
+`com.android.shell`), `MirrorSession` (H.264 surface encoder on a mirror display, input records),
+`InputInjector`, `PanelPower` + `CleanUp` (screen off, restored by a detached process if the helper
+is killed), `ClipboardBridge`, `Grants` + `GrantTable` (fixed `pm`/`appops`/`cmd` commands),
+`ShellProtocol`/`Geometry` (pure, unit tested). No resources, AndroidX or JNI; kept from R8 by
+`proguard-rules.pro`. `:hidden-api` holds a compile-only stub of one hidden framework interface.
+It logs to stderr as `tether-helper: <I|W|E> text` and exits when stdin or the control
+connection closes (exit 0; 1 crash, 2 usage/no token, 3 cannot connect).
+
+`tools/helper_test.py` (Python 3, no dependencies) drives the helper without the daemon on an
+attached phone: handshake, grants, clipboard, a mirror saved to an `.h264` file, input, screen off.
 
 ### Permissions worth knowing
 
@@ -130,6 +156,8 @@ org.tether.android
 - `MANAGE_EXTERNAL_STORAGE` (opt-in) lets the desktop delete photos without a prompt on the phone.
 - `READ_LOGS` and `SYSTEM_ALERT_WINDOW` are never requested at runtime; granted once over adb they
   enable background phone → desktop clipboard sync (ADR-0013 amendment).
+- `WRITE_SECURE_SETTINGS` is never requested at runtime; granted over adb (the shell helper's
+  `write_secure_settings` grant) it lets the desktop switch Wireless debugging back on (ADR-0016).
 - `READ_PHONE_NUMBERS` is declared but never requested. If it is granted out of band
   (`adb shell pm grant org.tether.android android.permission.READ_PHONE_NUMBERS`), `DeviceInfo.phone_number`
   is populated; otherwise it is empty.
@@ -139,7 +167,7 @@ org.tether.android
 ```sh
 adb logcat -v time | grep -E "Tether\."
 # tags: Engine Session Pairing Nsd Beacon NotifBridge Service Streams Messages SmsRepo SmsSend
-#       MmsSend Contacts Media Volume Dnd Ring Connectivity Clipboard Files Photos Blobs
+#       MmsSend Contacts Media Volume Dnd Ring Connectivity Clipboard Files Photos Blobs Enhance
 ```
 
 The phone's device id is shown under *Settings* in the app; it must match what the desktop shows after pairing.

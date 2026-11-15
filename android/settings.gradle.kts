@@ -23,3 +23,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "tether-android"
 include(":app")
+include(":hidden-api")

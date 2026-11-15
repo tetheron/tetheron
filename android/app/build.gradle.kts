@@ -135,6 +135,9 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
 
+    // Framework stubs for the shell helper (org.tether.shell); not packaged.
+    compileOnly(project(":hidden-api"))
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }
