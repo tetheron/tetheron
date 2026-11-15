@@ -13,11 +13,11 @@ import org.tether.android.core.TLog
 import java.util.concurrent.Executor
 
 /**
- * Call-companion InCallService (ADR-0015). Telecom binds it only when this app is enabled
- * as a call companion: the app holds `CALL_COMPANION_APP` and is listed in Telecom's
- * companion apps (on One UI 8.5 the `CALL_COMPANION` role does not exist; the only way in is
- * `adb shell telecom add-or-remove-call-companion-app org.tether.android 1`, which lasts until
- * Telecom restarts). When bound, its Call objects drive [CallsFeature]: exact per-call
+ * Call-companion InCallService (ADR-0015). Telecom binds it only when the app-op
+ * `MANAGE_ONGOING_CALLS` is allowed for this app (`signature|appop`; one-time
+ * `adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow`, survives reboots).
+ * Holding `CALL_COMPANION_APP` and `telecom add-or-remove-call-companion-app` are not enough
+ * on Android 16 / One UI 8.5. When bound, its Call objects drive [CallsFeature]: exact per-call
  * state, numbers, answer/reject/disconnect, mute and audio routing. Otherwise CallsFeature
  * falls back to TelephonyCallback + TelecomManager.
  *

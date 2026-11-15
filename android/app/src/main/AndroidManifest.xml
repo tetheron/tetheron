@@ -55,6 +55,11 @@
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Normal permission; makes the app eligible as a call companion (TetherInCallService). -->
     <uses-permission android:name="android.permission.CALL_COMPANION_APP" />
+    <!-- signature|appop. What actually makes Telecom bind TetherInCallService on Android 12+:
+         `adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow` (survives reboots).
+         Without it call audio cannot be switched from the desktop (ROUTE → route_unsupported). -->
+    <uses-permission android:name="android.permission.MANAGE_ONGOING_CALLS"
+        tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Only for ACTION_REQUEST_DISCOVERABLE while the PC pairs over Bluetooth. -->
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
@@ -162,8 +167,8 @@
                 android:value="conversations|alerting|silent|ongoing" />
         </service>
 
-        <!-- Call-companion InCallService (ADR-0015). Telecom binds it only for enabled call
-             companion apps; on One UI that takes `adb shell telecom add-or-remove-call-companion-app`.
+        <!-- Call-companion InCallService (ADR-0015). Telecom binds it only when the app-op
+             MANAGE_ONGOING_CALLS is allowed (adb, see the permission above).
              Guarded by BIND_INCALL_SERVICE so only Telecom can bind it. -->
         <service
             android:name=".features.calls.TetherInCallService"
