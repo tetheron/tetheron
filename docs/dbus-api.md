@@ -339,8 +339,15 @@ the state is `ready`).
   at once; a helper that goes away ends its mirrors with `helper_exited`.
 - **Re-arm.** After `ApplyGrants` grants `write_secure_settings` the daemon
   asks the app to report again, so `CanRearmAdb` updates. An automatic
-  `EnableWirelessDebugging` is tried once per Tether session when the state
-  is `debugging_off`.
+  `EnableWirelessDebugging` is tried exactly once per Tether session when the
+  state is `debugging_off`. One UI switches the setting straight back off
+  when the current Wi-Fi network was not allowed for Wireless debugging by
+  the user ("Always allow on this network"), so the re-arm only works on such
+  networks.
+- **Connect port.** Wireless debugging keeps its mDNS instance name and
+  changes its port on every toggle, which a browse does not report. The
+  daemon resolves the instance again before every `adb connect`, and retries
+  for 20 s after pairing.
 - **Clipboard.** `ShellClipboard` equal to the last text sent to the phone
   or to `LastClipboard` is dropped as an echo.
 - The daemon always announces `enhance`, also without adb.

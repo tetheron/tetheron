@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tether_core::discovery::avahi::{browse_service, ServiceEvent};
+use tether_core::discovery::avahi::{browse_service, resolve_instance, ServiceEvent};
 use tether_proto::v1::{self as pb};
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
@@ -382,7 +382,7 @@ fn desired(s: &Situation<'_>) -> Desired {
             let detail = if !w.developer_options {
                 "Developer options are switched off on the phone"
             } else if w.can_change {
-                "Wireless debugging is off; Tether can switch it back on"
+                "Wireless debugging is off. If it does not stay on, switch it on under Developer options on the phone and choose \"Always allow on this network\""
             } else {
                 "Wireless debugging is off on the phone"
             };
@@ -819,6 +819,21 @@ impl Features {
             .wifi_server()
             .ok_or_else(|| "adb is not available".to_string())?;
         let kind = server.kind;
+        // The port changes whenever Wireless debugging is toggled while the
+        // instance name stays, which the browse does not report: ask again.
+        if let Some(fresh) = resolve_instance(CONNECT_SERVICE, instance).await {
+            let old = self
+                .enhance
+                .inner()
+                .connect_services
+                .insert(instance.to_string(), fresh);
+            if old.is_some() && old != Some(fresh) {
+                info!(
+                    "Wireless debugging service {instance} moved to {}",
+                    socket_string(fresh.0, fresh.1)
+                );
+            }
+        }
         let (ip, port) = self
             .enhance
             .inner()
@@ -1374,7 +1389,21 @@ impl Features {
                 "Paired, but the phone is not advertising Wireless debugging on this network"
                     .to_string()
             })?;
-        let serial = self.enhance_wifi_connect(&instance).await?;
+        // Right after pairing the phone may still be bringing the connect
+        // service up (or mDNS may still hold its previous port): retry.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(20);
+        let serial = loop {
+            match self.enhance_wifi_connect(&instance).await {
+                Ok(serial) => break serial,
+                Err(e) if adb::is_auth_failure(&e) || tokio::time::Instant::now() >= deadline => {
+                    return Err(e)
+                }
+                Err(e) => {
+                    debug!("adb connect after pairing: {e}; retrying");
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+            }
+        };
         let kind = server.kind;
         self.enhance_wait(Duration::from_secs(10), || {
             self.enhance
@@ -1710,13 +1739,11 @@ impl Features {
         let rearm = {
             let mut st = lock(&dev.enhance);
             st.wifi = Some(*state);
-            let want = !state.wireless_debugging && state.can_change && !st.rearm_tried;
-            if state.wireless_debugging {
-                // Re-arm again the next time it drops within this session
-                // only after the user or we switched it on in between.
-                st.rearm_tried = false;
-            }
-            want
+            // One automatic attempt per Tether session. The phone switches
+            // the setting straight back off when the current Wi-Fi network is
+            // not one the user allowed for Wireless debugging, so trying
+            // again on every report would loop.
+            !state.wireless_debugging && state.can_change && !st.rearm_tried
         };
         self.enhance_refresh(dev).await;
         // Only for a linked phone that has no cable to fall back on.

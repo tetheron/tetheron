@@ -453,6 +453,36 @@ fn event_from_resolved(r: &Resolved, self_id: &str) -> Option<DiscoveryEvent> {
     })
 }
 
+/// Resolve one DNS-SD instance now, outside a browse: its address (IPv4
+/// preferred, IPv6 link-local skipped) and current port.
+///
+/// A browser only reports an instance when it appears. A service that keeps
+/// its name and moves to another port (Android's Wireless debugging does on
+/// every toggle) produces no new event, so callers that are about to dial
+/// should ask again rather than trust what the browse told them earlier.
+pub async fn resolve_instance(stype: &str, name: &str) -> Option<(IpAddr, u16)> {
+    let conn = Connection::system().await.ok()?;
+    let server = ServerProxy::new(&conn).await.ok()?;
+    for aproto in [PROTO_INET, PROTO_UNSPEC] {
+        let r = tokio::time::timeout(
+            Duration::from_secs(5),
+            server.resolve_service(IF_UNSPEC, PROTO_UNSPEC, name, stype, "local", aproto, 0),
+        )
+        .await;
+        let Ok(Ok(r)) = r else { continue };
+        let Ok(addr) = r.7.parse::<IpAddr>() else {
+            continue;
+        };
+        if let IpAddr::V6(v6) = addr {
+            if (v6.segments()[0] & 0xffc0) == 0xfe80 {
+                continue;
+            }
+        }
+        return Some((addr, r.8));
+    }
+    None
+}
+
 /// A DNS-SD instance of an arbitrary service type, as seen by
 /// [`browse_service`].
 #[derive(Clone, Debug, PartialEq, Eq)]
