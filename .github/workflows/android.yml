@@ -113,7 +113,7 @@ jobs:
           for f in app/build/outputs/apk/release/*.apk; do
             cp "$f" "dist/tether-android-${GITHUB_REF_NAME#v}.apk"
           done
-          sha256sum dist/*.apk > dist/SHA256SUMS
+          (cd dist && sha256sum *.apk > SHA256SUMS)
 
       - uses: actions/upload-artifact@v4
         if: steps.signing.outputs.available == 'true'

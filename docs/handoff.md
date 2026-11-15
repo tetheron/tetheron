@@ -10,6 +10,11 @@ static-like noises during PC calls) are in
 amendment. The phone needs one more one-time grant for audio switching:
 `adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow`.
 
+Release note: the draft release's `SHA256SUMS` comes from the Android job and
+lists only the APK. Before publishing, download the assets, run
+`sha256sum tether-android-<x>.apk tether_<x>-1_amd64.deb > SHA256SUMS`, and
+`gh release upload v<x> SHA256SUMS --clobber` (done by hand for 0.3.0).
+
 Field findings from M3 (do not regress):
 
 10. With a phone as audio gateway PipeWire creates the HFP nodes as streams
