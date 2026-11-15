@@ -252,6 +252,18 @@ pub fn shortcut(key: gdk::Key, state: gdk::ModifierType) -> Option<Shortcut> {
     None
 }
 
+/// Keys that make no sense on an app's own display: they belong to the
+/// phone's screen (Home, Recents) or to the whole phone (Power).
+pub fn allowed_in_app_window(keycode: u32) -> bool {
+    !matches!(keycode, KEYCODE_HOME | KEYCODE_APP_SWITCH | KEYCODE_POWER)
+}
+
+/// The key that only serves as the window's shortcut modifier (left Alt). It
+/// is not forwarded by itself; a chord still carries Alt in its meta state.
+pub fn is_shortcut_modifier(key: gdk::Key) -> bool {
+    key == gdk::Key::Alt_L
+}
+
 /// How a key press that is not a window shortcut and was not consumed by the
 /// input method travels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -593,6 +605,20 @@ mod tests {
         assert_eq!(shortcut(Key::Tab, alt), None);
         assert_eq!(shortcut(Key::h, alt | ModifierType::SUPER_MASK), None);
         assert_eq!(shortcut(Key::h, alt | ctrl), None);
+    }
+
+    #[test]
+    fn app_window_keys_and_shortcut_modifier() {
+        assert!(allowed_in_app_window(KEYCODE_BACK));
+        assert!(allowed_in_app_window(KEYCODE_VOLUME_UP));
+        assert!(allowed_in_app_window(66));
+        assert!(!allowed_in_app_window(KEYCODE_HOME));
+        assert!(!allowed_in_app_window(KEYCODE_APP_SWITCH));
+        assert!(!allowed_in_app_window(KEYCODE_POWER));
+        assert!(is_shortcut_modifier(Key::Alt_L));
+        // AltGr and the other modifiers still travel.
+        assert!(!is_shortcut_modifier(Key::Alt_R));
+        assert!(!is_shortcut_modifier(Key::Control_L));
     }
 
     #[test]

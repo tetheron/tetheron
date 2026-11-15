@@ -15,6 +15,9 @@ use gtk::glib::WeakRef;
 use gtk::{gio, glib};
 use tracing::{info, warn};
 
+use crate::apps::{pin, AppLaunch};
+use crate::backend::apps::{app_window_block, push_recent, AppWindowBlock};
+use crate::backend::AppInfo;
 use crate::backend::{
     AudioTarget, Backend, BackendEvent, BtState, DaemonInfo, DeviceSnapshot, OfferedFile,
 };
@@ -25,7 +28,7 @@ use crate::dialogs::{
     image_viewer, AddAddressDialog, AppSettingsDialog, FileOfferDialog, PreferencesDialog, QrDialog,
 };
 use crate::enhance::{EnhanceUi, WizardStart};
-use crate::mirror::MirrorUi;
+use crate::mirror::{MirrorTarget, MirrorUi};
 use crate::models::DeviceObject;
 #[cfg(feature = "tray")]
 use crate::tray::{self, TrayCommand, TrayDevice};
@@ -61,6 +64,8 @@ mod imp {
         /// `--mirror <id>` given at launch: `(device id, screen off)`, opened
         /// once the device is known.
         pub pending_mirror: RefCell<Option<(String, bool)>>,
+        /// `--app <device> <package>` given at launch, likewise.
+        pub pending_app: RefCell<Option<AppLaunch>>,
         /// Keeps the process alive between a `--mirror` launch and its window.
         pub mirror_hold: RefCell<Option<gio::ApplicationHoldGuard>>,
         #[cfg(feature = "tray")]
@@ -118,7 +123,7 @@ glib::wrapper! {
 }
 
 impl TetherApplication {
-    pub fn new(mock: bool) -> Self {
+    pub fn new(mock: bool, launch: Option<AppLaunch>) -> Self {
         let app: Self = glib::Object::builder()
             .property(
                 "application-id",
@@ -132,6 +137,7 @@ impl TetherApplication {
             .property("resource-base-path", "/org/tether/Tether")
             .build();
         app.imp().mock.set(mock);
+        *app.imp().pending_app.borrow_mut() = launch;
         *app.imp().config.borrow_mut() = GtkConfig::load();
 
         app.add_main_option(
@@ -179,6 +185,19 @@ impl TetherApplication {
                 }
                 // First instance: only the mirror window, not the main one.
                 *app.imp().pending_mirror.borrow_mut() = Some((id, screen_off));
+                app.imp().background.set(true);
+                *app.imp().mirror_hold.borrow_mut() = Some(app.hold());
+            }
+            let launch = app.imp().pending_app.borrow().clone();
+            if let Some(launch) = launch {
+                if app.register(gio::Cancellable::NONE).is_ok() && app.is_remote() {
+                    app.activate_action(
+                        "open-app",
+                        Some(&(launch.device, launch.package).to_variant()),
+                    );
+                    return 0;
+                }
+                // First instance: only the app's window.
                 app.imp().background.set(true);
                 *app.imp().mirror_hold.borrow_mut() = Some(app.hold());
             }
@@ -442,7 +461,16 @@ impl TetherApplication {
                 }
             })
             .build();
+        let open_app = gio::ActionEntry::builder("open-app")
+            .parameter_type(Some(&<(String, String)>::static_variant_type()))
+            .activate(|app: &Self, _, param| {
+                if let Some((device, package)) = param.and_then(|p| p.get::<(String, String)>()) {
+                    app.open_app_by_id(&device, &package);
+                }
+            })
+            .build();
         self.add_action_entries([
+            open_app,
             mirror,
             open_call,
             show_calls,
@@ -540,7 +568,8 @@ impl TetherApplication {
                 self.enhance_ui().close_all();
                 // A `--mirror` launch without the service: say so in the
                 // main window instead of waiting invisibly.
-                if imp.pending_mirror.borrow_mut().take().is_some() {
+                let pending_app = imp.pending_app.borrow_mut().take().is_some();
+                if imp.pending_mirror.borrow_mut().take().is_some() || pending_app {
                     self.present_window();
                     imp.mirror_hold.borrow_mut().take();
                 }
@@ -891,6 +920,11 @@ impl TetherApplication {
             BackendEvent::CallBackRequested { device_id, number } => {
                 if let Some(dev) = self.device_by_id(&device_id) {
                     self.show_calls_tab(&dev, Some(&number));
+                }
+            }
+            BackendEvent::AppsChanged { device_id } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_apps_changed();
                 }
             }
             BackendEvent::AdbPairingChanged { stage, detail } => {
@@ -1351,7 +1385,138 @@ impl TetherApplication {
     /// the preference.
     pub fn open_mirror(&self, dev: &DeviceObject, screen_off: Option<bool>) {
         let screen_off = screen_off.unwrap_or_else(|| self.config().mirror_screen_off);
-        self.mirror_ui().open(self, dev, screen_off);
+        self.mirror_ui()
+            .open(self, dev, MirrorTarget::Screen, screen_off);
+    }
+
+    // ---------------------------------------------------------------------
+    // Apps and phone audio (M4.2)
+    // ---------------------------------------------------------------------
+
+    /// Open one phone app in its own window (or present the window it
+    /// already has). Explains itself, and offers the set-up, when the phone
+    /// screen is not ready for that.
+    pub fn open_app(&self, dev: &DeviceObject, info: &AppInfo) {
+        let snap = dev.snapshot();
+        if let Err(block) = app_window_block(&snap) {
+            let win = self.present_window();
+            win.toast(block.text());
+            if block == AppWindowBlock::NeedsSetUp {
+                self.show_enhanced_setup(dev);
+            }
+            return;
+        }
+        let (id, package) = (dev.id(), info.package.clone());
+        self.update_config(|c| push_recent(c.app_recents.entry(id).or_default(), &package));
+        self.mirror_ui()
+            .open(self, dev, MirrorTarget::App(info.clone()), false);
+        // The launcher puts recently opened apps first.
+        dev.emit_apps_changed();
+    }
+
+    /// `tether --app <device> <package>` and the `app.open-app` action: the
+    /// device id may be abbreviated to a unique prefix.
+    fn open_app_by_id(&self, device: &str, package: &str) {
+        let Some(dev) = self.device_by_id_prefix(device) else {
+            if self.daemon_available() {
+                warn!(device, "--app: no such device");
+                let n = gio::Notification::new("Phone app");
+                n.set_body(Some(&format!("Tether does not know a device “{device}”.")));
+                self.send_notification(Some("app-unknown-device"), &n);
+                self.imp().mirror_hold.borrow_mut().take();
+            } else {
+                // The device list has not arrived yet.
+                *self.imp().pending_app.borrow_mut() = Some(AppLaunch {
+                    device: device.to_owned(),
+                    package: package.to_owned(),
+                });
+            }
+            return;
+        };
+        // The label and icon come from the app list; a package the list does
+        // not know is still tried under its package name.
+        let backend = self.backend();
+        let app = self.clone();
+        let package = package.to_owned();
+        glib::spawn_future_local(async move {
+            let info = match backend.get_apps(&dev.id()).await {
+                Ok(list) => list.into_iter().find(|a| a.package == package),
+                Err(e) => {
+                    warn!(device = %dev.id(), "GetApps failed: {e}");
+                    None
+                }
+            }
+            .unwrap_or_else(|| AppInfo {
+                package: package.clone(),
+                ..Default::default()
+            });
+            app.open_app(&dev, &info);
+            app.imp().mirror_hold.borrow_mut().take();
+        });
+    }
+
+    /// `StartApp(package)`: open the app on the phone's own screen.
+    pub fn start_app_on_phone(&self, dev: &DeviceObject, info: &AppInfo) {
+        let backend = self.backend();
+        let app = self.clone();
+        let dev = dev.clone();
+        let info = info.clone();
+        glib::spawn_future_local(async move {
+            match backend.start_app(&dev.id(), &info.package).await {
+                Ok(()) => app.toast(&format!("Opened {} on {}", info.title(), dev.name())),
+                Err(e) => app.toast(&format!("Could not open {}: {e}", info.title())),
+            }
+        });
+    }
+
+    /// Write the `PhoneAudio` property.
+    pub fn set_phone_audio(&self, dev: &DeviceObject, on: bool) {
+        let backend = self.backend();
+        let app = self.clone();
+        let id = dev.id();
+        glib::spawn_future_local(async move {
+            if let Err(e) = backend.set_phone_audio(&id, on).await {
+                app.toast(&format!("Could not switch the phone audio: {e}"));
+            }
+        });
+    }
+
+    /// Packages of this device with a launcher entry on the desktop.
+    pub fn pinned_apps(&self, dev: &DeviceObject) -> Vec<String> {
+        pin::data_dir()
+            .map(|d| pin::pinned_packages(&d, &dev.id()))
+            .unwrap_or_default()
+    }
+
+    /// "Pin to desktop" / "Unpin".
+    pub fn set_app_pinned(&self, dev: &DeviceObject, info: &AppInfo, pinned: bool) {
+        let Some(data) = pin::data_dir() else {
+            self.toast("This computer has no place for launcher entries");
+            return;
+        };
+        let result = if pinned {
+            let spec = pin::PinSpec {
+                label: info.title().to_owned(),
+                phone_name: dev.name(),
+                device_id: dev.id(),
+                package: info.package.clone(),
+                exec: pin::exec_command(std::env::current_exe().ok().as_deref(), self.is_mock()),
+                icon: None,
+            };
+            let icon = (!info.icon.is_empty()).then(|| PathBuf::from(&info.icon));
+            pin::pin(&data, spec, icon.as_deref()).map(|_| ())
+        } else {
+            pin::unpin(&data, &dev.id(), &info.package)
+        };
+        match result {
+            Ok(()) if pinned => self.toast(&format!(
+                "{} is now in this computer's app menu",
+                info.title()
+            )),
+            Ok(()) => self.toast(&format!("{} was removed from the app menu", info.title())),
+            Err(e) => self.toast(&format!("Could not update the app menu: {e}")),
+        }
+        dev.emit_apps_changed();
     }
 
     /// `tether --mirror <id>`: the id may be abbreviated to a unique prefix.
@@ -1391,6 +1556,10 @@ impl TetherApplication {
     }
 
     fn open_pending_mirror(&self) {
+        let launch = self.imp().pending_app.borrow_mut().take();
+        if let Some(launch) = launch {
+            self.open_app_by_id(&launch.device, &launch.package);
+        }
         let pending = self.imp().pending_mirror.borrow_mut().take();
         if let Some((id, screen_off)) = pending {
             self.open_mirror_by_id(&id, screen_off);

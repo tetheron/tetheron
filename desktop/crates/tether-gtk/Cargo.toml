@@ -47,7 +47,7 @@ ksni = { workspace = true, optional = true }
 tether-proto.workspace = true
 prost.workspace = true
 gst = { package = "gstreamer", version = "0.23", optional = true }
-gst-app = { package = "gstreamer-app", version = "0.23", optional = true }
+gst-app = { package = "gstreamer-app", version = "0.23", optional = true, features = ["v1_20"] }
 gst-plugin-gtk4 = { version = "0.13", optional = true, features = ["wayland", "x11egl", "x11glx", "dmabuf", "gtk_v4_14"] }
 
 [build-dependencies]

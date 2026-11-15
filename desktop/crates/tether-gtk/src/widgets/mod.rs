@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Custom widgets.
 
+mod apps_view;
 pub mod avatar;
 mod bt_status_row;
 mod call_log_row;
@@ -23,6 +24,7 @@ mod qr_paintable;
 mod thread_row;
 mod transfer_row;
 
+pub use apps_view::AppsView;
 pub use bt_status_row::BtStatusRow;
 pub use call_log_row::CallLogRow;
 pub use calls_view::CallsView;

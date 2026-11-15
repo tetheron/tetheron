@@ -13,7 +13,7 @@ use gtk::{gdk, glib};
 
 use crate::application::TetherApplication;
 use crate::models::DeviceObject;
-use crate::widgets::{CallsView, FilesView, MessagesView, OverviewPage, PhotosView};
+use crate::widgets::{AppsView, CallsView, FilesView, MessagesView, OverviewPage, PhotosView};
 
 /// The tabs of a device page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,6 +21,7 @@ pub enum DeviceTab {
     Overview,
     Messages,
     Calls,
+    Apps,
     Photos,
     Files,
 }
@@ -31,6 +32,7 @@ impl DeviceTab {
             Self::Overview => "overview",
             Self::Messages => "messages",
             Self::Calls => "calls",
+            Self::Apps => "apps",
             Self::Photos => "photos",
             Self::Files => "files",
         }
@@ -66,6 +68,7 @@ mod imp {
         pub overview: OnceCell<OverviewPage>,
         pub messages: OnceCell<MessagesView>,
         pub calls: OnceCell<CallsView>,
+        pub apps: OnceCell<AppsView>,
         pub call_banner: adw::Banner,
         pub photos: OnceCell<PhotosView>,
         pub files: OnceCell<FilesView>,
@@ -243,6 +246,7 @@ impl DevicePage {
         let overview = OverviewPage::new(device);
         let messages = MessagesView::new(device);
         let calls = CallsView::new(device);
+        let apps = AppsView::new(device);
         let photos = PhotosView::new(device);
         let files = FilesView::new(device);
 
@@ -262,6 +266,8 @@ impl DevicePage {
         p.set_use_underline(false);
         imp.stack
             .add_titled_with_icon(&calls, Some("calls"), "Calls", "call-start-symbolic");
+        imp.stack
+            .add_titled_with_icon(&apps, Some("apps"), "Apps", "view-app-grid-symbolic");
         imp.stack.add_titled_with_icon(
             &photos,
             Some("photos"),
@@ -274,6 +280,7 @@ impl DevicePage {
         imp.overview.set(overview).expect("fresh page");
         imp.messages.set(messages).expect("fresh page");
         imp.calls.set(calls).expect("fresh page");
+        imp.apps.set(apps).expect("fresh page");
         imp.photos.set(photos).expect("fresh page");
         imp.files.set(files).expect("fresh page");
 
@@ -282,7 +289,9 @@ impl DevicePage {
             if let Some(page) = weak.upgrade() {
                 match pspec.name() {
                     "name" | "model" | "manufacturer" | "os-version" | "connected" | "paired"
-                    | "unread-messages" | "status-line" | "missed-calls" => page.refresh(),
+                    | "unread-messages" | "status-line" | "missed-calls" | "capabilities" => {
+                        page.refresh()
+                    }
                     _ => {}
                 }
             }
@@ -340,6 +349,9 @@ impl DevicePage {
             let missed = dev.missed_calls();
             page.set_badge_number(missed);
             page.set_needs_attention(missed > 0);
+        }
+        if let Some(a) = imp.apps.get() {
+            imp.stack.page(a).set_visible(can("apps"));
         }
         if let Some(p) = imp.photos.get() {
             imp.stack.page(p).set_visible(can("photos"));
@@ -444,6 +456,11 @@ impl DevicePage {
             Some("photos") => {
                 if let Some(p) = imp.photos.get() {
                     p.shown();
+                }
+            }
+            Some("apps") => {
+                if let Some(a) = imp.apps.get() {
+                    a.shown();
                 }
             }
             _ => {}

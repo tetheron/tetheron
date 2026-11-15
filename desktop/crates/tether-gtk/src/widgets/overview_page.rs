@@ -61,6 +61,7 @@ mod imp {
 
         pub screen_group: adw::PreferencesGroup,
         pub screen_row: OnceCell<EnhancedStatusRow>,
+        pub phone_audio_row: adw::SwitchRow,
 
         pub controls_group: adw::PreferencesGroup,
         pub dnd_row: adw::SwitchRow,
@@ -492,6 +493,21 @@ impl OverviewPage {
         imp.bt_row.set(bt_row).expect("fresh page");
         let screen_row = EnhancedStatusRow::new(device);
         imp.screen_group.add(&screen_row);
+        // Phone audio sits with the phone screen: both need the helper.
+        imp.phone_audio_row.set_title("Play phone audio on this PC");
+        imp.phone_audio_row.set_subtitle_lines(0);
+        imp.phone_audio_row
+            .add_prefix(&gtk::Image::from_icon_name("audio-speakers-symbolic"));
+        let page = self.clone();
+        imp.phone_audio_row.connect_active_notify(move |row| {
+            let dev = page.device_object();
+            // Programmatic updates mirror the property; only a change by the
+            // user is sent.
+            if row.is_active() != dev.snapshot().phone_audio {
+                TetherApplication::default().set_phone_audio(&dev, row.is_active());
+            }
+        });
+        imp.screen_group.add(&imp.phone_audio_row);
         imp.screen_row.set(screen_row).expect("fresh page");
         let weak = self.downgrade();
         let id = device.connect_notify_local(None, move |_, _| {
@@ -724,6 +740,15 @@ impl OverviewPage {
             ));
         if let Some(row) = imp.screen_row.get() {
             row.refresh();
+        }
+        imp.phone_audio_row
+            .set_visible(crate::backend::apps::phone_audio_visible(&d));
+        imp.phone_audio_row.set_sensitive(d.connected);
+        imp.phone_audio_row.set_subtitle(&glib::markup_escape_text(
+            &crate::backend::apps::phone_audio_text(&d),
+        ));
+        if imp.phone_audio_row.is_active() != d.phone_audio {
+            imp.phone_audio_row.set_active(d.phone_audio);
         }
         imp.missed_row
             .set_subtitle(&format!("{} unseen — open the Calls tab", d.missed_calls));

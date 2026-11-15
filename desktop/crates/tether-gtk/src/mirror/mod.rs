@@ -33,23 +33,33 @@ use std::collections::HashMap;
 use adw::prelude::*;
 use gtk::glib;
 
-pub use window::MirrorWindow;
+pub use window::{MirrorTarget, MirrorWindow};
 
 use crate::application::TetherApplication;
 use crate::models::DeviceObject;
 
+/// `(device id, package)`; the package is empty for the phone's own screen.
+type WindowKey = (String, String);
+
 /// Owned by the application.
 #[derive(Default)]
 pub struct MirrorUi {
-    windows: RefCell<HashMap<String, MirrorWindow>>,
+    windows: RefCell<HashMap<WindowKey, MirrorWindow>>,
 }
 
 impl MirrorUi {
-    /// Present the device's mirror window, opening (and starting) it if
-    /// needed. `screen_off` applies to a newly started mirror.
-    pub fn open(&self, app: &TetherApplication, dev: &DeviceObject, screen_off: bool) {
-        let id = dev.id();
-        let existing = self.windows.borrow().get(&id).cloned();
+    /// Present the device's window for `target` (the phone screen, or one
+    /// app), opening and starting it if needed. `screen_off` applies to a
+    /// newly started mirror of the phone screen.
+    pub fn open(
+        &self,
+        app: &TetherApplication,
+        dev: &DeviceObject,
+        target: MirrorTarget,
+        screen_off: bool,
+    ) {
+        let key: WindowKey = (dev.id(), target.package().unwrap_or_default().to_owned());
+        let existing = self.windows.borrow().get(&key).cloned();
         if let Some(w) = existing {
             if w.device() == *dev {
                 w.present();
@@ -59,37 +69,47 @@ impl MirrorUi {
                 return;
             }
             // Bound to a stale object (daemon restarted).
-            self.windows.borrow_mut().remove(&id);
+            self.windows.borrow_mut().remove(&key);
             w.close();
         }
-        let window = MirrorWindow::new(app, dev, screen_off);
+        let window = MirrorWindow::new(app, dev, target, screen_off);
         let app2 = app.clone();
-        let id2 = id.clone();
+        let key2 = key.clone();
         window.connect_close_request(move |w| {
             let ui = app2.mirror_ui();
-            let same = ui.windows.borrow().get(&id2).is_some_and(|x| x == w);
+            let same = ui.windows.borrow().get(&key2).is_some_and(|x| x == w);
             if same {
-                ui.windows.borrow_mut().remove(&id2);
+                ui.windows.borrow_mut().remove(&key2);
             }
             glib::Propagation::Proceed
         });
-        self.windows.borrow_mut().insert(id, window.clone());
+        self.windows.borrow_mut().insert(key, window.clone());
         window.present();
         window.start();
     }
 
-    /// `MirrorEnded(id, reason)` for a device.
+    fn of_device(&self, device_id: &str) -> Vec<MirrorWindow> {
+        self.windows
+            .borrow()
+            .iter()
+            .filter(|((d, _), _)| d == device_id)
+            .map(|(_, w)| w.clone())
+            .collect()
+    }
+
+    /// `MirrorEnded(id, reason)` for a device: the window that owns that
+    /// mirror reacts.
     pub fn mirror_ended(&self, device_id: &str, mirror_id: &str, reason: &str) {
-        let window = self.windows.borrow().get(device_id).cloned();
-        if let Some(w) = window {
+        for w in self.of_device(device_id) {
             w.mirror_ended(mirror_id, reason);
         }
     }
 
     /// The device is gone.
     pub fn close_device(&self, device_id: &str) {
-        let window = self.windows.borrow_mut().remove(device_id);
-        if let Some(w) = window {
+        let windows = self.of_device(device_id);
+        self.windows.borrow_mut().retain(|(d, _), _| d != device_id);
+        for w in windows {
             w.close();
         }
     }
@@ -101,10 +121,5 @@ impl MirrorUi {
         for w in windows {
             w.close();
         }
-    }
-
-    /// Is a mirror window open for this device?
-    pub fn is_open(&self, device_id: &str) -> bool {
-        self.windows.borrow().contains_key(device_id)
     }
 }

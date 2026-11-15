@@ -2698,6 +2698,8 @@ dependencies = [
  "async-trait",
  "base64",
  "futures",
+ "gstreamer",
+ "gstreamer-app",
  "hex",
  "hostname",
  "prost",

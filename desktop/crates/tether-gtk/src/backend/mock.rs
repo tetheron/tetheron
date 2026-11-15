@@ -63,6 +63,7 @@ const PHONE_CAPABILITIES: &[&str] = &[
     "calllog",
     "bluetooth",
     "enhance",
+    "apps",
 ];
 
 /// An unanswered incoming call becomes a missed call after this long.
@@ -2903,6 +2904,18 @@ impl Backend for MockBackend {
 
     async fn set_screen_power(&self, device_id: &str, on: bool) -> Result<()> {
         self.mock_set_screen_power(device_id, on).await
+    }
+
+    async fn get_apps(&self, device_id: &str) -> Result<Vec<super::AppInfo>> {
+        self.mock_get_apps(device_id).await
+    }
+
+    async fn start_app(&self, device_id: &str, package: &str) -> Result<()> {
+        self.mock_start_app(device_id, package).await
+    }
+
+    async fn set_phone_audio(&self, device_id: &str, on: bool) -> Result<()> {
+        self.mock_set_phone_audio(device_id, on).await
     }
 
     async fn start_service(&self) -> Result<DaemonInfo> {

@@ -211,6 +211,8 @@ mod imp {
                     // Any enhanced-tier property changed (state, detail,
                     // abilities, adb link, mirrors).
                     Signal::builder("enhanced-changed").build(),
+                    // The app list or an icon changed; re-query.
+                    Signal::builder("apps-changed").build(),
                 ]
             })
         }
@@ -321,6 +323,9 @@ impl DeviceObject {
             || old.adb_transport != new.adb_transport
             || old.can_rearm_adb != new.can_rearm_adb
             || old.mirrors != new.mirrors
+            || old.phone_audio != new.phone_audio
+            || old.phone_audio_state != new.phone_audio_state
+            || old.phone_audio_detail != new.phone_audio_detail
         {
             self.emit_by_name::<()>("enhanced-changed", &[]);
         }
@@ -918,6 +923,18 @@ impl DeviceObject {
             glib::closure_local!(move |obj: Self, stage: String, detail: String| f(
                 &obj, &stage, &detail
             )),
+        )
+    }
+
+    pub fn emit_apps_changed(&self) {
+        self.emit_by_name::<()>("apps-changed", &[]);
+    }
+
+    pub fn connect_apps_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "apps-changed",
+            false,
+            glib::closure_local!(move |obj: Self| f(&obj)),
         )
     }
 

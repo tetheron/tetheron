@@ -18,10 +18,10 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::task::AbortHandle;
 use tracing::{debug, info};
 
-use super::{MockBackend, State, PHONE_ID};
+use super::{data, MockBackend, State, PHONE_ID};
 use crate::backend::{
-    AdbPairingStage, AdbState, AdbTransport, BackendError, BackendEvent, DeviceSnapshot,
-    EnhancedState, GrantItem, MirrorConfig, MirrorInfo, MirrorOptions, Result,
+    AdbPairingStage, AdbState, AdbTransport, AppInfo, BackendError, BackendEvent, DeviceSnapshot,
+    EnhancedState, GrantItem, MirrorConfig, MirrorInfo, MirrorOptions, PhoneAudioState, Result,
 };
 use crate::mirror::clips;
 use crate::mirror::framing::{decode_input, RecordParser, KIND_INPUT};
@@ -33,7 +33,56 @@ const ABILITIES: &[&str] = &[
     "mirror.screen_off",
     "clipboard",
     "grants",
+    "display.new",
+    "apps.start",
+    "audio.output",
 ];
+
+/// The fake phone's launcher: `(package, label, system)`.
+const APPS: &[(&str, &str, bool)] = &[
+    ("org.mozilla.firefox", "Firefox", false),
+    ("com.spotify.music", "Spotify", false),
+    ("org.thoughtcrime.securesms", "Signal", false),
+    ("com.whatsapp", "WhatsApp", false),
+    ("org.telegram.messenger", "Telegram", false),
+    ("com.google.android.apps.maps", "Maps", false),
+    ("com.google.android.youtube", "YouTube", false),
+    ("org.videolan.vlc", "VLC", false),
+    ("com.duolingo", "Duolingo", false),
+    ("org.fdroid.fdroid", "F-Droid", false),
+    ("com.netflix.mediaclient", "Netflix", false),
+    ("de.danoeh.antennapod", "AntennaPod", false),
+    ("org.wikipedia", "Wikipedia", false),
+    ("com.revolut.revolut", "Revolut", false),
+    ("net.osmand.plus", "OsmAnd", false),
+    ("org.tether.android", "Tether", false),
+    (
+        "com.example.averyveryverylongappname",
+        "An app with a remarkably long name",
+        false,
+    ),
+    ("com.sec.android.app.camera", "Camera", true),
+    ("com.sec.android.gallery3d", "Gallery", true),
+    ("com.android.settings", "Settings", true),
+    ("com.sec.android.app.clockpackage", "Clock", true),
+    ("com.sec.android.app.popupcalculator", "Calculator", true),
+    ("com.samsung.android.dialer", "Phone", true),
+    ("com.samsung.android.messaging", "Messages", true),
+    ("com.sec.android.app.myfiles", "My Files", true),
+    ("com.android.vending", "Play Store", true),
+];
+
+/// Control block of one fake mirror, shared between the mock's methods and
+/// the task that streams it.
+#[derive(Default)]
+struct MirrorCtl {
+    /// An app mirror (own virtual display) rather than the phone's screen.
+    app: bool,
+    /// Requested orientation of an app mirror's display.
+    landscape: std::sync::atomic::AtomicBool,
+    /// Bumped by a resize: the stream restarts with a new `MirrorMeta`.
+    resized: std::sync::atomic::AtomicU64,
+}
 
 /// The fixed grant list of `shell.proto`, with the initial mock state.
 const GRANTS: &[(&str, bool)] = &[
@@ -64,7 +113,10 @@ pub struct EnhanceState {
     pairing_active: bool,
     /// Set by `PairAdbWithCode`: skip the wait for a QR scan.
     code_entered: bool,
-    mirrors: Vec<(String, AbortHandle)>,
+    mirrors: Vec<(String, AbortHandle, std::sync::Arc<MirrorCtl>)>,
+    apps: Vec<crate::backend::AppInfo>,
+    /// Bumped by every `PhoneAudio` write; a pending start checks it.
+    audio_generation: u64,
     /// Decoded input events from mirror windows, newest last.
     pub inputs: Vec<InputEvent>,
     next_mirror: u64,
@@ -84,6 +136,32 @@ pub fn init(state: &mut State) {
     };
     state.info.adb_state = adb_state;
     state.info.adb_version = adb_version.into();
+    // `TETHER_MOCK_APPS=empty` gives a phone without launchable apps.
+    if std::env::var("TETHER_MOCK_APPS").as_deref() != Ok("empty") {
+        let dir = state.dir.join("app-icons");
+        let _ = std::fs::create_dir_all(&dir);
+        state.enhance.apps = APPS
+            .iter()
+            .enumerate()
+            .map(|(i, (package, label, system))| {
+                let path = dir.join(format!("{package}.png"));
+                let initial: String = label.chars().take(1).collect();
+                // One app without an icon, to show the fallback.
+                let has_icon = *package != "org.wikipedia"
+                    && data::render_app_icon(&path, &initial, (i as f64 * 47.0) % 360.0);
+                AppInfo {
+                    package: (*package).into(),
+                    label: (*label).into(),
+                    icon: if has_icon {
+                        path.to_string_lossy().into_owned()
+                    } else {
+                        String::new()
+                    },
+                    system: *system,
+                }
+            })
+            .collect();
+    }
     state.enhance.grants = GRANTS
         .iter()
         .map(|(name, granted)| GrantItem {
@@ -139,15 +217,33 @@ impl MockBackend {
         {
             let mut st = self.state.lock().await;
             if state != EnhancedState::Ready {
-                for (_, task) in st.enhance.mirrors.drain(..) {
+                for (_, task, _) in st.enhance.mirrors.drain(..) {
                     task.abort();
                 }
             }
             if let Some(d) = st.phone_mut() {
                 apply_state(d, state, transport);
+                if state != EnhancedState::Ready {
+                    // Capture only runs while the helper is ready.
+                    d.phone_audio_state = PhoneAudioState::Off;
+                    d.phone_audio_detail.clear();
+                }
             }
         }
         self.emit_device(PHONE_ID).await;
+        if state == EnhancedState::Ready {
+            // `PhoneAudio` stays requested across helper restarts.
+            let wanted = self
+                .state
+                .lock()
+                .await
+                .phone()
+                .is_some_and(|d| d.phone_audio);
+            if wanted {
+                let me = self.clone();
+                tokio::spawn(async move { me.run_phone_audio().await });
+            }
+        }
     }
 
     async fn emit_adb_stage(&self, stage: AdbPairingStage, detail: &str) {
@@ -294,7 +390,7 @@ impl MockBackend {
                 .enhance
                 .mirrors
                 .drain(..)
-                .map(|(id, task)| {
+                .map(|(id, task, _)| {
                     task.abort();
                     id
                 })
@@ -349,6 +445,27 @@ impl MockBackend {
         options: &MirrorOptions,
     ) -> Result<(String, OwnedFd)> {
         self.require_ready(device_id).await?;
+        let app = options.app.clone();
+        {
+            let st = self.state.lock().await;
+            match &app {
+                Some(package) if !st.enhance.apps.iter().any(|a| a.package == *package) => {
+                    return Err(BackendError::Daemon(format!(
+                        "The app {package} is not installed on the phone"
+                    )));
+                }
+                // A second mirror of the main display answers `busy`.
+                None if st
+                    .phone()
+                    .is_some_and(|d| d.mirrors.iter().any(|m| m.kind == "main")) =>
+                {
+                    return Err(BackendError::Daemon(
+                        "The phone screen is already being shown".into(),
+                    ));
+                }
+                _ => {}
+            }
+        }
         let (ours, theirs) = std::os::unix::net::UnixStream::pair()
             .map_err(|e| BackendError::Daemon(format!("socketpair: {e}")))?;
         ours.set_nonblocking(true)
@@ -361,14 +478,29 @@ impl MockBackend {
             let id = format!("mirror-{}", st.enhance.next_mirror);
             let me = self.clone();
             let task_id = id.clone();
-            let task = tokio::spawn(async move { me.run_mirror(task_id, stream).await });
-            st.enhance.mirrors.push((id.clone(), task.abort_handle()));
+            let ctl = std::sync::Arc::new(MirrorCtl {
+                app: app.is_some(),
+                landscape: (options.width.unwrap_or(1080) > options.height.unwrap_or(1920)).into(),
+                ..Default::default()
+            });
+            let task_ctl = ctl.clone();
+            let task = tokio::spawn(async move { me.run_mirror(task_id, stream, task_ctl).await });
+            st.enhance
+                .mirrors
+                .push((id.clone(), task.abort_handle(), ctl));
+            let display_id = if app.is_some() {
+                10 + st.enhance.next_mirror as u32
+            } else {
+                0
+            };
             if let Some(d) = st.phone_mut() {
                 d.mirrors.push(MirrorInfo {
                     id: id.clone(),
-                    kind: "main".into(),
-                    package: String::new(),
-                    screen_off: options.screen_off,
+                    kind: if app.is_some() { "app" } else { "main" }.into(),
+                    package: app.clone().unwrap_or_default(),
+                    // Ignored for app mirrors.
+                    screen_off: options.screen_off && app.is_none(),
+                    display_id,
                 });
             }
             id
@@ -380,7 +512,16 @@ impl MockBackend {
 
     /// The fake phone: plays the clips at 30 fps with the real record
     /// framing and decodes whatever input records come back.
-    async fn run_mirror(&self, id: String, stream: tokio::net::UnixStream) {
+    async fn run_mirror(
+        &self,
+        id: String,
+        stream: tokio::net::UnixStream,
+        ctl: std::sync::Arc<MirrorCtl>,
+    ) {
+        use std::sync::atomic::Ordering;
+        use tether_proto::v1::input_event::Event;
+        // Back at the root of an app closes its last task: `app_closed`.
+        let closed = std::sync::Arc::new(tokio::sync::Notify::new());
         let rotate_after = std::env::var("TETHER_MOCK_ROTATE")
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
@@ -390,6 +531,8 @@ impl MockBackend {
         // Input records, desktop → phone.
         let me = self.clone();
         let input_id = id.clone();
+        let input_ctl = ctl.clone();
+        let input_closed = closed.clone();
         let input_task = tokio::spawn(async move {
             let mut parser = RecordParser::new();
             let mut buf = vec![0u8; 4096];
@@ -406,6 +549,12 @@ impl MockBackend {
                     match decode_input(&record.payload) {
                         Ok(event) => {
                             debug!(mirror = %input_id, ?event, "mock mirror input");
+                            if input_ctl.app
+                                && matches!(&event.event, Some(Event::Key(k))
+                                    if k.keycode == 4 && k.action == 2)
+                            {
+                                input_closed.notify_one();
+                            }
                             let mut st = me.state.lock().await;
                             if st.enhance.inputs.len() >= INPUT_LOG_MAX {
                                 st.enhance.inputs.remove(0);
@@ -420,7 +569,9 @@ impl MockBackend {
 
         // Video, phone → desktop.
         let mut pts = 0u64;
-        let mut landscape = false;
+        let mut landscape = ctl.landscape.load(Ordering::Relaxed);
+        let mut resized = ctl.resized.load(Ordering::Relaxed);
+        let mut app_closed = false;
         let mut tick = tokio::time::interval(Duration::from_micros(clips::FRAME_INTERVAL_US));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut since_rotation = Duration::ZERO;
@@ -445,14 +596,29 @@ impl MockBackend {
                     if is_config {
                         continue;
                     }
-                    tick.tick().await;
+                    tokio::select! {
+                        _ = tick.tick() => {}
+                        _ = closed.notified() => {
+                            app_closed = true;
+                            break 'stream;
+                        }
+                    }
                     if wr.write_all(&pending).await.is_err() {
                         break 'stream;
                     }
                     pending.clear();
                     since_rotation += Duration::from_micros(clips::FRAME_INTERVAL_US);
                 }
-                if rotate_after > 0 && since_rotation >= Duration::from_secs(rotate_after) {
+                if ctl.app {
+                    // An app's display changes only when the window asks.
+                    let now = ctl.resized.load(Ordering::Relaxed);
+                    if now != resized {
+                        resized = now;
+                        landscape = ctl.landscape.load(Ordering::Relaxed);
+                        debug!(mirror = %id, landscape, "mock app display resized");
+                        break;
+                    }
+                } else if rotate_after > 0 && since_rotation >= Duration::from_secs(rotate_after) {
                     since_rotation = Duration::ZERO;
                     landscape = !landscape;
                     debug!(mirror = %id, landscape, "mock mirror rotates");
@@ -460,16 +626,25 @@ impl MockBackend {
                 }
             }
         }
-        // The window closed its end.
+        // The window closed its end, or the app went away.
         input_task.abort();
-        debug!(mirror = %id, "mock mirror connection closed");
+        drop(wr);
+        debug!(mirror = %id, app_closed, "mock mirror connection closed");
         self.forget_mirror(&id).await;
+        if app_closed {
+            self.emit(BackendEvent::MirrorEnded {
+                device_id: PHONE_ID.into(),
+                mirror_id: id,
+                reason: "app_closed".into(),
+            })
+            .await;
+        }
     }
 
     async fn forget_mirror(&self, id: &str) {
         {
             let mut st = self.state.lock().await;
-            st.enhance.mirrors.retain(|(m, _)| m != id);
+            st.enhance.mirrors.retain(|(m, _, _)| m != id);
             if let Some(d) = st.phone_mut() {
                 d.mirrors.retain(|m| m.id != id);
             }
@@ -493,7 +668,24 @@ impl MockBackend {
                 return Err(BackendError::Daemon("No such mirror".into()));
             };
             if let Some(off) = config.screen_off {
-                m.screen_off = off;
+                if m.kind == "main" {
+                    m.screen_off = off;
+                }
+            }
+            let is_app = m.kind == "app";
+            if let (Some(w), Some(h)) = (config.width, config.height) {
+                if !is_app {
+                    return Err(BackendError::Daemon(
+                        "Only an app's window can be resized".into(),
+                    ));
+                }
+                use std::sync::atomic::Ordering;
+                if let Some((_, _, ctl)) =
+                    st.enhance.mirrors.iter().find(|(id, _, _)| id == mirror_id)
+                {
+                    ctl.landscape.store(w > h, Ordering::Relaxed);
+                    ctl.resized.fetch_add(1, Ordering::Relaxed);
+                }
             }
         }
         debug!(mirror = %mirror_id, ?config, "mock mirror configured");
@@ -505,7 +697,12 @@ impl MockBackend {
         {
             let mut st = self.state.lock().await;
             st.require_phone(device_id)?;
-            if let Some(pos) = st.enhance.mirrors.iter().position(|(m, _)| m == mirror_id) {
+            if let Some(pos) = st
+                .enhance
+                .mirrors
+                .iter()
+                .position(|(m, _, _)| m == mirror_id)
+            {
                 // Aborting drops the socket: the window sees end-of-file.
                 st.enhance.mirrors.remove(pos).1.abort();
             }
@@ -568,6 +765,89 @@ impl MockBackend {
         self.require_ready(device_id).await?;
         debug!(on, "mock screen power");
         Ok(())
+    }
+
+    pub(super) async fn mock_get_apps(&self, device_id: &str) -> Result<Vec<AppInfo>> {
+        let st = self.state.lock().await;
+        st.require_phone(device_id)?;
+        // `TETHER_MOCK_APPS=error` shows the error state.
+        if std::env::var("TETHER_MOCK_APPS").as_deref() == Ok("error") {
+            return Err(BackendError::Daemon(
+                "The phone did not send its app list".into(),
+            ));
+        }
+        Ok(st.enhance.apps.clone())
+    }
+
+    pub(super) async fn mock_start_app(&self, device_id: &str, package: &str) -> Result<()> {
+        self.require_ready(device_id).await?;
+        let st = self.state.lock().await;
+        if !st.enhance.apps.iter().any(|a| a.package == package) {
+            return Err(BackendError::Daemon(format!(
+                "The app {package} is not installed on the phone"
+            )));
+        }
+        info!(package, "mock: app started on the phone's own screen");
+        Ok(())
+    }
+
+    /// `PhoneAudio` write: remembered at once; capture follows when ready.
+    pub(super) async fn mock_set_phone_audio(&self, device_id: &str, on: bool) -> Result<()> {
+        let ready = {
+            let mut st = self.state.lock().await;
+            st.require_phone(device_id)?;
+            st.enhance.audio_generation += 1;
+            let Some(d) = st.phone_mut() else {
+                return Err(BackendError::UnknownDevice);
+            };
+            d.phone_audio = on;
+            if !on {
+                d.phone_audio_state = PhoneAudioState::Off;
+                d.phone_audio_detail.clear();
+            }
+            d.enhanced_state == EnhancedState::Ready
+        };
+        self.emit_device(PHONE_ID).await;
+        if on && ready {
+            let me = self.clone();
+            tokio::spawn(async move { me.run_phone_audio().await });
+        }
+        Ok(())
+    }
+
+    /// starting → playing (`output`), or what `TETHER_MOCK_AUDIO` says
+    /// (`unsupported`, `error`, `playback`, `playback_dup`).
+    async fn run_phone_audio(&self) {
+        let generation = self.state.lock().await.enhance.audio_generation;
+        let set = |state: PhoneAudioState, detail: &'static str| {
+            let me = self.clone();
+            async move {
+                {
+                    let mut st = me.state.lock().await;
+                    if st.enhance.audio_generation != generation {
+                        return false;
+                    }
+                    if let Some(d) = st.phone_mut() {
+                        d.phone_audio_state = state;
+                        d.phone_audio_detail = detail.into();
+                    }
+                }
+                me.emit_device(PHONE_ID).await;
+                true
+            }
+        };
+        if !set(PhoneAudioState::Starting, "").await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(1_200)).await;
+        let (state, detail) = match std::env::var("TETHER_MOCK_AUDIO").as_deref() {
+            Ok("unsupported") => (PhoneAudioState::Unsupported, "needs Android 13 or newer"),
+            Ok("error") => (PhoneAudioState::Error, "capture_error"),
+            Ok("playback") => (PhoneAudioState::Playing, "playback"),
+            Ok("playback_dup") => (PhoneAudioState::Playing, "playback_dup"),
+            _ => (PhoneAudioState::Playing, "output"),
+        };
+        set(state, detail).await;
     }
 
     /// Input events received from mirror windows so far (tests).
@@ -780,5 +1060,177 @@ mod tests {
             .await
             .is_err());
         assert!(b.enable_wireless_debugging(PHONE_ID).await.is_err());
+    }
+
+    /// Read records until `want` metas were seen (or the stream ends).
+    fn read_metas(
+        stream: std::os::unix::net::UnixStream,
+        want: usize,
+    ) -> tokio::task::JoinHandle<Vec<(u32, u32)>> {
+        tokio::task::spawn_blocking(move || {
+            let mut metas = Vec::new();
+            let mut frames = 0;
+            read_records(stream, |r| {
+                match r {
+                    MirrorRecord::Meta(m) => metas.push((m.width, m.height)),
+                    MirrorRecord::Video(v) if !v.config => frames += 1,
+                    _ => {}
+                }
+                // A few frames after the last meta, so the stream is live.
+                if metas.len() >= want && frames >= 5 {
+                    ControlFlow::Break(())
+                } else {
+                    if metas.len() < want {
+                        frames = 0;
+                    }
+                    ControlFlow::Continue(())
+                }
+            });
+            metas
+        })
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn app_list_and_start_app() {
+        let (b, _rx) = backend();
+        let d = phone(&b).await;
+        assert!(d.has_capability("apps"));
+        assert!(d.enhanced_abilities.iter().any(|a| a == "display.new"));
+        let apps = b.get_apps(PHONE_ID).await.unwrap();
+        assert_eq!(apps.len(), APPS.len());
+        assert!(apps.iter().any(|a| a.system) && apps.iter().any(|a| !a.system));
+        let firefox = apps
+            .iter()
+            .find(|a| a.package == "org.mozilla.firefox")
+            .unwrap();
+        assert_eq!(firefox.label, "Firefox");
+        assert!(std::path::Path::new(&firefox.icon).is_file());
+        // One app has no icon.
+        assert!(apps.iter().any(|a| a.icon.is_empty()));
+        b.start_app(PHONE_ID, "org.mozilla.firefox").await.unwrap();
+        assert!(b.start_app(PHONE_ID, "not.installed").await.is_err());
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn app_mirror_resizes_and_closes_with_the_app() {
+        let (b, rx) = backend();
+        // The phone screen and an app window run side by side.
+        let (screen_id, _screen_fd) = b
+            .start_mirror(PHONE_ID, &MirrorOptions::default())
+            .await
+            .unwrap();
+        assert!(
+            b.start_mirror(PHONE_ID, &MirrorOptions::default())
+                .await
+                .is_err(),
+            "a second mirror of the main display is refused"
+        );
+        let options = MirrorOptions {
+            app: Some("org.mozilla.firefox".into()),
+            width: Some(450),
+            height: Some(800),
+            dpi: Some(160),
+            ..Default::default()
+        };
+        let (id, fd) = b.start_mirror(PHONE_ID, &options).await.unwrap();
+        let mirrors = phone(&b).await.mirrors;
+        assert_eq!(mirrors.len(), 2);
+        let m = mirrors.iter().find(|m| m.id == id).unwrap();
+        assert_eq!(m.kind, "app");
+        assert_eq!(m.package, "org.mozilla.firefox");
+        assert_ne!(m.display_id, 0);
+        assert!(b
+            .start_mirror(
+                PHONE_ID,
+                &MirrorOptions {
+                    app: Some("not.installed".into()),
+                    ..Default::default()
+                }
+            )
+            .await
+            .is_err());
+
+        let stream = std::os::unix::net::UnixStream::from(fd);
+        let mut writer = stream.try_clone().unwrap();
+        let reader = read_metas(stream.try_clone().unwrap(), 2);
+        // Resize to landscape while it streams: a new MirrorMeta follows.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        b.configure_mirror(
+            PHONE_ID,
+            &id,
+            MirrorConfig {
+                width: Some(1280),
+                height: Some(720),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        // Resizing the phone's own screen is refused.
+        assert!(b
+            .configure_mirror(
+                PHONE_ID,
+                &screen_id,
+                MirrorConfig {
+                    width: Some(1280),
+                    height: Some(720),
+                    ..Default::default()
+                },
+            )
+            .await
+            .is_err());
+        let metas = tokio::time::timeout(Duration::from_secs(15), reader)
+            .await
+            .expect("a new meta within 15 s")
+            .unwrap();
+        assert_eq!(metas, [clips::PORTRAIT_SIZE, clips::LANDSCAPE_SIZE]);
+
+        // Back at the root closes the app: `app_closed`, connection ends.
+        for action in [InputAction::Down, InputAction::Up] {
+            writer
+                .write_all(&encode_input(&key_event(action, KEYCODE_BACK, 0, 0)))
+                .unwrap();
+        }
+        let mut ended = None;
+        while let Ok(Ok(ev)) = tokio::time::timeout(Duration::from_secs(5), rx.recv()).await {
+            if let BackendEvent::MirrorEnded {
+                mirror_id, reason, ..
+            } = ev
+            {
+                ended = Some((mirror_id, reason));
+                break;
+            }
+        }
+        assert_eq!(ended, Some((id.clone(), "app_closed".to_owned())));
+        let left = phone(&b).await.mirrors;
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, screen_id);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn phone_audio_follows_the_switch_and_the_helper() {
+        std::env::remove_var("TETHER_MOCK_AUDIO");
+        let (b, _rx) = backend();
+        assert_eq!(phone(&b).await.phone_audio_state, PhoneAudioState::Off);
+        b.set_phone_audio(PHONE_ID, true).await.unwrap();
+        let d = phone(&b).await;
+        assert!(d.phone_audio);
+        tokio::time::sleep(Duration::from_millis(1_600)).await;
+        let d = phone(&b).await;
+        assert_eq!(d.phone_audio_state, PhoneAudioState::Playing);
+        assert_eq!(d.phone_audio_detail, "output");
+        // The helper restarts: capture stops, the request stays, and it
+        // resumes when the helper is back.
+        b.restart_helper(PHONE_ID).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let d = phone(&b).await;
+        assert!(d.phone_audio);
+        assert_eq!(d.phone_audio_state, PhoneAudioState::Off);
+        tokio::time::sleep(Duration::from_millis(3_600)).await;
+        assert_eq!(phone(&b).await.phone_audio_state, PhoneAudioState::Playing);
+        b.set_phone_audio(PHONE_ID, false).await.unwrap();
+        let d = phone(&b).await;
+        assert!(!d.phone_audio);
+        assert_eq!(d.phone_audio_state, PhoneAudioState::Off);
     }
 }

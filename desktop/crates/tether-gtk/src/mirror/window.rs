@@ -29,8 +29,13 @@ use super::input::{self, KeyRoute, Letterbox, PointerIds, Shortcut};
 use super::pipeline::{self, FeederSlot, Pipeline, SinkKind, VideoRouter};
 use super::session::{end_text, MirrorConnection, RecordHandler};
 use crate::application::TetherApplication;
+use crate::apps::pin;
+use crate::backend::apps::{
+    app_window_block, can_start_app, clamp_content_size, display_dpi, display_size, AppWindowBlock,
+    SizePreset,
+};
 use crate::backend::enhance::{enhanced_status, mirror_end_text};
-use crate::backend::{EnhancedCaps, EnhancedState, MirrorConfig, MirrorOptions};
+use crate::backend::{AppInfo, EnhancedCaps, EnhancedState, MirrorConfig, MirrorOptions};
 use crate::calls::x11;
 use crate::models::DeviceObject;
 
@@ -39,10 +44,39 @@ const MOVE_INTERVAL: Duration = Duration::from_millis(8);
 /// Height assumed for the header bar before the window is realised.
 const HEADER_HEIGHT: i32 = 47;
 
+/// How long the window size must be stable before the app's display is
+/// resized to match.
+const RESIZE_DEBOUNCE: Duration = Duration::from_millis(350);
+/// After the connection of an app window closes, how long to wait for
+/// `MirrorEnded(app_closed)` before showing the reconnect page.
+const APP_CLOSED_GRACE: Duration = Duration::from_millis(500);
+
+/// What a mirror window shows.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum MirrorTarget {
+    /// The phone's own screen.
+    #[default]
+    Screen,
+    /// One app in its own virtual display.
+    App(AppInfo),
+}
+
+impl MirrorTarget {
+    pub fn package(&self) -> Option<&str> {
+        match self {
+            Self::Screen => None,
+            Self::App(app) => Some(&app.package),
+        }
+    }
+}
+
 /// What the reader thread tells the window.
 enum ConnEvent {
     Meta(MirrorMeta),
     Ended(String),
+    /// The decoder fell behind and was flushed: ask for a key frame.
+    #[cfg_attr(not(feature = "mirror"), allow(dead_code))]
+    Backlog,
 }
 
 /// Reader-thread side of a window's connection.
@@ -79,7 +113,17 @@ mod imp {
     #[derive(Default)]
     pub struct MirrorWindow {
         pub device: OnceCell<DeviceObject>,
+        pub target: OnceCell<MirrorTarget>,
         pub handlers: RefCell<Vec<glib::SignalHandlerId>>,
+        pub header: adw::HeaderBar,
+        pub paste: gtk::Button,
+        pub phone_audio: OnceCell<gio::SimpleAction>,
+        pub open_on_phone: OnceCell<gio::SimpleAction>,
+        /// The mirror that ran last, for a late `MirrorEnded`.
+        pub last_mirror_id: RefCell<Option<String>>,
+        /// Display size last asked of the phone (app windows).
+        pub requested_size: Cell<(u32, u32)>,
+        pub resize_generation: Cell<u32>,
         pub title: adw::WindowTitle,
         pub toasts: adw::ToastOverlay,
         pub banner: adw::Banner,
@@ -167,7 +211,12 @@ glib::wrapper! {
 }
 
 impl MirrorWindow {
-    pub fn new(app: &TetherApplication, device: &DeviceObject, screen_off: bool) -> Self {
+    pub fn new(
+        app: &TetherApplication,
+        device: &DeviceObject,
+        target: MirrorTarget,
+        screen_off: bool,
+    ) -> Self {
         let win: Self = glib::Object::builder()
             .property("application", app)
             .property("title", "Phone screen")
@@ -179,6 +228,37 @@ impl MirrorWindow {
         imp.device.set(device.clone()).expect("fresh window");
         imp.want_screen_off.set(screen_off);
         imp.title.set_title(&device.name());
+        if let MirrorTarget::App(info) = &target {
+            win.set_title(Some(info.title()));
+            imp.title.set_title(info.title());
+            imp.title.set_subtitle(&format!("On {}", device.name()));
+            // The size this app's window had last time, else phone-like.
+            let (w, h) = app
+                .config()
+                .app_sizes
+                .get(&info.package)
+                .copied()
+                .unwrap_or_else(|| SizePreset::Phone.size());
+            let (mw, mh) = win.monitor_size();
+            let (w, h) = clamp_content_size(w, h, mw, mh);
+            win.set_default_size(w, h + HEADER_HEIGHT);
+            // Its own window class and icon, so docks and task switchers
+            // treat it as an application of its own (matches the pinned
+            // launcher's StartupWMClass).
+            if let Some(class) = pin::entry_id(&device.id(), &info.package) {
+                if pin::data_dir()
+                    .and_then(|d| pin::icon_path(&d, &device.id(), &info.package))
+                    .is_some_and(|p| p.is_file())
+                {
+                    win.set_icon_name(Some(&class));
+                }
+                let for_map = class.clone();
+                win.connect_realize(move |w| x11::set_window_class(w.upcast_ref(), &class));
+                win.connect_map(move |w| x11::set_window_class(w.upcast_ref(), &for_map));
+            }
+        }
+        imp.target.set(target).expect("fresh window");
+        win.finish_ui();
 
         let weak = win.downgrade();
         let id = device.connect_enhanced_changed(move |_| {
@@ -190,7 +270,11 @@ impl MirrorWindow {
         let weak = win.downgrade();
         let id = device.connect_notify_local(Some("name"), move |dev, _| {
             if let Some(w) = weak.upgrade() {
-                w.imp().title.set_title(&dev.name());
+                if w.is_app() {
+                    w.imp().title.set_subtitle(&format!("On {}", dev.name()));
+                } else {
+                    w.imp().title.set_title(&dev.name());
+                }
             }
         });
         imp.handlers.borrow_mut().push(id);
@@ -200,6 +284,31 @@ impl MirrorWindow {
 
     pub fn device(&self) -> DeviceObject {
         self.imp().device.get().expect("device set").clone()
+    }
+
+    pub fn target(&self) -> &MirrorTarget {
+        self.imp().target.get().expect("target set")
+    }
+
+    fn is_app(&self) -> bool {
+        matches!(self.imp().target.get(), Some(MirrorTarget::App(_)))
+    }
+
+    /// "the phone screen" or the app's name, for messages.
+    fn subject(&self) -> String {
+        match self.target() {
+            MirrorTarget::Screen => "the phone screen".to_owned(),
+            MirrorTarget::App(info) => info.title().to_owned(),
+        }
+    }
+
+    fn monitor_size(&self) -> (i32, i32) {
+        let display = gtk::prelude::WidgetExt::display(self);
+        self.surface()
+            .and_then(|s| display.monitor_at_surface(&s))
+            .or_else(|| display.monitors().item(0).and_downcast::<gdk::Monitor>())
+            .map(|m| (m.geometry().width(), m.geometry().height()))
+            .unwrap_or((1280, 800))
     }
 
     /// The id of the running mirror, if any.
@@ -215,75 +324,7 @@ impl MirrorWindow {
         let imp = self.imp();
         self.add_css_class("mirror-window");
 
-        let header = adw::HeaderBar::new();
-        header.set_title_widget(Some(&imp.title));
-
-        imp.nav.set_orientation(gtk::Orientation::Horizontal);
-        imp.nav.add_css_class("linked");
-        for (icon, tooltip, keycode) in [
-            (
-                "go-previous-symbolic",
-                "Back (right click, Alt+B)",
-                input::KEYCODE_BACK,
-            ),
-            (
-                "go-home-symbolic",
-                "Home (middle click, Alt+H)",
-                input::KEYCODE_HOME,
-            ),
-            (
-                "view-grid-symbolic",
-                "Recent apps (Alt+S)",
-                input::KEYCODE_APP_SWITCH,
-            ),
-        ] {
-            let b = gtk::Button::from_icon_name(icon);
-            b.set_tooltip_text(Some(tooltip));
-            b.set_focus_on_click(false);
-            let win = self.clone();
-            b.connect_clicked(move |_| {
-                win.click_key(keycode);
-                win.imp().picture.grab_focus();
-            });
-            imp.nav.append(&b);
-        }
-        header.pack_start(&imp.nav);
-
-        let menu = gio::Menu::new();
-        let section = gio::Menu::new();
-        section.append(
-            Some("Type the clipboard as text"),
-            Some("mirror.type-clipboard"),
-        );
-        section.append(Some("Paste the clipboard"), Some("mirror.paste"));
-        menu.append_section(None, &section);
-        let section = gio::Menu::new();
-        section.append(Some("Fit the window to the screen"), Some("mirror.fit"));
-        section.append(Some("Full screen"), Some("mirror.fullscreen"));
-        section.append(Some("Stay on top"), Some("mirror.keep-above"));
-        menu.append_section(None, &section);
-        let section = gio::Menu::new();
-        section.append(Some("Close"), Some("window.close"));
-        menu.append_section(None, &section);
-        let menu_button = gtk::MenuButton::builder()
-            .icon_name("open-menu-symbolic")
-            .tooltip_text("Menu")
-            .menu_model(&menu)
-            .build();
-        header.pack_end(&menu_button);
-
-        imp.screen_off.set_icon_name("display-brightness-symbolic");
-        imp.screen_off.set_tooltip_text(Some(
-            "Turn the phone's own screen off while it is shown here (Alt+O)",
-        ));
-        imp.screen_off.set_focus_on_click(false);
-        let win = self.clone();
-        imp.screen_off.connect_toggled(move |b| {
-            if !win.imp().updating.get() {
-                win.set_screen_off(b.is_active());
-            }
-        });
-        header.pack_end(&imp.screen_off);
+        imp.header.set_title_widget(Some(&imp.title));
 
         // Connecting page.
         let busy = gtk::Box::new(gtk::Orientation::Vertical, 12);
@@ -356,12 +397,145 @@ impl MirrorWindow {
         imp.toasts.set_child(Some(&content));
 
         let view = adw::ToolbarView::new();
-        view.add_top_bar(&header);
+        view.add_top_bar(&imp.header);
         view.set_content(Some(&imp.toasts));
         self.set_content(Some(&view));
 
         self.setup_actions();
         self.setup_input();
+    }
+
+    /// The parts of the header bar that depend on what is shown: the phone
+    /// screen gets Back / Home / Recents and the screen-off toggle, an app
+    /// window gets its icon, Back and a Paste button.
+    fn finish_ui(&self) {
+        let imp = self.imp();
+        let header = &imp.header;
+        let app = match self.target() {
+            MirrorTarget::App(info) => Some(info.clone()),
+            MirrorTarget::Screen => None,
+        };
+
+        imp.nav.set_orientation(gtk::Orientation::Horizontal);
+        imp.nav.add_css_class("linked");
+        let all = [
+            (
+                "go-previous-symbolic",
+                "Back (right click, Alt+B)",
+                input::KEYCODE_BACK,
+            ),
+            (
+                "go-home-symbolic",
+                "Home (middle click, Alt+H)",
+                input::KEYCODE_HOME,
+            ),
+            (
+                "view-grid-symbolic",
+                "Recent apps (Alt+S)",
+                input::KEYCODE_APP_SWITCH,
+            ),
+        ];
+        // Home and Recents belong to the phone's own screen.
+        let count = if app.is_some() { 1 } else { all.len() };
+        for (icon, tooltip, keycode) in all.into_iter().take(count) {
+            let b = gtk::Button::from_icon_name(icon);
+            b.set_tooltip_text(Some(tooltip));
+            b.set_focus_on_click(false);
+            let win = self.clone();
+            b.connect_clicked(move |_| {
+                win.click_key(keycode);
+                win.imp().picture.grab_focus();
+            });
+            imp.nav.append(&b);
+        }
+        header.pack_start(&imp.nav);
+        if let Some(info) = &app {
+            let icon = gtk::Image::new();
+            icon.set_pixel_size(24);
+            if info.icon.is_empty() {
+                icon.set_icon_name(Some("application-x-executable-symbolic"));
+            } else {
+                icon.set_from_file(Some(&info.icon));
+            }
+            icon.set_margin_start(6);
+            header.pack_start(&icon);
+        }
+
+        let menu = gio::Menu::new();
+        let section = gio::Menu::new();
+        section.append(Some("Paste the clipboard"), Some("mirror.paste"));
+        section.append(
+            Some("Type the clipboard as text"),
+            Some("mirror.type-clipboard"),
+        );
+        menu.append_section(None, &section);
+        let section = gio::Menu::new();
+        if app.is_some() {
+            section.append(
+                Some("Open on the phone screen"),
+                Some("mirror.open-on-phone"),
+            );
+        }
+        section.append(
+            Some("Play phone audio on this PC"),
+            Some("mirror.phone-audio"),
+        );
+        menu.append_section(None, &section);
+        let section = gio::Menu::new();
+        if app.is_some() {
+            let sizes = gio::Menu::new();
+            for preset in SizePreset::ALL {
+                sizes.append(
+                    Some(preset.label()),
+                    Some(&format!("mirror.size::{}", preset.as_str())),
+                );
+            }
+            section.append_submenu(Some("Window size"), &sizes);
+        } else {
+            section.append(Some("Fit the window to the screen"), Some("mirror.fit"));
+        }
+        section.append(Some("Full screen"), Some("mirror.fullscreen"));
+        section.append(Some("Stay on top"), Some("mirror.keep-above"));
+        menu.append_section(None, &section);
+        let section = gio::Menu::new();
+        section.append(Some("Close"), Some("window.close"));
+        menu.append_section(None, &section);
+        let menu_button = gtk::MenuButton::builder()
+            .icon_name("open-menu-symbolic")
+            .tooltip_text("Menu")
+            .menu_model(&menu)
+            .build();
+        header.pack_end(&menu_button);
+
+        if app.is_some() {
+            // Typing into an app's own display is unreliable on some phones;
+            // pasting always works, so it gets a button.
+            imp.paste.set_icon_name("edit-paste-symbolic");
+            imp.paste.set_tooltip_text(Some(
+                "Paste this computer's clipboard into the app (Ctrl+V)",
+            ));
+            imp.paste.set_focus_on_click(false);
+            let win = self.clone();
+            imp.paste.connect_clicked(move |_| {
+                win.send_clipboard(true);
+                win.imp().picture.grab_focus();
+            });
+            header.pack_end(&imp.paste);
+            self.watch_size();
+        } else {
+            imp.screen_off.set_icon_name("display-brightness-symbolic");
+            imp.screen_off.set_tooltip_text(Some(
+                "Turn the phone's own screen off while it is shown here (Alt+O)",
+            ));
+            imp.screen_off.set_focus_on_click(false);
+            let win = self.clone();
+            imp.screen_off.connect_toggled(move |b| {
+                if !win.imp().updating.get() {
+                    win.set_screen_off(b.is_active());
+                }
+            });
+            header.pack_end(&imp.screen_off);
+        }
     }
 
     fn setup_actions(&self) {
@@ -380,6 +554,43 @@ impl MirrorWindow {
         add("paste", |w| w.send_clipboard(true));
         add("fit", Self::fit_window);
         add("fullscreen", Self::toggle_fullscreen);
+
+        let open_on_phone = gio::SimpleAction::new("open-on-phone", None);
+        let weak = self.downgrade();
+        open_on_phone.connect_activate(move |_, _| {
+            if let Some(w) = weak.upgrade() {
+                if let MirrorTarget::App(info) = w.target() {
+                    TetherApplication::default().start_app_on_phone(&w.device(), info);
+                }
+            }
+        });
+        group.add_action(&open_on_phone);
+        let _ = self.imp().open_on_phone.set(open_on_phone);
+
+        let size = gio::SimpleAction::new("size", Some(glib::VariantTy::STRING));
+        let weak = self.downgrade();
+        size.connect_activate(move |_, param| {
+            let preset = param
+                .and_then(|p| p.get::<String>())
+                .and_then(|s| SizePreset::parse(&s));
+            if let (Some(w), Some(preset)) = (weak.upgrade(), preset) {
+                w.apply_preset(preset);
+            }
+        });
+        group.add_action(&size);
+
+        let phone_audio = gio::SimpleAction::new_stateful("phone-audio", None, &false.to_variant());
+        let weak = self.downgrade();
+        phone_audio.connect_activate(move |action, _| {
+            let Some(w) = weak.upgrade() else { return };
+            let on = !action
+                .state()
+                .and_then(|s| s.get::<bool>())
+                .unwrap_or(false);
+            TetherApplication::default().set_phone_audio(&w.device(), on);
+        });
+        group.add_action(&phone_audio);
+        let _ = self.imp().phone_audio.set(phone_audio);
 
         let keep_above = gio::SimpleAction::new_stateful("keep-above", None, &false.to_variant());
         let weak = self.downgrade();
@@ -430,7 +641,9 @@ impl MirrorWindow {
             EnhancedState::NotSetUp | EnhancedState::Unavailable | EnhancedState::Unauthorized
         ));
         imp.stack.set_visible_child_name("ended");
-        imp.title.set_subtitle("");
+        if !self.is_app() {
+            imp.title.set_subtitle("");
+        }
         self.update_controls();
     }
 
@@ -440,8 +653,18 @@ impl MirrorWindow {
         let caps = EnhancedCaps::of(&self.device().snapshot());
         let running = imp.connection.borrow().is_some();
         imp.nav.set_sensitive(running && caps.input);
-        imp.screen_off.set_visible(caps.screen_off);
+        imp.paste.set_sensitive(running && caps.input);
+        imp.screen_off
+            .set_visible(caps.screen_off && !self.is_app());
         imp.screen_off.set_sensitive(running);
+        let d = self.device().snapshot();
+        if let Some(a) = imp.phone_audio.get() {
+            a.set_enabled(d.connected && crate::backend::apps::phone_audio_visible(&d));
+            a.set_state(&d.phone_audio.to_variant());
+        }
+        if let Some(a) = imp.open_on_phone.get() {
+            a.set_enabled(can_start_app(&d));
+        }
     }
 
     fn device_changed(&self) {
@@ -473,7 +696,8 @@ impl MirrorWindow {
         let session = imp.session.get();
         imp.closing.set(false);
         imp.banner.set_revealed(false);
-        self.show_busy("Opening the phone screen…");
+        let subject = self.subject();
+        self.show_busy(&format!("Opening {subject}…"));
 
         let app = TetherApplication::default();
         let d = self.device().snapshot();
@@ -483,15 +707,33 @@ impl MirrorWindow {
             self.show_ended(status.title, &status.description);
             return;
         }
+        if self.is_app() {
+            if let Err(block) = app_window_block(&d) {
+                let title = match block {
+                    AppWindowBlock::Unsupported => "Apps cannot open in windows on this phone",
+                    _ => "The phone screen is not ready",
+                };
+                self.show_ended(title, block.text());
+                return;
+            }
+        }
         let cfg = app.config();
-        let options = MirrorOptions {
-            screen_off: imp.want_screen_off.get(),
+        let mut options = MirrorOptions {
+            screen_off: imp.want_screen_off.get() && !self.is_app(),
             stay_awake: Some(true),
-            max_size: (cfg.mirror_max_size > 0).then_some(cfg.mirror_max_size),
+            max_size: (cfg.mirror_max_size > 0 && !self.is_app()).then_some(cfg.mirror_max_size),
             bitrate: (cfg.mirror_bitrate > 0).then_some(cfg.mirror_bitrate),
             codec: Some("h264".into()),
             ..Default::default()
         };
+        if let MirrorTarget::App(info) = self.target() {
+            let (w, h) = self.wanted_display_size();
+            imp.requested_size.set((w, h));
+            options.app = Some(info.package.clone());
+            options.width = Some(w);
+            options.height = Some(h);
+            options.dpi = Some(display_dpi(self.scale_factor()));
+        }
         #[cfg(feature = "mirror")]
         self.check_video_support();
 
@@ -512,7 +754,7 @@ impl MirrorWindow {
                 Ok(ok) => ok,
                 Err(e) => {
                     warn!(device = %device_id, "StartMirror failed: {e}");
-                    win.show_ended("Could not open the phone screen", &e.to_string());
+                    win.show_ended(&format!("Could not open {subject}"), &e.to_string());
                     return;
                 }
             };
@@ -522,8 +764,12 @@ impl MirrorWindow {
                 #[cfg(feature = "mirror")]
                 router: {
                     let tx = tx.clone();
+                    let backlog_tx = tx.clone();
                     VideoRouter::new(win.slot(), move |meta| {
                         let _ = tx.send_blocking(ConnEvent::Meta(*meta));
+                    })
+                    .on_backlog(move || {
+                        let _ = backlog_tx.send_blocking(ConnEvent::Backlog);
                     })
                 },
                 tx,
@@ -531,6 +777,7 @@ impl MirrorWindow {
             match MirrorConnection::open(fd, handler) {
                 Ok(conn) => {
                     *imp.connection.borrow_mut() = Some(conn);
+                    *imp.last_mirror_id.borrow_mut() = Some(mirror_id.clone());
                     *imp.mirror_id.borrow_mut() = Some(mirror_id);
                     imp.updating.set(true);
                     imp.screen_off.set_active(options.screen_off);
@@ -540,7 +787,7 @@ impl MirrorWindow {
                 }
                 Err(e) => {
                     let _ = backend.stop_mirror(&device_id, &mirror_id).await;
-                    win.show_ended("Could not open the phone screen", &e.to_string());
+                    win.show_ended(&format!("Could not open {subject}"), &e.to_string());
                     return;
                 }
             }
@@ -550,6 +797,7 @@ impl MirrorWindow {
                 }
                 match event {
                     ConnEvent::Meta(meta) => win.on_meta(&meta),
+                    ConnEvent::Backlog => win.request_keyframe(),
                     ConnEvent::Ended(text) => {
                         win.on_ended(&text);
                         break;
@@ -608,7 +856,13 @@ impl MirrorWindow {
         self.build_pipeline();
         #[cfg(not(feature = "mirror"))]
         imp.stack.set_visible_child_name("video");
-        if previous != (meta.width, meta.height) && !self.is_fullscreen() && !self.is_maximized() {
+        // An app's display follows the window; the phone's screen is the
+        // other way round: the window follows the stream.
+        if !self.is_app()
+            && previous != (meta.width, meta.height)
+            && !self.is_fullscreen()
+            && !self.is_maximized()
+        {
             // After this cycle, so a window that is just being mapped has
             // its real chrome height and takes the new size.
             let weak = self.downgrade();
@@ -629,15 +883,183 @@ impl MirrorWindow {
             return;
         }
         self.stop_session();
-        self.show_ended("The phone screen stopped", text);
+        if !self.is_app() {
+            self.show_ended("The phone screen stopped", text);
+            return;
+        }
+        // The app may just have been closed on the phone: the signal that
+        // says so can arrive a moment after the connection ends.
+        self.show_busy("");
+        let session = imp.session.get();
+        let win = self.clone();
+        let text = text.to_owned();
+        glib::timeout_add_local_once(APP_CLOSED_GRACE, move || {
+            let imp = win.imp();
+            if !imp.closing.get() && imp.session.get() == session {
+                win.show_ended(&format!("{} stopped", win.subject()), &text);
+            }
+        });
     }
 
     /// `MirrorEnded(id, reason)` from the daemon.
     pub fn mirror_ended(&self, mirror_id: &str, reason: &str) {
-        if self.imp().mirror_id.borrow().as_deref() != Some(mirror_id) {
+        let imp = self.imp();
+        let code = reason.split(':').next().unwrap_or_default().trim();
+        if self.is_app()
+            && code == "app_closed"
+            && imp.last_mirror_id.borrow().as_deref() == Some(mirror_id)
+        {
+            // Closed on the phone: nothing to explain.
+            debug!(mirror = mirror_id, "app closed on the phone");
+            self.close();
+            return;
+        }
+        if imp.mirror_id.borrow().as_deref() != Some(mirror_id) {
             return;
         }
         self.on_ended(&mirror_end_text(reason));
+    }
+
+    /// Ask the phone for a key frame (decoder fallback, backlog flush).
+    fn request_keyframe(&self) {
+        let Some(mirror_id) = self.imp().mirror_id.borrow().clone() else {
+            return;
+        };
+        let backend = TetherApplication::default().backend();
+        let device_id = self.device().id();
+        glib::spawn_future_local(async move {
+            let config = MirrorConfig {
+                request_keyframe: true,
+                ..Default::default()
+            };
+            if let Err(e) = backend
+                .configure_mirror(&device_id, &mirror_id, config)
+                .await
+            {
+                debug!("key frame request failed: {e}");
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // App windows: the phone's virtual display follows the window size
+    // ---------------------------------------------------------------------
+
+    /// Logical size of the video area: the picture once it is laid out, else
+    /// the window's default size minus the header bar.
+    fn content_size(&self) -> (i32, i32) {
+        let imp = self.imp();
+        if imp.stack.width() > 0 && imp.stack.height() > 0 {
+            (imp.stack.width(), imp.stack.height())
+        } else {
+            let (w, h) = self.default_size();
+            (w, h - HEADER_HEIGHT)
+        }
+    }
+
+    /// The display size (device pixels) that fits the window right now.
+    fn wanted_display_size(&self) -> (u32, u32) {
+        let (w, h) = self.content_size();
+        display_size(w, h, self.scale_factor())
+    }
+
+    /// Follow the window size: when it has been stable for a moment, resize
+    /// the app's display to match and remember the size for this app.
+    fn watch_size(&self) {
+        for prop in [
+            "default-width",
+            "default-height",
+            "maximized",
+            "fullscreened",
+        ] {
+            let weak = self.downgrade();
+            self.connect_notify_local(Some(prop), move |_, _| {
+                if let Some(w) = weak.upgrade() {
+                    w.schedule_resize();
+                }
+            });
+        }
+    }
+
+    fn schedule_resize(&self) {
+        let imp = self.imp();
+        let generation = imp.resize_generation.get().wrapping_add(1);
+        imp.resize_generation.set(generation);
+        let weak = self.downgrade();
+        glib::timeout_add_local_once(RESIZE_DEBOUNCE, move || {
+            if let Some(w) = weak.upgrade() {
+                if w.imp().resize_generation.get() == generation {
+                    w.apply_resize();
+                }
+            }
+        });
+    }
+
+    /// `ConfigureMirror{width, height}` if the window settled on a new size.
+    /// Until the new `MirrorMeta` arrives the old picture stays letterboxed.
+    fn apply_resize(&self) {
+        let imp = self.imp();
+        let MirrorTarget::App(info) = self.target() else {
+            return;
+        };
+        if imp.closing.get() {
+            return;
+        }
+        if !self.is_maximized() && !self.is_fullscreen() {
+            let (w, h) = self.content_size();
+            let package = info.package.clone();
+            TetherApplication::default().update_config(|c| {
+                c.app_sizes.insert(package, (w, h));
+            });
+        }
+        let Some(mirror_id) = imp.mirror_id.borrow().clone() else {
+            return;
+        };
+        let (w, h) = self.wanted_display_size();
+        if imp.requested_size.get() == (w, h) {
+            return;
+        }
+        imp.requested_size.set((w, h));
+        debug!(width = w, height = h, "resizing the app's display");
+        let backend = TetherApplication::default().backend();
+        let device_id = self.device().id();
+        let win = self.clone();
+        glib::spawn_future_local(async move {
+            let config = MirrorConfig {
+                width: Some(w),
+                height: Some(h),
+                ..Default::default()
+            };
+            if let Err(e) = backend
+                .configure_mirror(&device_id, &mirror_id, config)
+                .await
+            {
+                // Keep showing the old size, letterboxed.
+                debug!("resize failed: {e}");
+                win.imp().requested_size.set((0, 0));
+            }
+        });
+    }
+
+    /// "Phone / Tablet / Wide" from the menu.
+    fn apply_preset(&self, preset: SizePreset) {
+        if self.is_fullscreen() {
+            self.unfullscreen();
+        }
+        if self.is_maximized() {
+            self.unmaximize();
+        }
+        let (w, h) = preset.size();
+        let (mw, mh) = self.monitor_size();
+        let (w, h) = clamp_content_size(w, h, mw, mh);
+        let imp = self.imp();
+        let chrome = if imp.stack.height() > 0 && self.height() > imp.stack.height() {
+            self.height() - imp.stack.height()
+        } else {
+            HEADER_HEIGHT
+        };
+        self.set_default_size(w, h + chrome);
+        self.schedule_resize();
     }
 
     fn set_screen_off(&self, off: bool) {
@@ -734,8 +1156,13 @@ impl MirrorWindow {
                         }
                     });
                 }
-                imp.title
-                    .set_subtitle(&format!("{} × {}", imp.frame.get().0, imp.frame.get().1));
+                if !self.is_app() {
+                    imp.title.set_subtitle(&format!(
+                        "{} × {}",
+                        imp.frame.get().0,
+                        imp.frame.get().1
+                    ));
+                }
                 let weak = self.downgrade();
                 let decoder = p.decoder().to_owned();
                 let watch = p.bus().add_watch_local(move |_, msg| {
@@ -787,23 +1214,7 @@ impl MirrorWindow {
         warn!(decoder, "video decoder failed: {error}");
         imp.failed_decoders.borrow_mut().push(decoder.to_owned());
         self.build_pipeline();
-        let Some(mirror_id) = imp.mirror_id.borrow().clone() else {
-            return;
-        };
-        let backend = TetherApplication::default().backend();
-        let device_id = self.device().id();
-        glib::spawn_future_local(async move {
-            let config = MirrorConfig {
-                request_keyframe: true,
-                ..Default::default()
-            };
-            if let Err(e) = backend
-                .configure_mirror(&device_id, &mirror_id, config)
-                .await
-            {
-                debug!("key frame request failed: {e}");
-            }
-        });
+        self.request_keyframe();
     }
 
     // ---------------------------------------------------------------------
@@ -823,14 +1234,7 @@ impl MirrorWindow {
         if self.is_maximized() {
             self.unmaximize();
         }
-        let display = gtk::prelude::WidgetExt::display(self);
-        let monitor = self
-            .surface()
-            .and_then(|s| display.monitor_at_surface(&s))
-            .or_else(|| display.monitors().item(0).and_downcast::<gdk::Monitor>());
-        let (mw, mh) = monitor
-            .map(|m| (m.geometry().width(), m.geometry().height()))
-            .unwrap_or((1280, 800));
+        let (mw, mh) = self.monitor_size();
         // The header bar and the banner sit above the video.
         let chrome = if imp.stack.height() > 0 && self.height() > imp.stack.height() {
             self.height() - imp.stack.height()
@@ -945,7 +1349,11 @@ impl MirrorWindow {
             Shortcut::Paste => self.send_clipboard(true),
             Shortcut::TypeClipboard => self.send_clipboard(false),
             Shortcut::Fullscreen => self.toggle_fullscreen(),
-            Shortcut::Key(keycode) => self.click_key(keycode),
+            Shortcut::Key(keycode) => {
+                if !self.is_app() || input::allowed_in_app_window(keycode) {
+                    self.click_key(keycode);
+                }
+            }
             Shortcut::ToggleScreenOff => {
                 let b = &self.imp().screen_off;
                 if b.is_visible() && b.is_sensitive() {
@@ -1089,7 +1497,9 @@ impl MirrorWindow {
             }
             if let Some(keycode) = input::button_keycode(gesture.current_button()) {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
-                w.click_key(keycode);
+                if !w.is_app() || input::allowed_in_app_window(keycode) {
+                    w.click_key(keycode);
+                }
             }
         });
         picture.add_controller(click);
@@ -1147,7 +1557,7 @@ impl MirrorWindow {
             self.run_shortcut(shortcut);
             return glib::Propagation::Stop;
         }
-        if !self.can_input() {
+        if !self.can_input() || input::is_shortcut_modifier(keyval) {
             return glib::Propagation::Proceed;
         }
         let imp = self.imp();

@@ -360,6 +360,8 @@ pub struct MirrorInfo {
     pub kind: String,
     pub package: String,
     pub screen_off: bool,
+    /// The Android display being shown (0 = the phone's own screen).
+    pub display_id: u32,
 }
 
 /// `StartMirror` options. `None` = leave to the daemon/helper default.
@@ -375,6 +377,13 @@ pub struct MirrorOptions {
     pub bitrate: Option<u32>,
     /// `h264`.
     pub codec: Option<String>,
+    /// Package to open in its own virtual display (app mirror, M4.2).
+    pub app: Option<String>,
+    /// Size of that display in pixels.
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    /// Density of that display; `None` = derived from the phone.
+    pub dpi: Option<u32>,
 }
 
 /// `ConfigureMirror` options; unset fields are left unchanged.
@@ -384,6 +393,9 @@ pub struct MirrorConfig {
     pub bitrate: Option<u32>,
     pub max_size: Option<u32>,
     pub request_keyframe: bool,
+    /// Resize an app mirror's display (both or neither).
+    pub width: Option<u32>,
+    pub height: Option<u32>,
 }
 
 /// Human text for a `MirrorEnded` reason.
@@ -395,6 +407,8 @@ pub fn mirror_end_text(reason: &str) -> String {
         "display_removed" => "The display that was shown is gone.".to_owned(),
         "socket_closed" | "closed" => "The connection to the phone was lost.".to_owned(),
         "helper_exited" => "Tether's helper on the phone stopped.".to_owned(),
+        "app_closed" => "The app was closed on the phone.".to_owned(),
+        "busy" => "The phone screen is already shown somewhere else.".to_owned(),
         _ => format!("The phone screen stopped: {}", reason.trim()),
     }
 }

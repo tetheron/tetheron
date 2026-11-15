@@ -125,3 +125,70 @@ pub fn set_keep_above(window: &gtk::Window, above: bool) {
         if above { "add,above" } else { "remove,above" }.into(),
     ]]);
 }
+
+#[repr(C)]
+struct XClassHint {
+    res_name: *mut std::os::raw::c_char,
+    res_class: *mut std::os::raw::c_char,
+}
+
+extern "C" {
+    // gdk/x11/gdkx11display.h; exported by libgtk-4.so.1.
+    fn gdk_x11_display_get_xdisplay(
+        display: *mut gtk::gdk::ffi::GdkDisplay,
+    ) -> *mut std::ffi::c_void;
+    // gdk/wayland/gdkwaylandtoplevel.h; exported by libgtk-4.so.1.
+    fn gdk_wayland_toplevel_set_application_id(
+        toplevel: *mut gtk::gdk::ffi::GdkSurface,
+        application_id: *const std::os::raw::c_char,
+    );
+}
+
+#[link(name = "X11")]
+extern "C" {
+    fn XSetClassHint(
+        display: *mut std::ffi::c_void,
+        window: std::os::raw::c_ulong,
+        hints: *mut XClassHint,
+    ) -> std::os::raw::c_int;
+}
+
+/// Give one window its own class (X11 `WM_CLASS`, Wayland application id),
+/// so docks and task switchers group it apart from the Tether window and
+/// match it with a launcher whose `StartupWMClass` is `class`. GTK 4 has no
+/// API for this; call it once the window is realised. Does nothing on other
+/// backends.
+pub fn set_window_class(window: &gtk::Window, class: &str) {
+    let Ok(c_class) = std::ffi::CString::new(class) else {
+        return;
+    };
+    let Some(surface) = window.surface() else {
+        return;
+    };
+    if let Some(id) = xid(window) {
+        let display = gtk::prelude::WidgetExt::display(window);
+        // SAFETY: the display is a GdkX11Display (the surface is an X11
+        // surface, checked by `xid`); Xlib copies the strings.
+        unsafe {
+            let xdisplay = gdk_x11_display_get_xdisplay(display.to_glib_none().0);
+            if !xdisplay.is_null() {
+                let mut hint = XClassHint {
+                    res_name: c_class.as_ptr() as *mut _,
+                    res_class: c_class.as_ptr() as *mut _,
+                };
+                XSetClassHint(xdisplay, id as std::os::raw::c_ulong, &mut hint);
+            }
+        }
+        return;
+    }
+    let is_wayland_toplevel =
+        glib::Type::from_name("GdkWaylandToplevel").is_some_and(|t| surface.type_().is_a(t));
+    if is_wayland_toplevel {
+        // SAFETY: `surface` is a live GdkWaylandToplevel (checked above);
+        // GDK copies the string.
+        unsafe {
+            gdk_wayland_toplevel_set_application_id(surface.to_glib_none().0, c_class.as_ptr());
+        }
+        debug!(class, "set the Wayland application id of a window");
+    }
+}

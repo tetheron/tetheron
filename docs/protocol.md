@@ -482,6 +482,28 @@ sleeping while mirroring.
   capture at a time. Sources and their abilities: `OUTPUT` (`audio.output`),
   `PLAYBACK` (`audio.playback`), `PLAYBACK_DUP` (`audio.playback_dup`).
 
+Helper behaviour for M4.2 (verified on a Galaxy A55, Android 16):
+
+- An app display is created without system decorations and with IME policy
+  `HIDE`: the phone's soft keyboard does not show for a focused field there;
+  the PC keyboard types. The window must supply Back.
+- The display size equals the encoded size (rounded to the encoder's
+  alignment). `dpi = 0` at start derives from the main display; `dpi = 0`
+  in a resize keeps the density, so a larger window shows more.
+- `app_closed` means "no visible task on the display for about 1.5 s"; it
+  also fires when the phone user swipes the app out of Recents. Apps opened
+  on a virtual display are listed in the phone's Recents.
+- Key events, `InputText` and the paste fallback into app displays were
+  reliable on the A55 (15/15, 15/15, 6/6); no UHID path exists.
+- `PLAYBACK` and `PLAYBACK_DUP` take media, game, navigation, sonification,
+  accessibility and assistant audio. Ringtones, alarms, notification sounds
+  and voice calls stay on the phone. `OUTPUT` takes everything.
+- `AudioEnded` is sent for every started capture, also after `AudioStop`.
+  Packets are 20 ms Opus at 48 kHz stereo; the config packet is `OpusHead`.
+- Limits: eight mirrors, display sides 64 to 4096, one audio capture.
+- `screen_off`, `stay_awake` and `show_touches` are counted per mirror and
+  restored when the last mirror that asked for them ends.
+
 Helper behaviour worth knowing (M4.1, verified on a Galaxy A55, Android 16):
 
 - Start to `ShellHello` takes 1–2 s. The helper dials the MIRROR connection

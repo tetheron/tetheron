@@ -8,7 +8,9 @@ pairing (QR fast path or 6-digit SAS), and handles messages, photos, files,
 media, clipboard and (Milestone 3) calls: incoming-call banner, in-call window,
 dialer, call log and Bluetooth call-audio setup, and (Milestone 4.1) the
 enhanced tier: a set-up wizard for the developer connection and a window that
-shows and controls the phone's screen. It talks **only** to the daemon over the
+shows and controls the phone's screen, and (Milestone 4.2) an Apps tab that
+opens phone apps in their own resizable windows, "Pin to desktop" launcher
+entries and a switch that plays the phone's audio on the PC. It talks **only** to the daemon over the
 session D-Bus API in [`docs/dbus-api.md`](../../../docs/dbus-api.md); it has no
 dependency on `tether-core` (it uses `tether-proto` for the mirror connection's
 `MirrorMeta` and `InputEvent` messages).
@@ -31,6 +33,7 @@ cargo run -p tether-gtk --features mock -- --mock --mirror 5b7a   # only the moc
 | `--background` | Do not show the window on first activation; hold the process alive (tray). Used by the autostart entry. |
 | `--mirror <device id>` | Open the phone-screen window of that device (a unique prefix of the id is enough). If Tether is already running, the running instance opens the window (app action `app.mirror`, parameter `(sb)`); otherwise only the mirror window is shown. `tether-cli mirror <id>` runs this. |
 | `--screen-off` | With `--mirror`: start with the phone's own screen turned off. |
+| `--app <device id> <package>` | Open one phone app in its own window (id prefix accepted). Forwarded to a running instance through the app action `app.open-app`, parameter `(ss)`; otherwise only that window is shown. Pinned launcher entries and `tether-cli app` run this. |
 
 Enhanced tier in the mock: the phone starts `ready` over Wi-Fi with the abilities
 `mirror.main`, `mirror.input`, `mirror.screen_off`, `clipboard`, `grants`; the
@@ -40,6 +43,17 @@ input record it receives (`RUST_LOG=tether=debug`). Pairing is scripted (waiting
 7 s or until a code is entered → pairing → connecting → linking → done; code
 `000000` fails), grants can be applied (`sensitive_notifications` always
 refuses, to show a failure), `Restart` ends running mirrors.
+
+Apps and phone audio in the mock (M4.2): 26 launchable apps with generated
+icons (one without, 9 preinstalled); an app window streams the portrait or the
+landscape clip depending on the requested display size and restarts with a new
+`MirrorMeta` when the window is resized across that boundary (the clips have a
+fixed size, so the picture is letterboxed); pressing Back in an app window
+"closes the app" (`MirrorEnded(app_closed)`); the phone screen and several app
+windows run side by side. Phone audio goes `starting` → `playing` (`output`).
+Knobs: `TETHER_MOCK_APPS=empty|error`, `TETHER_MOCK_AUDIO=unsupported|error|playback|playback_dup`.
+Set `XDG_DATA_HOME` and `XDG_CONFIG_HOME` to scratch directories when trying
+"Pin to desktop" so the mock does not write launcher entries into your own.
 
 Mock environment knobs (handy for screenshots): `TETHER_MOCK_BT=off|unavailable|unpaired|paired|connected`
 (initial `BtState`, default `unpaired`), `TETHER_MOCK_ENHANCED=<EnhancedState>` (initial state of
@@ -94,13 +108,19 @@ crates/tether-gtk/
     ├── enhance/              M4.1 enhanced tier: EnhanceUi (mod.rs, one wizard per device, routes AdbPairingChanged),
     │                         status_row.rs ("Phone screen" row: state text + action), wizard.rs (intro → phone →
     │                         pair by QR/code or USB → progress → permissions → done)
-    ├── mirror/               M4.1 phone screen: MirrorUi (mod.rs), window.rs (header bar, input controllers, session),
+    ├── apps/                 M4.2: `--app` command-line parsing (mod.rs), pin.rs ("Pin to desktop": .desktop entry
+    │                         content, names, icon copy, pinned state from the files)
+    ├── mirror/               M4.1 phone screen and M4.2 app windows: MirrorUi (mod.rs, one window per device and
+    │                         target), window.rs (MirrorTarget::Screen | App; header bar, input controllers, session,
+    │                         resize → ConfigureMirror),
     │                         framing.rs (MIRROR records, config merging, Annex-B), input.rs (letterbox, key tables,
     │                         shortcuts), session.rs (reader/writer threads on the fd), pipeline.rs (feature `mirror`:
     │                         decoder choice, appsrc → gtk4paintablesink), clips.rs (embedded test clips)
     ├── backend/
     │   ├── mod.rs            Backend trait + typed models for every M1–M4 D-Bus member, BackendEvent
     │   ├── calls.rs          M3 call types (Call, CallLogEntry, BtState, …) + merge/timer/gating helpers
+    │   ├── apps.rs           M4.2 types (AppInfo, PhoneAudioState, SizePreset) + launcher order/search, display
+    │   │                     sizes, app-window gating, phone-audio wording
     │   ├── enhance.rs        M4 types (EnhancedState, AdbState, grants, mirror options) + state → text/action mapping,
     │   │                     adb QR payload and pairing-code checks
     │   ├── dbus.rs           zbus proxies (Daemon1, Device1), dict converters, per-device signal dispatch
@@ -108,7 +128,8 @@ crates/tether-gtk/
     │   └── mock_data.rs      deterministic fake contacts/threads/photos + cairo→PNG rendering
     ├── models/               DeviceObject (+typed signals), Conversation/Transfer/MediaItem/Notification/CallLog objects
     ├── widgets/
-    │   ├── device_page.rs    AdwViewStack Overview/Messages/Calls/Photos/Files, switcher ↔ bottom bar, call banner, file drop target
+    │   ├── device_page.rs    AdwViewStack Overview/Messages/Calls/Apps/Photos/Files, switcher ↔ bottom bar, call banner, file drop target
+    │   ├── apps_view.rs      Apps tab: search, system-apps toggle, launcher grid, context menu, set-up banner
     │   ├── calls_view.rs     Calls tab: Bluetooth status, call log (day headers, infinite scroll), dialer; Recents/Keypad toggle when narrow
     │   ├── dialer.rs, call_log_row.rs, bt_status_row.rs
     │   ├── overview_page.rs  status header (battery, SIM, Wi-Fi), pairing card, phone controls, notifications
@@ -203,7 +224,9 @@ crates/tether-gtk/
   `v4l2slh264dec`, `avdec_h264` (`max-threads=1`), `openh264dec`; the choice is
   logged (`video decoder selected`). A decoder that errors while running is
   skipped, the next one takes over and a key frame is requested
-  (`ConfigureMirror{request_keyframe}`). The "connecting" placeholder stays
+  (`ConfigureMirror{request_keyframe}`). If more than 30 encoded frames stay
+  queued in front of the decoder for over 1.5 s, the pipeline is flushed and a
+  key frame requested, instead of showing an ever older picture. The "connecting" placeholder stays
   until the first decoded frame; the window resizes to the frame's aspect
   ratio on every `MirrorMeta` and letterboxes otherwise. Input: left
   click/drag = touch (pointer 0), right click = Back, middle = Home, wheel =
@@ -211,15 +234,61 @@ crates/tether-gtk/
   and non-printing keys = Android key codes with meta state, everything else =
   text committed by the input method (`InputText`), Ctrl+V = `InputPaste` of
   the desktop clipboard, Ctrl+Shift+V types it, Alt+H/B/S/M/P = Home / Back /
-  Recents / Menu / Power, Alt+Up/Down = volume, Alt+O = screen off, Alt+W =
+  Recents / Menu / Power (left Alt itself is not sent), Alt+Up/Down = volume, Alt+O = screen off, Alt+W =
   fit window, F11 or Alt+F = full screen. Coordinates are frame pixels of the
   latest `MirrorMeta`, sent with `frame_w`/`frame_h`; everything that is down
   is released on focus loss and on rotation. The window ends on `MirrorEnded`
   or end-of-file with a *Reconnect* button. "Stay on top" needs X11 and
   `wmctrl` (disabled on Wayland).
-* **Settings.** UI-only settings (`show_tray`, window geometry, and for the
+* **Apps (M4.2).** The Apps tab shows for paired devices with the `apps`
+  capability. `GetApps` is fetched when the tab is first shown and on
+  `AppsChanged`; when only icon paths changed the tiles' images are swapped in
+  place (no rebuild, no scroll jump). Order (`backend::apps::launcher_order`):
+  pinned, recently opened (per device, in `gtk.toml`), other apps by label,
+  system apps last and only with the "System apps" toggle or a search. A click
+  opens the app's window; the context menu (right click, long press, Menu key)
+  has *Open in a window*, *Open on the phone screen* (`StartApp`, needs
+  `apps.start`) and *Pin to desktop* / *Unpin*. Opening a window needs
+  `EnhancedState = ready` with `display.new` and `mirror.input`; otherwise a
+  banner (and a toast on click) explains and offers the set-up wizard.
+* **App windows.** `MirrorWindow` with `MirrorTarget::App`: `StartMirror{app,
+  width, height, dpi}`, the app's label and icon in the header bar, Back, a
+  Paste button (typing into a secondary display is unreliable on some phones;
+  Ctrl+V / `InputPaste` always works) and a menu (paste, type clipboard, open
+  on the phone screen, phone audio, window size Phone / Tablet / Wide, full
+  screen, stay on top, close). No Home / Recents / screen-off, and those keys
+  are not sent. The display is the video area in device pixels (logical size ×
+  scale factor, even, clamped to 320…3840) at `dpi = 160 × scale`, so one
+  Android dp is one desktop pixel. Resizing the window is debounced (350 ms)
+  into `ConfigureMirror{width, height}`; the old picture stays letterboxed
+  until the new `MirrorMeta` arrives. The last content size is stored per
+  package (`app_sizes` in `gtk.toml`); the default is 450 × 800.
+  `MirrorEnded(app_closed)` closes the window without comment (also when the
+  connection ended first: the reconnect page waits 500 ms for it); other
+  reasons show the reconnect page. One window per (device, package); opening
+  again presents it. Each app window gets its own window class
+  `tether-<device8>-<package>` (X11 `WM_CLASS` through `XSetClassHint`,
+  Wayland application id through `gdk_wayland_toplevel_set_application_id`;
+  GTK 4 has no API for either), matching the launcher's `StartupWMClass`.
+* **Pin to desktop.** `apps/pin.rs` writes
+  `$XDG_DATA_HOME/applications/tether-<device8>-<package>.desktop` (Name = app
+  label, Comment "On <phone>", `Exec=tether --app <device id> <package>`,
+  Icon = absolute path of a copy under
+  `$XDG_DATA_HOME/icons/hicolor/128x128/apps/`, `Categories=Utility;`,
+  `StartupWMClass`, `X-Tether-Device`, `X-Tether-Package`). The file is the
+  pinned state; Unpin removes it and the icon. Labels are escaped and package
+  names validated before they reach the file or a command line. A development
+  binary pins itself by absolute path (plus `--mock` in mock mode).
+* **Phone audio.** A switch row "Play phone audio on this PC" under the phone
+  screen row and a checkable menu entry in every mirror/app window write the
+  `PhoneAudio` property; the subtitle follows `PhoneAudioState` /
+  `PhoneAudioDetail` (`backend::apps::phone_audio_text`): the daemon's detail
+  while switched on but not playing, "the phone itself is silent" for the
+  `output` / `playback` sources, plain words for `unsupported` and `error`.
+* **Settings.** UI-only settings (`show_tray`, window geometry, for the
   phone screen `mirror_screen_off`, `mirror_software_decoding`,
-  `mirror_max_size`, `mirror_bitrate`) live in
+  `mirror_max_size`, `mirror_bitrate`, and for apps `app_sizes`, `app_recents`,
+  `apps_show_system`) live in
   `$XDG_CONFIG_HOME/tether/gtk.toml`; no GSettings schema is needed.
   "Start Tether in background at login" writes
   `$XDG_CONFIG_HOME/autostart/org.tether.Tether.desktop` with
@@ -250,7 +319,12 @@ socket pair, `EnhancedState` → text/action, adb QR payload and pairing-code
 checks, grant texts, the mock's pairing script, grants and fake screen, and
 (feature `mirror`) real decodes of the embedded clips through socket → reader →
 `VideoRouter` → `avdec_h264` / `openh264dec` / `nvh264dec` (each skipped when not
-installed), including the rotation to a new stream size.
+installed), including the rotation to a new stream size. Milestone 4.2 adds:
+launcher order and search, package-name validation, display sizes and presets,
+app-window gating, phone-audio wording, `--app` argument parsing, the launcher
+entry's exact content, escaping of hostile labels, `Exec` quoting, pin/unpin on
+disk, the backlog rule of the decoder feed, and the mock's app list, app
+mirror (resize → new `MirrorMeta`, `app_closed`) and phone-audio states.
 The UI itself is exercised with `--mock`; the window is adaptive down to
 360 px (the split view collapses below 640 px).
 

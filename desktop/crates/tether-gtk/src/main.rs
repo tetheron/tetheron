@@ -8,9 +8,12 @@
 //! tether --mirror <device id> [--screen-off]
 //!                        open the phone-screen window of a device (in the
 //!                        running app if there is one)
+//! tether --app <device id> <package>
+//!                        open one phone app in its own window (likewise)
 //! ```
 
 mod application;
+mod apps;
 mod backend;
 mod calls;
 mod clipboard;
@@ -62,7 +65,17 @@ fn main() -> glib::ExitCode {
     glib::set_application_name("Tether");
     glib::set_prgname(Some("tether"));
 
-    let mock = std::env::args().skip(1).any(|a| a == "--mock");
-    let app = application::TetherApplication::new(mock);
-    app.run()
+    let mut args: Vec<String> = std::env::args().collect();
+    let mock = args.iter().skip(1).any(|a| a == "--mock");
+    // `--app <device> <package>` takes two values, which GLib's option
+    // parser cannot express: take it out first.
+    let launch = match apps::take_app_launch(&mut args) {
+        Ok(launch) => launch,
+        Err(usage) => {
+            eprintln!("tether: {usage}");
+            return glib::ExitCode::from(2);
+        }
+    };
+    let app = application::TetherApplication::new(mock, launch);
+    app.run_with_args(&args)
 }

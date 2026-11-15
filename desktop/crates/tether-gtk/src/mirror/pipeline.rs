@@ -368,6 +368,13 @@ pub struct VideoRouter {
     /// Called for every `MirrorMeta`; must arrange for a new pipeline to be
     /// put into the slot (directly, or by asking the main thread).
     on_meta: Box<dyn FnMut(&MirrorMeta) + Send>,
+    /// Called after a backlog was flushed: someone should ask the phone for
+    /// a key frame.
+    on_backlog: Option<Box<dyn FnMut() + Send>>,
+    /// Since when the queue in front of the decoder has been too long.
+    backlog_since: Option<std::time::Instant>,
+    /// Frames were thrown away because there was no pipeline to feed.
+    dropped: bool,
     pushed: u64,
 }
 
@@ -375,6 +382,11 @@ impl VideoRouter {
     /// How long the reader waits for the main thread to build a pipeline
     /// before it carries on (frames are then dropped until one appears).
     const BUILD_TIMEOUT: Duration = Duration::from_secs(5);
+    /// Encoded frames queued in front of the decoder before they are flushed
+    /// when they stay there…
+    const BACKLOG_MAX: u64 = 30;
+    /// …for this long.
+    const BACKLOG_PATIENCE: Duration = Duration::from_millis(1500);
 
     pub fn new(slot: Arc<FeederSlot>, on_meta: impl FnMut(&MirrorMeta) + Send + 'static) -> Self {
         Self {
@@ -382,7 +394,33 @@ impl VideoRouter {
             assembler: AccessUnitAssembler::new(),
             generation: 0,
             on_meta: Box::new(on_meta),
+            on_backlog: None,
+            backlog_since: None,
+            dropped: false,
             pushed: 0,
+        }
+    }
+
+    /// What to do after encoded frames piled up in front of the decoder and
+    /// were thrown away (typically: `ConfigureMirror{request_keyframe}`).
+    pub fn on_backlog(mut self, f: impl FnMut() + Send + 'static) -> Self {
+        self.on_backlog = Some(Box::new(f));
+        self
+    }
+
+    /// Has the queue been longer than [`Self::BACKLOG_MAX`] for longer than
+    /// [`Self::BACKLOG_PATIENCE`]?
+    fn backlogged(&mut self, queued: u64, now: std::time::Instant) -> bool {
+        if queued <= Self::BACKLOG_MAX {
+            self.backlog_since = None;
+            return false;
+        }
+        match self.backlog_since {
+            Some(since) => now.duration_since(since) > Self::BACKLOG_PATIENCE,
+            None => {
+                self.backlog_since = Some(now);
+                false
+            }
         }
     }
 
@@ -411,8 +449,37 @@ impl VideoRouter {
         let Some(appsrc) = appsrc else {
             // Nothing to decode with; make sure decoding resumes on a key frame.
             self.assembler.restart();
+            self.dropped = true;
             return;
         };
+        if std::mem::take(&mut self.dropped) {
+            // Frames were lost while there was no pipeline (it took too long
+            // to build). A phone sends key frames only on request.
+            self.assembler.restart();
+            if let Some(f) = self.on_backlog.as_mut() {
+                f();
+            }
+            return;
+        }
+        // The decoder cannot keep up (or stalled): what is queued is already
+        // late. Throw it away and start again from a fresh key frame instead
+        // of showing an ever older picture.
+        // A short burst (the frames that arrived while the pipeline was
+        // being built) is fine.
+        if self.backlogged(appsrc.current_level_buffers(), std::time::Instant::now()) {
+            self.backlog_since = None;
+            warn!(
+                queued = appsrc.current_level_buffers(),
+                "video backlog: flushing and asking for a key frame"
+            );
+            let _ = appsrc.send_event(gst::event::FlushStart::new());
+            let _ = appsrc.send_event(gst::event::FlushStop::new(true));
+            self.assembler.restart();
+            if let Some(f) = self.on_backlog.as_mut() {
+                f();
+            }
+            return;
+        }
         let buffer = gst::Buffer::from_mut_slice(unit.data);
         match appsrc.push_buffer(buffer) {
             Ok(_) => {
@@ -444,6 +511,22 @@ mod tests {
     use std::ops::ControlFlow;
     use std::os::unix::net::UnixStream;
     use std::time::Instant;
+
+    #[test]
+    fn backlog_needs_to_persist() {
+        let mut r = VideoRouter::new(FeederSlot::new(), |_| {});
+        let t0 = Instant::now();
+        assert!(!r.backlogged(10, t0));
+        // A burst is tolerated…
+        assert!(!r.backlogged(200, t0));
+        assert!(!r.backlogged(120, t0 + Duration::from_millis(800)));
+        // …and forgotten once the decoder caught up.
+        assert!(!r.backlogged(5, t0 + Duration::from_millis(900)));
+        assert!(!r.backlogged(40, t0 + Duration::from_millis(1000)));
+        assert!(!r.backlogged(40, t0 + Duration::from_millis(2400)));
+        // Still behind after the patience ran out.
+        assert!(r.backlogged(40, t0 + Duration::from_millis(2600)));
+    }
 
     #[test]
     fn decoder_order_rules() {

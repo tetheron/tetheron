@@ -27,11 +27,13 @@ pub use calls::{
     CallLogType, CallRoute, CallStatus,
 };
 
+pub use apps::{AppInfo, PhoneAudioState};
 pub use enhance::{
     AdbPairingStage, AdbState, AdbTransport, EnhancedCaps, EnhancedState, GrantItem, MirrorConfig,
     MirrorInfo, MirrorOptions,
 };
 
+pub mod apps;
 pub mod calls;
 pub mod dbus;
 pub mod enhance;
@@ -318,6 +320,12 @@ pub struct DeviceSnapshot {
     pub can_rearm_adb: bool,
     /// Running mirrors.
     pub mirrors: Vec<MirrorInfo>,
+    // --- Milestone 4.2: phone audio ---
+    /// The user wants the phone's audio on this PC.
+    pub phone_audio: bool,
+    pub phone_audio_state: PhoneAudioState,
+    /// Reason for `error`/`unsupported`; the source while `playing`.
+    pub phone_audio_detail: String,
 }
 
 impl DeviceSnapshot {
@@ -1014,6 +1022,10 @@ pub enum BackendEvent {
         stage: AdbPairingStage,
         detail: String,
     },
+    /// `Device1.AppsChanged`: the app list or an icon path changed.
+    AppsChanged {
+        device_id: String,
+    },
     /// `Device1.MirrorEnded`: a mirror ended on the phone side.
     MirrorEnded {
         device_id: String,
@@ -1145,6 +1157,7 @@ impl fmt::Display for BackendEvent {
             Self::CallBackRequested { device_id, .. } => {
                 write!(f, "CallBackRequested({device_id})")
             }
+            Self::AppsChanged { device_id } => write!(f, "AppsChanged({device_id})"),
             Self::AdbPairingChanged { stage, .. } => {
                 write!(f, "AdbPairingChanged({})", stage.as_str())
             }
@@ -1380,6 +1393,15 @@ pub trait Backend: Send + Sync {
     /// Empty list = all. Returns the state read back for the items applied.
     async fn apply_grants(&self, device_id: &str, items: &[String]) -> Result<Vec<GrantItem>>;
     async fn set_screen_power(&self, device_id: &str, on: bool) -> Result<()>;
+
+    // --- org.tether.Device1: apps and phone audio (M4.2) --------------------------
+
+    /// Launchable apps (needs capability `apps`, not adb).
+    async fn get_apps(&self, device_id: &str) -> Result<Vec<AppInfo>>;
+    /// Launch an app on the phone's main display.
+    async fn start_app(&self, device_id: &str, package: &str) -> Result<()>;
+    /// `PhoneAudio` property: play the phone's audio on this PC.
+    async fn set_phone_audio(&self, device_id: &str, on: bool) -> Result<()>;
 
     // --- service lifecycle -------------------------------------------------
 

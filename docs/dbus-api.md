@@ -314,6 +314,36 @@ Config: `phone_audio_source = "auto" | "output" | "playback" | "playback_dup"`
 `tether-cli`: `apps <id>`, `app <id> <package>` (opens the app window in the
 GTK app: `tether --app <device id> <package>`), `phone-audio <id> [on|off]`.
 
+Implementation notes (M4.2, `tetherd`):
+
+- **Apps.** `GetApps` serves the phone's order from `cache.db` (schema v3,
+  table `apps`) and works while the phone is away. Icons are fetched eight
+  at a time; `AppsChanged` fires on a new list and again as icons arrive.
+  `icon` can go empty again if the blob cache evicts the file.
+- **App mirrors.** `app` needs ability `display.new`. Defaults 1080 x 1920,
+  dpi 0 (the phone derives it; the GTK app always sends 160 x its scale
+  factor). `width`/`height`/`dpi` without `app` and a resize with only one
+  of `width`/`height` answer `InvalidArgs`. `Mirrors[].display_id` is 0: the
+  id is only in `MirrorMeta`, which the daemon does not read. Up to eight
+  mirrors per phone; starting a package that is already streamed moves it
+  and ends the old mirror with `app_closed`.
+- **`StartApp`** needs `apps.start`; an unknown package answers
+  `InvalidArgs`.
+- **Phone audio.** The setter returns at once. With the switch on and
+  nothing capturing, the state is `off` with a reason in the detail
+  ("Waiting for the enhanced tier…", "Paused while a call is in progress").
+  Capture stops while any call exists on the phone, ringing included.
+  `unsupported`: built without the `audio` feature, no `audio.*` ability, or
+  the configured source is unavailable. After a failure the daemon retries
+  three times, 3 s apart, then shows `error` until the switch is toggled or
+  the helper becomes ready again. With `auto` the daemon picks the source
+  from the abilities. Pipeline: `appsrc ! opusdec ! audioconvert !
+  audioresample ! pulsesink` (40 ms buffer; `pipewiresink`, then
+  `autoaudiosink` as fallbacks), stream named "Tether: <phone name>".
+- **CLI.** `apps <id> [--system]`; `app` and `mirror` start the `tether`
+  binary next to `tether-cli` if there is one, else the one on `PATH`
+  (`TETHER_APP` overrides).
+
 The daemon starts the helper whenever a linked device is authorised and the
 phone is connected over Tether, restarts it with back-off when it exits, and
 turns `ClipboardWatch` on while clipboard sync from the phone is enabled.

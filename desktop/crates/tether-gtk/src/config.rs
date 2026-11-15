@@ -5,6 +5,7 @@
 //! Daemon-side settings (name, discoverable, desktop notifications) live in
 //! the daemon and are reached over D-Bus; only presentation choices are here.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -31,6 +32,12 @@ pub struct GtkConfig {
     pub mirror_max_size: u32,
     /// Video bitrate in bit/s, 0 = the phone's default (8 Mbit/s).
     pub mirror_bitrate: u32,
+    /// Last content size (logical pixels) of each app's window, by package.
+    pub app_sizes: BTreeMap<String, (i32, i32)>,
+    /// Recently opened apps per device id, most recent first.
+    pub app_recents: BTreeMap<String, Vec<String>>,
+    /// Show preinstalled apps in the launcher.
+    pub apps_show_system: bool,
 }
 
 impl Default for GtkConfig {
@@ -44,6 +51,9 @@ impl Default for GtkConfig {
             mirror_software_decoding: false,
             mirror_max_size: 0,
             mirror_bitrate: 0,
+            app_sizes: BTreeMap::new(),
+            app_recents: BTreeMap::new(),
+            apps_show_system: false,
         }
     }
 }

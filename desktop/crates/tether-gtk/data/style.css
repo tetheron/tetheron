@@ -444,3 +444,15 @@ menubutton.call-control > button {
 .mirror-window .mirror-video {
   background-color: black;
 }
+
+/* --- Apps launcher ---------------------------------------------------------- */
+.app-tile {
+  padding: 10px 6px;
+  border-radius: 12px;
+}
+.app-pin {
+  color: @accent_color;
+  background-color: @window_bg_color;
+  border-radius: 999px;
+  padding: 2px;
+}

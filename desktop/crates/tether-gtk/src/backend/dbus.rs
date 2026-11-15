@@ -31,13 +31,14 @@ use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
 
 use super::{
-    AdbPairingStage, AdbState, AdbTransport, Attachment, AudioTarget, Backend, BackendError,
-    BackendEvent, BtPairingStage, BtState, Call, CallAudio, CallDirection, CallLogEntry,
-    CallLogType, CallRoute, CallStatus, ClipboardSyncMode, Contact, Conversation, DaemonInfo,
-    DeviceKind, DeviceSnapshot, DndFilter, EnhancedState, EventSender, GrantItem, MediaAction,
-    MediaItem, MediaKind, MediaPage, MediaSession, Message, MessageType, MirrorConfig, MirrorInfo,
-    MirrorOptions, Notification, NotificationAction, NotificationMessage, OfferedFile, PairState,
-    Result, SimInfo, Transfer, TransferDirection, TransferFile, TransferState, Volume,
+    AdbPairingStage, AdbState, AdbTransport, AppInfo, Attachment, AudioTarget, Backend,
+    BackendError, BackendEvent, BtPairingStage, BtState, Call, CallAudio, CallDirection,
+    CallLogEntry, CallLogType, CallRoute, CallStatus, ClipboardSyncMode, Contact, Conversation,
+    DaemonInfo, DeviceKind, DeviceSnapshot, DndFilter, EnhancedState, EventSender, GrantItem,
+    MediaAction, MediaItem, MediaKind, MediaPage, MediaSession, Message, MessageType, MirrorConfig,
+    MirrorInfo, MirrorOptions, Notification, NotificationAction, NotificationMessage, OfferedFile,
+    PairState, PhoneAudioState, Result, SimInfo, Transfer, TransferDirection, TransferFile,
+    TransferState, Volume,
 };
 
 pub const BUS_NAME: &str = "org.tether.Daemon";
@@ -299,6 +300,12 @@ pub trait Device1 {
     fn get_grants(&self) -> zbus::Result<Vec<(String, bool, String)>>;
     fn apply_grants(&self, items: &[String]) -> zbus::Result<Vec<(String, bool, String)>>;
     fn set_screen_power(&self, on: bool) -> zbus::Result<()>;
+
+    // Apps and phone audio (M4.2).
+    fn get_apps(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    fn start_app(&self, package: &str) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn set_phone_audio(&self, on: bool) -> zbus::Result<()>;
 }
 
 // ---------------------------------------------------------------------------
@@ -697,6 +704,11 @@ pub fn mirror_info_from_dict(dict: &HashMap<String, OwnedValue>) -> MirrorInfo {
         kind: dict.str("kind"),
         package: dict.str("package"),
         screen_off: dict.bool("screen_off"),
+        display_id: dict
+            .raw("display_id")
+            .and_then(value_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0),
     }
 }
 
@@ -741,6 +753,18 @@ pub fn mirror_options_dict(o: &MirrorOptions) -> HashMap<&'static str, Value<'st
     if let Some(v) = &o.codec {
         d.insert("codec", Value::Str(v.clone().into()));
     }
+    if let Some(v) = &o.app {
+        d.insert("app", Value::Str(v.clone().into()));
+    }
+    if let Some(v) = o.width {
+        d.insert("width", Value::U32(v));
+    }
+    if let Some(v) = o.height {
+        d.insert("height", Value::U32(v));
+    }
+    if let Some(v) = o.dpi {
+        d.insert("dpi", Value::U32(v));
+    }
     d
 }
 
@@ -759,7 +783,21 @@ pub fn mirror_config_dict(c: MirrorConfig) -> HashMap<&'static str, Value<'stati
     if c.request_keyframe {
         d.insert("request_keyframe", Value::Bool(true));
     }
+    if let (Some(w), Some(h)) = (c.width, c.height) {
+        d.insert("width", Value::U32(w));
+        d.insert("height", Value::U32(h));
+    }
     d
+}
+
+/// One entry of `GetApps()`.
+pub fn app_from_dict(dict: &HashMap<String, OwnedValue>) -> AppInfo {
+    AppInfo {
+        package: dict.str("package"),
+        label: dict.str("label"),
+        icon: dict.str("icon"),
+        system: dict.bool("system"),
+    }
 }
 
 fn sims_from_value(v: &Value<'_>) -> Vec<SimInfo> {
@@ -841,6 +879,11 @@ fn apply_device_props(snap: &mut DeviceSnapshot, props: &HashMap<String, OwnedVa
             }
             "CanRearmAdb" => snap.can_rearm_adb = value_bool(v).unwrap_or(false),
             "Mirrors" => snap.mirrors = mirrors_from_value(v),
+            "PhoneAudio" => snap.phone_audio = value_bool(v).unwrap_or(false),
+            "PhoneAudioState" => {
+                snap.phone_audio_state = PhoneAudioState::parse(&value_str(v).unwrap_or_default())
+            }
+            "PhoneAudioDetail" => snap.phone_audio_detail = value_str(v).unwrap_or_default(),
             other => debug!(property = other, "ignoring unknown Device1 property"),
         }
     }
@@ -1592,6 +1635,23 @@ impl Backend for DbusBackend {
         dev_call!(self, device_id, set_screen_power(on))
     }
 
+    async fn get_apps(&self, device_id: &str) -> Result<Vec<AppInfo>> {
+        dev_call!(self, device_id, get_apps()).map(|list| {
+            list.iter()
+                .map(app_from_dict)
+                .filter(|a| !a.package.is_empty())
+                .collect()
+        })
+    }
+
+    async fn start_app(&self, device_id: &str, package: &str) -> Result<()> {
+        dev_call!(self, device_id, start_app(package))
+    }
+
+    async fn set_phone_audio(&self, device_id: &str, on: bool) -> Result<()> {
+        dev_call!(self, device_id, set_phone_audio(on))
+    }
+
     // --- lifecycle -----------------------------------------------------------
 
     async fn start_service(&self) -> Result<DaemonInfo> {
@@ -2112,6 +2172,7 @@ async fn watch_device(
                         detail,
                     })
             }
+            "AppsChanged" => Some(BackendEvent::AppsChanged { device_id }),
             "MirrorEnded" => {
                 body.deserialize::<(String, String)>()
                     .ok()
@@ -2439,8 +2500,67 @@ mod tests {
                 kind: "main".into(),
                 package: String::new(),
                 screen_off: true,
+                display_id: 0,
             }]
         );
+
+        // M4.2: app mirrors, phone audio, the app list.
+        let mut app_mirror: HashMap<String, Value<'static>> = HashMap::new();
+        app_mirror.insert("id".into(), Value::from("m2"));
+        app_mirror.insert("kind".into(), Value::from("app"));
+        app_mirror.insert("package".into(), Value::from("org.mozilla.firefox"));
+        app_mirror.insert("display_id".into(), Value::U32(12));
+        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        props.insert("Mirrors".into(), ov(Value::from(vec![app_mirror])));
+        props.insert("PhoneAudio".into(), ov(Value::Bool(true)));
+        props.insert("PhoneAudioState".into(), s("playing"));
+        props.insert("PhoneAudioDetail".into(), s("playback_dup"));
+        apply_device_props(&mut snap, &props);
+        assert_eq!(snap.mirrors[0].kind, "app");
+        assert_eq!(snap.mirrors[0].package, "org.mozilla.firefox");
+        assert_eq!(snap.mirrors[0].display_id, 12);
+        assert!(snap.phone_audio);
+        assert_eq!(snap.phone_audio_state, PhoneAudioState::Playing);
+        assert_eq!(snap.phone_audio_detail, "playback_dup");
+
+        let mut app: HashMap<String, OwnedValue> = HashMap::new();
+        app.insert("package".into(), s("org.mozilla.firefox"));
+        app.insert("label".into(), s("Firefox"));
+        app.insert("icon".into(), s("/cache/icons/ff.png"));
+        app.insert("system".into(), ov(Value::Bool(false)));
+        assert_eq!(
+            app_from_dict(&app),
+            AppInfo {
+                package: "org.mozilla.firefox".into(),
+                label: "Firefox".into(),
+                icon: "/cache/icons/ff.png".into(),
+                system: false,
+            }
+        );
+        let d = mirror_options_dict(&MirrorOptions {
+            app: Some("org.mozilla.firefox".into()),
+            width: Some(450),
+            height: Some(800),
+            dpi: Some(160),
+            ..Default::default()
+        });
+        assert_eq!(d["app"], Value::from("org.mozilla.firefox"));
+        assert_eq!(d["width"], Value::U32(450));
+        assert_eq!(d["height"], Value::U32(800));
+        assert_eq!(d["dpi"], Value::U32(160));
+        let d = mirror_config_dict(MirrorConfig {
+            width: Some(1280),
+            height: Some(720),
+            ..Default::default()
+        });
+        assert_eq!(d.len(), 2);
+        assert_eq!(d["width"], Value::U32(1280));
+        // A width without a height is not a resize.
+        assert!(mirror_config_dict(MirrorConfig {
+            width: Some(1280),
+            ..Default::default()
+        })
+        .is_empty());
 
         // A daemon without Milestone 4 has no adb properties.
         let info = daemon_info_from_props(&HashMap::new());
@@ -2464,6 +2584,7 @@ mod tests {
             max_fps: Some(60),
             bitrate: Some(8_000_000),
             codec: Some("h264".into()),
+            ..Default::default()
         });
         assert_eq!(d.len(), 7);
         assert_eq!(d["max_size"], Value::U32(1280));

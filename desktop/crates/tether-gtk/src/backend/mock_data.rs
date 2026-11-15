@@ -781,6 +781,34 @@ pub fn render_album_art(path: &Path, seed: u64) -> bool {
     })
 }
 
+/// A launcher icon: rounded square with the app's initial.
+pub fn render_app_icon(path: &Path, initial: &str, hue: f64) -> bool {
+    render_png(path, 128, 128, |cr, w, h| {
+        let (r, g, b) = hsl(hue, 0.6, 0.52);
+        let (r2, g2, b2) = hsl(hue + 25.0, 0.65, 0.38);
+        let grad = cairo::LinearGradient::new(0.0, 0.0, w, h);
+        grad.add_color_stop_rgb(0.0, r, g, b);
+        grad.add_color_stop_rgb(1.0, r2, g2, b2);
+        let _ = cr.set_source(&grad);
+        rounded_rect(cr, 6.0, 6.0, w - 12.0, h - 12.0, 28.0);
+        let _ = cr.fill();
+        cr.set_source_rgba(1.0, 1.0, 1.0, 0.95);
+        cr.select_font_face(
+            "Cantarell",
+            cairo::FontSlant::Normal,
+            cairo::FontWeight::Bold,
+        );
+        cr.set_font_size(h * 0.5);
+        if let Ok(ext) = cr.text_extents(initial) {
+            cr.move_to(
+                w / 2.0 - ext.width() / 2.0 - ext.x_bearing(),
+                h / 2.0 - ext.height() / 2.0 - ext.y_bearing(),
+            );
+            let _ = cr.show_text(initial);
+        }
+    })
+}
+
 fn rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
     use std::f64::consts::PI;
     let r = r.min(w / 2.0).min(h / 2.0);
