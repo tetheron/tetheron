@@ -74,4 +74,33 @@ class GeometryTest {
         // No encoder run at the moment (restarting).
         assertNull(Geometry.toDisplay(10f, 10f, 590, 1280, null))
     }
+
+    @Test
+    fun `new display density follows the longer side`() {
+        // Galaxy A55 main display: 1080x2340 at 450 dpi.
+        assertEquals(450, Geometry.deriveDpi(1080, 2340, 1080, 2340, 450))
+        assertEquals(246, Geometry.deriveDpi(720, 1280, 1080, 2340, 450))
+        assertEquals(246, Geometry.deriveDpi(1280, 720, 1080, 2340, 450))
+        // Clamped at both ends, and a sane default without main-display data.
+        assertEquals(Geometry.MIN_DPI, Geometry.deriveDpi(100, 100, 1080, 2340, 450))
+        assertEquals(Geometry.MAX_DPI, Geometry.deriveDpi(4000, 4000, 1080, 2340, 450))
+        assertEquals(Geometry.DEFAULT_DPI, Geometry.deriveDpi(720, 1280, 0, 0, 0))
+    }
+
+    @Test
+    fun `density shrinks with a capped display`() {
+        assertEquals(240, Geometry.scaleDpi(240, 720, 720))
+        assertEquals(120, Geometry.scaleDpi(240, 720, 360))
+        assertEquals(240, Geometry.scaleDpi(240, 0, 360))
+        assertEquals(Geometry.MIN_DPI, Geometry.scaleDpi(100, 1000, 100))
+    }
+
+    @Test
+    fun `app display input is identity on the encoded size`() {
+        // An app display always has the encoded size, so frame pixels are display pixels.
+        val g = FrameGeometry(Size(720, 1280), Size(720, 1280))
+        assertArrayEquals(floatArrayOf(120f, 645f), Geometry.toDisplay(120f, 645f, 720, 1280, g), 0.001f)
+        // After a resize the old frame size is stale.
+        assertNull(Geometry.toDisplay(120f, 645f, 720, 1280, FrameGeometry(Size(900, 700), Size(900, 700))))
+    }
 }

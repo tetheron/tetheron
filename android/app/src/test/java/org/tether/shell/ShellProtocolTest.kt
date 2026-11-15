@@ -119,4 +119,16 @@ class ShellProtocolTest {
         assertThrows(IOException::class.java) { ShellProtocol.readRecord(ByteArrayInputStream(huge)) }
         assertThrows(EOFException::class.java) { ShellProtocol.readRecord(ByteArrayInputStream(byteArrayOf(3, 0, 0))) }
     }
+
+    @Test
+    fun `audio packet uses the same record header`() {
+        val opus = byteArrayOf(0x78, 1, 2, 3)
+        val packet = ByteArray(14 + opus.size)
+        ShellProtocol.putAudioHeader(packet, 0, 1_000_000, 0, opus.size)
+        assertArrayEquals(byteArrayOf(2, 0, 0, 0, 13, 0, 0, 0, 0, 0, 0x0f, 0x42, 0x40, 0), packet.copyOfRange(0, 14))
+        val config = ByteArray(14)
+        ShellProtocol.putAudioHeader(config, 0, 0, ShellProtocol.FLAG_CONFIG, 19)
+        assertEquals(1, config[13].toInt())
+        assertEquals(28, config[4].toInt())
+    }
 }

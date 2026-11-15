@@ -23,6 +23,7 @@ import org.tether.android.discovery.BeaconDiscovery
 import org.tether.android.discovery.DiscoveryRepository
 import org.tether.android.discovery.NsdDiscovery
 import org.tether.android.enhance.EnhanceFeature
+import org.tether.android.features.apps.AppsFeature
 import org.tether.android.features.battery.BatteryReporter
 import org.tether.android.features.blobs.BlobFeature
 import org.tether.android.features.bluetooth.BluetoothFeature
@@ -117,6 +118,7 @@ object AppGraph {
 
     // ---- M4 (ADR-0016): app side of the enhanced tier -------------------------------------------
     val enhance: EnhanceFeature by lazy { EnhanceFeature(app, scope) }
+    val apps: AppsFeature by lazy { AppsFeature(app, blobs, scope) }
 
     val pairing: PairingManager by lazy {
         PairingManager(
@@ -137,7 +139,7 @@ object AppGraph {
             features = listOf(
                 deviceInfo, battery, notificationFeature, blobFeature,
                 messages, contacts, media, volume, dnd, ring, connectivity, clipboard, files, photos,
-                calls, callLog, bluetooth, enhance,
+                calls, callLog, bluetooth, enhance, apps,
             ),
             streams = streams,
             capabilities = { Protocol.capabilities(app, settings.state.value) },

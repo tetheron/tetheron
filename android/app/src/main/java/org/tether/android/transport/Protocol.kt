@@ -66,6 +66,8 @@ object Protocol {
         if (settings?.bluetoothEnabled != false && Permissions.bluetooth(context)) add("bluetooth")
         // Milestone 4 (docs/protocol.md "Enhanced tier"): AdbLink, AdbWifiState, AdbWifiRequest.
         add("enhance")
+        // Milestone 4.2: launchable apps for app streaming (icons travel as blobs).
+        add("apps")
     }
 
     /** Throttles from docs/protocol.md "Calls". */

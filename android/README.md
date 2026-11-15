@@ -108,6 +108,7 @@ org.tether.android
 │   │                           (bound with the MANAGE_ONGOING_CALLS app-op), CallLogRepository/Feature,
 │   │                           CallerLookup, SubIds
 │   ├── bluetooth/              BluetoothFeature (BtIdentity, connect requests), BtIdentityModel
+│   ├── apps/                   AppsFeature (launchable apps with icon blobs, AppListChanged); capability `apps`
 │   └── share/                  ShareReceiverActivity ("Send to PC" share target)
 ├── enhance/                    EnhanceFeature (AdbWifiState, AdbWifiRequest, AdbLink), AdbLinkReceiver
 │                               (shell-only broadcast, permission DUMP); capability `enhance`
@@ -128,8 +129,9 @@ adb shell 'CLASSPATH=$(pm path org.tether.android | sed -n "s/^package://;/base\
 ```
 
 `Main` (entry, probes, control channel), `Workarounds` + `FakeContext` (system context as
-`com.android.shell`), `MirrorSession` (H.264 surface encoder on a mirror display, input records),
-`InputInjector`, `PanelPower` + `CleanUp` (screen off, restored by a detached process if the helper
+`com.android.shell`), `MirrorSession` (H.264 surface encoder, input records) on a `CaptureTarget`
+(the main display, or a virtual display of its own for one app: M4.2), `AudioCapture` (remote
+submix or a playback-capture audio policy → Opus), `InputInjector`, `PanelPower` + `CleanUp` (screen off, restored by a detached process if the helper
 is killed), `ClipboardBridge`, `Grants` + `GrantTable` (fixed `pm`/`appops`/`cmd` commands),
 `ShellProtocol`/`Geometry` (pure, unit tested). No resources, AndroidX or JNI; kept from R8 by
 `proguard-rules.pro`. `:hidden-api` holds a compile-only stub of one hidden framework interface.
@@ -137,7 +139,10 @@ It logs to stderr as `tether-helper: <I|W|E> text` and exits when stdin or the c
 connection closes (exit 0; 1 crash, 2 usage/no token, 3 cannot connect).
 
 `tools/helper_test.py` (Python 3, no dependencies) drives the helper without the daemon on an
-attached phone: handshake, grants, clipboard, a mirror saved to an `.h264` file, input, screen off.
+attached phone: handshake, grants, clipboard, a mirror saved to an `.h264` file, input, screen off;
+`--app <package>` streams one app on a new display (typing trials, resize, `app_closed`), `--audio`
+captures each audio source to an Ogg Opus file. `--classpath /data/local/tmp/x.apk` runs the helper
+from a pushed APK without installing it.
 
 ### Permissions worth knowing
 
@@ -167,7 +172,7 @@ attached phone: handshake, grants, clipboard, a mirror saved to an `.h264` file,
 ```sh
 adb logcat -v time | grep -E "Tether\."
 # tags: Engine Session Pairing Nsd Beacon NotifBridge Service Streams Messages SmsRepo SmsSend
-#       MmsSend Contacts Media Volume Dnd Ring Connectivity Clipboard Files Photos Blobs Enhance
+#       MmsSend Contacts Media Volume Dnd Ring Connectivity Clipboard Files Photos Blobs Enhance Apps
 ```
 
 The phone's device id is shown under *Settings* in the app; it must match what the desktop shows after pairing.

@@ -15,11 +15,15 @@ import org.tether.proto.v1.InputScroll
 import org.tether.proto.v1.InputTouch
 
 /**
- * Turns `InputEvent` records into injected events on display 0. Coordinates arrive in
- * frame pixels and are injected in display pixels (injecting into the mirror display
- * itself leaves some UI unclickable). Used from the mirror's input thread only.
+ * Turns `InputEvent` records into injected events on one display. Coordinates arrive in
+ * frame pixels and are injected in that display's pixels. For the main display that is
+ * display 0 itself, never the mirror display (which leaves some UI unclickable); for an
+ * app display every event, keys included, carries its display id, and the display's own
+ * focus (OWN_FOCUS) receives the keys. Used from the mirror's input thread only.
  */
 internal class InputInjector(
+    /** Display the events go to; read per event because an app display gets its id late. */
+    private val displayId: () -> Int,
     private val clipboard: ClipboardBridge?,
     /** Called after an injected POWER/WAKEUP key-up, which re-lights a panel we forced off. */
     private val onWakeKey: () -> Unit,
@@ -219,7 +223,7 @@ internal class InputInjector(
         val event = MotionEvent.obtain(downTime, now, action, count, props, coords, 0, buttons, 1f, 1f, 0, 0, source, 0)
         try {
             if (actionButton != 0) Injector.setActionButton(event, actionButton)
-            Injector.inject(event)
+            send(event)
         } finally {
             event.recycle()
         }
@@ -256,12 +260,19 @@ internal class InputInjector(
 
     private fun injectKey(action: Int, keycode: Int, repeat: Int, meta: Int) {
         val now = SystemClock.uptimeMillis()
-        Injector.inject(
+        send(
             KeyEvent(
                 now, now, action, keycode, repeat, meta,
                 KeyCharacterMap.VIRTUAL_KEYBOARD, 0, 0, InputDevice.SOURCE_KEYBOARD,
             ),
         )
+    }
+
+    private fun send(event: android.view.InputEvent) {
+        val id = displayId()
+        if (id < 0) return // app display not created yet
+        if (id != 0) Injector.setDisplayId(event, id)
+        Injector.inject(event)
     }
 
     /**
@@ -281,7 +292,7 @@ internal class InputInjector(
             }
             events += forChar
         }
-        for (e in events) Injector.inject(e)
+        for (e in events) send(e)
     }
 
     private fun paste(text: String, restore: Boolean) {

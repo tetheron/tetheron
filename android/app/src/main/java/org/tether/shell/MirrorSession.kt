@@ -3,7 +3,6 @@
 // (Apache-2.0); own implementation.
 package org.tether.shell
 
-import android.hardware.display.VirtualDisplay
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -23,18 +22,19 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * One mirror of the main display: a MediaCodec H.264 surface encoder fed by a virtual
- * display that mirrors display 0, written to its own connection as kind/length records,
- * and the input events read back from the same connection.
+ * One mirror: a MediaCodec H.264 surface encoder fed by a [CaptureTarget] (the main display
+ * or an app's own display), written to its own connection as kind/length records, and the
+ * input events read back from the same connection and injected into that display.
  *
  * The encoder is torn down and rebuilt whenever the display's size or rotation changes
- * (or `max_size` is reconfigured); each run starts with MirrorMeta, then the codec
- * config, then a key frame.
+ * (or `max_size` / the app display's size is reconfigured); each run starts with
+ * MirrorMeta, then the codec config, then a key frame.
  */
 internal class MirrorSession(
     val id: String,
     private val socket: LocalSocket,
     start: MirrorStart,
+    val target: CaptureTarget,
     private val input: InputInjector,
     /** Called once, from whichever thread ended the mirror. */
     private val onEnded: (MirrorSession, String) -> Unit,
@@ -59,6 +59,8 @@ internal class MirrorSession(
     private var packet = ByteArray(256 * 1024)
     private var sentFrame = false
     private val watcher = DisplayWatcher(::onDisplayChanged)
+    @Volatile private var targetEnd: String? = null
+    private var lastTargetPoll = 0L
     private var watcherRegistered = false
     private var lastPoll = 0L
 
@@ -69,7 +71,7 @@ internal class MirrorSession(
 
     /** Starts the threads and waits for the first encoder run. Returns "" or a ShellResult error. */
     fun start(): String {
-        watcherRegistered = watcher.register()
+        watcherRegistered = target.followsDisplay && watcher.register()
         Thread(::encodeLoop, "mirror-encoder").start()
         Thread(::inputLoop, "mirror-input").apply { isDaemon = true }.start()
         return try {
@@ -81,6 +83,11 @@ internal class MirrorSession(
     }
 
     fun stop() = end("stopped")
+
+    /** A new-display mirror got a new size: the next encoder run resizes the display. */
+    fun restart() {
+        resetRequested = true
+    }
 
     fun configure(newBitrate: Int, newMaxSize: Int, keyFrame: Boolean) {
         if (newBitrate > 0 && newBitrate != bitrate) {
@@ -109,8 +116,9 @@ internal class MirrorSession(
 
     private fun onDisplayChanged() {
         displayEvents++
+        if (!target.followsDisplay) return
         val now = try {
-            Displays.info(0)
+            target.display()
         } catch (t: Throwable) {
             null
         } ?: return
@@ -150,11 +158,12 @@ internal class MirrorSession(
         var sizeCap = 0 // set after the encoder refused a size
         try {
             while (!stopped) {
-                val display = Displays.info(0) ?: throw IllegalStateException("no display info")
+                val display = target.display() ?: throw IllegalStateException("no display info")
                 val cap = if (sizeCap > 0 && (maxSize == 0 || sizeCap < maxSize)) sizeCap else maxSize
                 try {
                     encodeOnce(display, cap)
                     failures = 0
+                    targetEnd?.let { reason = it }
                 } catch (e: SocketGone) {
                     reason = "socket_closed"
                     break
@@ -181,8 +190,19 @@ internal class MirrorSession(
             reason = "encoder_error"
         }
         if (!firstRun.isDone) firstRun.complete(if (reason == "stopped") "internal: stopped during start" else reason)
-        ShellLog.i("mirror $id: encoder finished, $displayEvents display events" + if (watcherRegistered) "" else " (polled)")
+        ShellLog.i(
+            "mirror $id: encoder finished" + when {
+                !target.followsDisplay -> ""
+                watcherRegistered -> ", $displayEvents display events"
+                else -> ", $displayEvents display polls"
+            },
+        )
         end(reason)
+        try {
+            target.release()
+        } catch (t: Throwable) {
+            ShellLog.w("mirror $id: display release failed", t)
+        }
     }
 
     private fun encodeOnce(display: DisplayState, cap: Int) {
@@ -190,14 +210,15 @@ internal class MirrorSession(
         currentDisplay = display
         var encoder: MediaCodec? = null
         var surface: Surface? = null
-        var virtualDisplay: VirtualDisplay? = null
+        var attached = false
         try {
             encoder = MediaCodec.createEncoderByType(MIME)
             val caps = encoder.codecInfo.getCapabilitiesForType(MIME).videoCapabilities
             val size = Geometry.videoSize(display.width, display.height, cap, caps.widthAlignment, caps.heightAlignment)
             encoder.configure(format(size), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             surface = encoder.createInputSurface()
-            virtualDisplay = Displays.createMirror("tether-mirror", size.width, size.height, 0, surface)
+            target.attach(surface, size)
+            attached = true
             encoder.start()
             codec = encoder
 
@@ -206,12 +227,16 @@ internal class MirrorSession(
                 width = size.width,
                 height = size.height,
                 rotation = display.rotation,
-                display_id = 0,
+                display_id = target.displayId,
             )
             write(ShellProtocol.encodeRecord(ShellProtocol.KIND_META, MirrorMeta.ADAPTER.encode(meta)))
-            geometry = FrameGeometry(size, display.size)
+            // An app display always has the encoded size, whatever was asked for.
+            geometry = FrameGeometry(size, if (target.followsDisplay) display.size else size)
             if (!firstRun.isDone) {
-                ShellLog.i("mirror $id: ${encoder.name} ${size.width}x${size.height} from ${display.width}x${display.height} rot ${display.rotation}")
+                ShellLog.i(
+                    "mirror $id: ${encoder.name} ${size.width}x${size.height} from ${display.width}x${display.height} " +
+                        "rot ${display.rotation} display ${target.displayId}",
+                )
                 firstRun.complete("")
             }
             drain(encoder)
@@ -223,7 +248,7 @@ internal class MirrorSession(
             } catch (e: Exception) {
                 // not started or already in error state
             }
-            virtualDisplay?.release()
+            if (attached) target.detach()
             surface?.release()
             encoder?.release()
         }
@@ -262,6 +287,14 @@ internal class MirrorSession(
                 if (!watcherRegistered && now - lastPoll > 1_000) {
                     lastPoll = now
                     onDisplayChanged()
+                }
+                if (now - lastTargetPoll > 500) {
+                    lastTargetPoll = now
+                    val reason = target.poll()
+                    if (reason != null) {
+                        targetEnd = reason
+                        stopped = true
+                    }
                 }
                 if (stopped || resetRequested) {
                     encoder.signalEndOfInputStream()

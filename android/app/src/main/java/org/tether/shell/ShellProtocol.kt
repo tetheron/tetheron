@@ -75,6 +75,10 @@ object ShellProtocol {
         out[offset + 13] = flags.toByte()
     }
 
+    /** Same header for an audio record (kind 2 on an AUDIO connection): PTS, flags, then one Opus packet. */
+    fun putAudioHeader(out: ByteArray, offset: Int, ptsUs: Long, flags: Int, dataLength: Int) =
+        putVideoHeader(out, offset, ptsUs, flags, dataLength)
+
     /** Blocks for one record; rejects payloads above [maxLength]. */
     fun readRecord(input: InputStream, maxLength: Int = MAX_INPUT_RECORD): Record {
         val din = DataInputStream(input)

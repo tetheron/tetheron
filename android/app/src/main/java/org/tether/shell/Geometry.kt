@@ -36,6 +36,30 @@ object Geometry {
         return Size(maxOf(w - w % aw, aw), maxOf(h - h % ah, ah))
     }
 
+    /**
+     * Density for a new display of [width] x [height] when the request leaves it open: the
+     * main display's density scaled by the ratio of the longer sides (scrcpy's rule), so an
+     * app window lays out roughly like the phone screen shrunk to that size.
+     */
+    fun deriveDpi(width: Int, height: Int, mainWidth: Int, mainHeight: Int, mainDpi: Int): Int {
+        val mainLongest = maxOf(mainWidth, mainHeight)
+        if (mainLongest <= 0 || mainDpi <= 0) return DEFAULT_DPI
+        val dpi = mainDpi.toLong() * maxOf(width, height) / mainLongest
+        return dpi.toInt().coerceIn(MIN_DPI, MAX_DPI)
+    }
+
+    /** Density after [videoSize] shrank a display from [requestedWidth] to [actualWidth]. */
+    fun scaleDpi(dpi: Int, requestedWidth: Int, actualWidth: Int): Int =
+        if (requestedWidth <= 0) dpi else (dpi.toLong() * actualWidth / requestedWidth).toInt().coerceIn(MIN_DPI, MAX_DPI)
+
+    const val MIN_DPI = 72
+    const val MAX_DPI = 640
+    const val DEFAULT_DPI = 160
+
+    /** Bounds for a requested new-display side; anything outside is a bad request. */
+    const val MIN_DISPLAY_SIDE = 64
+    const val MAX_DISPLAY_SIDE = 4096
+
     /** The next entry of [FALLBACK_SIZES] below the longest side of [current], or 0 when exhausted. */
     fun nextLowerSize(current: Size): Int {
         val longest = maxOf(current.width, current.height)

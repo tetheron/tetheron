@@ -14,6 +14,9 @@ import android.os.Looper
 import android.os.Process
 import android.system.Os
 import org.tether.android.BuildConfig
+import org.tether.proto.v1.AudioEnded
+import org.tether.proto.v1.AudioSource
+import org.tether.proto.v1.AudioStart
 import org.tether.proto.v1.DisplayPower
 import org.tether.proto.v1.MirrorConfigure
 import org.tether.proto.v1.MirrorEnded
@@ -24,6 +27,7 @@ import org.tether.proto.v1.ShellConnect
 import org.tether.proto.v1.ShellEnvelope
 import org.tether.proto.v1.ShellHello
 import org.tether.proto.v1.ShellResult
+import org.tether.proto.v1.StartApp
 import org.tether.proto.v1.VideoCodec
 import java.io.EOFException
 import java.io.IOException
@@ -49,6 +53,14 @@ object Main {
     private const val EXIT_CRASH = 1
     private const val EXIT_USAGE = 2
     private const val EXIT_CONNECT = 3
+
+    private const val MAX_MIRRORS = 8
+    private val DISPLAY_SIDES = Geometry.MIN_DISPLAY_SIDE..Geometry.MAX_DISPLAY_SIDE
+
+    /** Order in which AUDIO_SOURCE_UNSPECIFIED picks, and in which the sources are probed. */
+    private val AUDIO_ORDER = listOf(
+        AudioSource.AUDIO_SOURCE_OUTPUT, AudioSource.AUDIO_SOURCE_PLAYBACK, AudioSource.AUDIO_SOURCE_PLAYBACK_DUP,
+    )
 
     @JvmStatic
     fun main(args: Array<String>) {
@@ -81,9 +93,15 @@ object Main {
         private var clipboard: ClipboardBridge? = null
         private var grants: Grants? = null
 
+        private var context: FakeContext? = null
+        private var canWatchTasks = false
+
         // Guarded by `this`.
-        private var mirror: MirrorSession? = null
-        private var mirrorWantsPanelOff = false
+        private val mirrors = LinkedHashMap<String, MirrorSession>()
+        private val panelOffWanted = HashSet<String>() // mirror ids
+        private val awakeWanted = HashSet<String>()
+        private val touchesWanted = HashSet<String>()
+        private var audio: AudioSession? = null
         private var panelForcedOff = false
         private var showTouchesSet = false
         private var awakeTicker: ScheduledFuture<*>? = null
@@ -223,6 +241,7 @@ object Main {
                 ShellLog.w("no system context", t)
                 null
             }
+            this.context = context
             val display = try {
                 Displays.info(0)
             } catch (t: Throwable) {
@@ -245,7 +264,7 @@ object Main {
                     clipboard = bridge
                     abilities += "clipboard"
                 }
-                if ("mirror.main" in abilities && InputInjector(null) {}.probe()) abilities += "mirror.input"
+                if ("mirror.main" in abilities && InputInjector({ 0 }, null) {}.probe()) abilities += "mirror.input"
                 val g = try {
                     Grants(context)
                 } catch (t: Throwable) {
@@ -257,14 +276,27 @@ object Main {
                     abilities += "grants"
                 }
             }
+            if (context != null && display != null) {
+                if (probeNewDisplay()) abilities += "display.new"
+                if (probeAppStart()) abilities += "apps.start"
+                if (AudioSources.hasOpusEncoder()) {
+                    for (source in AUDIO_ORDER) {
+                        if (AudioSources.probe(context, source)) abilities += AudioSources.ability(source)!!
+                    }
+                } else {
+                    ShellLog.w("no Opus encoder, audio capture unavailable")
+                }
+            }
             val panel = PanelPower.probe()
             if (panel != null) {
                 abilities += "mirror.screen_off"
                 ShellLog.i("panel power path: $panel")
             }
             // Fixed order, as listed in shell.proto.
-            val ordered = listOf("mirror.main", "mirror.input", "mirror.screen_off", "clipboard", "grants")
-                .filter { it in abilities }
+            val ordered = listOf(
+                "mirror.main", "mirror.input", "mirror.screen_off", "clipboard", "grants",
+                "display.new", "apps.start", "audio.output", "audio.playback", "audio.playback_dup",
+            ).filter { it in abilities }
             return ShellHello(
                 protocol = ShellProtocol.VERSION,
                 helper_version = BuildConfig.VERSION_CODE,
@@ -298,6 +330,49 @@ object Main {
             false
         }
 
+        /**
+         * A real display with the flag set app mirrors use (trusted, own focus, ...), created
+         * and removed again; also finds out whether its tasks can be listed, which is what
+         * `app_closed` rests on.
+         */
+        private fun probeNewDisplay(): Boolean = try {
+            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 1280, 720)
+            if (MediaCodecList(MediaCodecList.REGULAR_CODECS).findEncoderForFormat(format) == null) {
+                throw IllegalStateException("no H.264 encoder")
+            }
+            val reader = ImageReader.newInstance(64, 64, PixelFormat.RGBA_8888, 1)
+            try {
+                val display = AppDisplays.create("tether-probe", 64, 64, 160, reader.surface)
+                try {
+                    val id = display.display.displayId
+                    if (id <= 0) throw IllegalStateException("display id $id")
+                    canWatchTasks = try {
+                        Tasks.onDisplay(id)
+                        true
+                    } catch (t: Throwable) {
+                        ShellLog.w("tasks of a display cannot be listed, app_closed will not be reported", t)
+                        false
+                    }
+                } finally {
+                    display.release()
+                }
+            } finally {
+                reader.close()
+            }
+            true
+        } catch (t: Throwable) {
+            ShellLog.w("new virtual displays unavailable", t)
+            false
+        }
+
+        /** Launch intents resolve as the shell identity (the start itself cannot be tried without starting something). */
+        private fun probeAppStart(): Boolean = try {
+            Apps.launchIntent("com.android.settings") != null || Apps.launchIntent(GrantTable.PACKAGE) != null
+        } catch (t: Throwable) {
+            ShellLog.w("app start unavailable", t)
+            false
+        }
+
         // ---- control channel -------------------------------------------------------------------
 
         private fun readControl(socket: LocalSocket) {
@@ -327,7 +402,7 @@ object Main {
             when {
                 envelope.mirror_start != null -> mirrorStart(envelope.mirror_start)
                 envelope.mirror_configure != null -> mirrorConfigure(envelope.mirror_configure)
-                envelope.mirror_stop != null -> currentMirror(envelope.mirror_stop.mirror_id)?.stop()
+                envelope.mirror_stop != null -> mirrorById(envelope.mirror_stop.mirror_id)?.stop()
                 envelope.clipboard_watch != null -> clipboard?.watch(envelope.clipboard_watch.on)
                 envelope.clipboard != null -> clipboard?.set(envelope.clipboard.text)
                 envelope.grant_request != null -> {
@@ -348,28 +423,53 @@ object Main {
                     }
                 }
                 envelope.display_power != null -> displayPower(envelope.display_power)
-                // M4.2 and later: answered so the daemon does not wait.
-                envelope.start_app != null -> result(envelope.start_app.request_id, "unsupported")
+                envelope.start_app != null -> startApp(envelope.start_app)
+                envelope.audio_start != null -> audioStart(envelope.audio_start)
+                envelope.audio_stop != null -> synchronized(this) { audio?.takeIf { it.id == envelope.audio_stop.audio_id } }?.stop()
                 else -> {} // unknown messages are ignored
             }
         }
 
         @Synchronized
-        private fun currentMirror(id: String): MirrorSession? = mirror?.takeIf { it.id == id }
+        private fun mirrorById(id: String): MirrorSession? = mirrors[id]
 
         private fun mirrorStart(start: MirrorStart) {
+            val newDisplay = start.new_display
+            val isApp = newDisplay != null
             val error = when {
                 start.mirror_id.isEmpty() -> "bad_request: mirror_id"
-                start.new_display != null -> "unsupported"
-                "mirror.main" !in abilities -> "unsupported"
+                synchronized(this) { mirrors.containsKey(start.mirror_id) } -> "bad_request: mirror_id in use"
+                isApp && "display.new" !in abilities -> "unsupported"
+                !isApp && "mirror.main" !in abilities -> "unsupported"
+                isApp && (newDisplay!!.width !in DISPLAY_SIDES || newDisplay.height !in DISPLAY_SIDES) ->
+                    "bad_request: new_display size"
+                start.start_package.isNotEmpty() && !Apps.PACKAGE_NAME.matches(start.start_package) ->
+                    "bad_request: start_package"
                 start.codec != VideoCodec.VIDEO_CODEC_UNSPECIFIED && start.codec != VideoCodec.VIDEO_CODEC_H264 ->
                     "unsupported: codec"
-                synchronized(this) { mirror != null } -> "busy"
+                // One mirror of the phone's own screen; app displays up to a sane number.
+                !isApp && synchronized(this) { mirrors.values.any { it.target is MainDisplayTarget } } -> "busy"
+                synchronized(this) { mirrors.size >= MAX_MIRRORS } -> "busy"
                 else -> ""
             }
             if (error.isNotEmpty()) {
                 result(start.request_id, error)
                 return
+            }
+            val target: CaptureTarget = if (isApp) {
+                val dpi = if (newDisplay!!.dpi > 0) {
+                    newDisplay.dpi.coerceIn(Geometry.MIN_DPI, Geometry.MAX_DPI)
+                } else {
+                    val main = try {
+                        Displays.info(0)
+                    } catch (t: Throwable) {
+                        null
+                    }
+                    Geometry.deriveDpi(newDisplay.width, newDisplay.height, main?.width ?: 0, main?.height ?: 0, main?.dpi ?: 0)
+                }
+                AppDisplayTarget("tether:${start.mirror_id}", newDisplay.width, newDisplay.height, dpi, canWatchTasks)
+            } else {
+                MainDisplayTarget()
             }
             val socket = try {
                 connect(ShellChannel.SHELL_CHANNEL_MIRROR, start.mirror_id)
@@ -377,36 +477,125 @@ object Main {
                 result(start.request_id, "internal: mirror connection: ${e.message}")
                 return
             }
-            val injector = InputInjector(clipboard, ::onWakeKey)
-            val session = MirrorSession(start.mirror_id, socket, start, injector, ::onMirrorEnded)
-            synchronized(this) { mirror = session }
-            val failure = session.start()
+            val injector = InputInjector({ target.displayId }, clipboard, ::onWakeKey)
+            val session = MirrorSession(start.mirror_id, socket, start, target, injector, ::onMirrorEnded)
+            synchronized(this) { mirrors[start.mirror_id] = session }
+            var failure = session.start()
             if (failure.isNotEmpty()) {
                 // onMirrorEnded already cleared the slot; the daemon gets the result only.
-                result(start.request_id, if (failure.contains("encoder") || failure.contains(':')) failure else "encoder_error: $failure")
+                if (!failure.contains("encoder") && !failure.contains(':')) failure = "encoder_error: $failure"
+                result(start.request_id, failure)
                 return
             }
+            if (start.start_package.isNotEmpty()) {
+                failure = launch(start.start_package, target.displayId, verify = target is AppDisplayTarget)
+                if (failure.isNotEmpty() && target is AppDisplayTarget) {
+                    session.stop()
+                    result(start.request_id, failure)
+                    return
+                }
+                (target as? AppDisplayTarget)?.markLaunched()
+            }
+            if (target is AppDisplayTarget) ShellLog.i("mirror ${start.mirror_id}: display ${target.displayId}, ime ${target.imePolicy}")
             synchronized(this) {
-                if (mirror === session) {
+                if (mirrors[start.mirror_id] === session) {
                     if (start.screen_off && "mirror.screen_off" in abilities) {
-                        mirrorWantsPanelOff = true
+                        panelOffWanted += session.id
                         setPanel(false)
                     }
-                    if (start.stay_awake) startAwakeTicker()
-                    if (start.show_touches) setShowTouches(true)
+                    if (start.stay_awake) {
+                        awakeWanted += session.id
+                        startAwakeTicker()
+                    }
+                    if (start.show_touches) {
+                        touchesWanted += session.id
+                        if (!showTouchesSet) setShowTouches(true)
+                    }
                 }
             }
             result(start.request_id)
             synchronized(this) { session.announced = true }
         }
 
+        /**
+         * Starts [packageName] on a display. With [verify] (app displays) it also makes sure
+         * a task really arrived there: an app that already runs on another display is
+         * normally moved by the start itself; if not, its task is moved explicitly.
+         */
+        private fun launch(packageName: String, displayId: Int, verify: Boolean): String {
+            if ("apps.start" !in abilities) return "unsupported: apps.start"
+            val error = Apps.start(packageName, displayId)
+            if (error.isNotEmpty() || !verify || !canWatchTasks) return error
+            if (waitForTask(displayId, 2_500)) return ""
+            val elsewhere = try {
+                Tasks.all().firstOrNull { it.displayId != displayId && packageName in it.packages && it.children > 0 }
+            } catch (t: Throwable) {
+                null
+            }
+            if (elsewhere != null) {
+                ShellLog.i("moving task ${elsewhere.taskId} of $packageName from display ${elsewhere.displayId} to $displayId")
+                try {
+                    Tasks.moveToDisplay(elsewhere.taskId, displayId)
+                } catch (t: Throwable) {
+                    ShellLog.w("moveRootTaskToDisplay failed", t)
+                }
+                if (waitForTask(displayId, 2_000)) return ""
+            }
+            return "internal: $packageName did not appear on display $displayId"
+        }
+
+        private fun waitForTask(displayId: Int, timeoutMs: Long): Boolean {
+            val deadline = System.nanoTime() + timeoutMs * 1_000_000
+            while (System.nanoTime() < deadline) {
+                val there = try {
+                    Tasks.onDisplay(displayId).any { it.children > 0 }
+                } catch (t: Throwable) {
+                    return true // cannot tell; do not fail the start for it
+                }
+                if (there) return true
+                Thread.sleep(100)
+            }
+            return false
+        }
+
+        private fun startApp(request: StartApp) {
+            if ("apps.start" !in abilities) {
+                result(request.request_id, "unsupported")
+                return
+            }
+            val target = synchronized(this) {
+                mirrors.values.map { it.target }.filterIsInstance<AppDisplayTarget>().firstOrNull { it.displayId == request.display_id }
+            }
+            val exists = request.display_id == 0 || target != null || try {
+                Displays.info(request.display_id) != null
+            } catch (t: Throwable) {
+                false
+            }
+            if (!exists) {
+                result(request.request_id, "not_found: display ${request.display_id}")
+                return
+            }
+            val error = launch(request.package_, request.display_id, verify = target != null)
+            if (error.isEmpty()) target?.markLaunched()
+            result(request.request_id, error)
+        }
+
         private fun mirrorConfigure(configure: MirrorConfigure) {
-            val session = currentMirror(configure.mirror_id) ?: return
+            val session = mirrorById(configure.mirror_id) ?: return
             session.configure(configure.bitrate, configure.max_size, configure.request_keyframe)
+            val resize = configure.resize
+            val target = session.target
+            if (resize != null && target is AppDisplayTarget &&
+                resize.width in DISPLAY_SIDES && resize.height in DISPLAY_SIDES
+            ) {
+                // dpi 0 keeps the density: a bigger window shows more of the app, it does not zoom.
+                target.resize(resize.width, resize.height, if (resize.dpi > 0) resize.dpi.coerceIn(Geometry.MIN_DPI, Geometry.MAX_DPI) else 0)
+                session.restart()
+            }
             if (configure.has_screen_off && "mirror.screen_off" in abilities) {
                 synchronized(this) {
-                    mirrorWantsPanelOff = configure.screen_off
-                    setPanel(!configure.screen_off)
+                    if (configure.screen_off) panelOffWanted += session.id else panelOffWanted -= session.id
+                    setPanel(panelOffWanted.isEmpty())
                 }
             }
         }
@@ -414,20 +603,68 @@ object Main {
         private fun onMirrorEnded(session: MirrorSession, reason: String) {
             val notify: Boolean
             synchronized(this) {
-                if (mirror !== session) return
-                mirror = null
+                if (mirrors[session.id] !== session) return
+                mirrors.remove(session.id)
                 notify = session.announced
-                awakeTicker?.cancel(false)
-                awakeTicker = null
-                if (mirrorWantsPanelOff) {
-                    mirrorWantsPanelOff = false
-                    setPanel(true)
+                awakeWanted -= session.id
+                if (awakeWanted.isEmpty()) {
+                    awakeTicker?.cancel(false)
+                    awakeTicker = null
                 }
-                if (showTouchesSet) setShowTouches(false)
+                // Restored when the last mirror that asked for it is gone.
+                if (panelOffWanted.remove(session.id) && panelOffWanted.isEmpty()) setPanel(true)
+                if (touchesWanted.remove(session.id) && touchesWanted.isEmpty() && showTouchesSet) setShowTouches(false)
             }
             ShellLog.i("mirror ${session.id} ended: $reason")
             if (notify && !exiting.get()) {
                 send(ShellEnvelope(mirror_ended = MirrorEnded(mirror_id = session.id, reason = reason)))
+            }
+        }
+
+        // ---- audio -------------------------------------------------------------------------------
+
+        private fun audioStart(start: AudioStart) {
+            val ctx = context
+            val source = if (start.source == AudioSource.AUDIO_SOURCE_UNSPECIFIED) {
+                AUDIO_ORDER.firstOrNull { AudioSources.ability(it) in abilities }
+            } else {
+                start.source.takeIf { AudioSources.ability(it) in abilities }
+            }
+            val error = when {
+                start.audio_id.isEmpty() -> "bad_request: audio_id"
+                source == null || ctx == null -> "unsupported"
+                synchronized(this) { audio != null } -> "busy"
+                else -> ""
+            }
+            if (error.isNotEmpty()) {
+                result(start.request_id, error)
+                return
+            }
+            val socket = try {
+                connect(ShellChannel.SHELL_CHANNEL_AUDIO, start.audio_id)
+            } catch (e: IOException) {
+                result(start.request_id, "internal: audio connection: ${e.message}")
+                return
+            }
+            val session = AudioSession(start.audio_id, socket, ctx!!, source!!, start.bitrate, ::onAudioEnded)
+            synchronized(this) { audio = session }
+            val failure = session.start()
+            if (failure.isNotEmpty()) {
+                result(start.request_id, failure)
+                return
+            }
+            result(start.request_id)
+            session.announced = true
+        }
+
+        private fun onAudioEnded(session: AudioSession, reason: String) {
+            synchronized(this) {
+                if (audio !== session) return
+                audio = null
+            }
+            ShellLog.i("audio ${session.id} ended: $reason")
+            if (session.announced && !exiting.get()) {
+                send(ShellEnvelope(audio_ended = AudioEnded(audio_id = session.id, reason = reason)))
             }
         }
 
@@ -437,7 +674,7 @@ object Main {
                 return
             }
             val ok = synchronized(this) {
-                if (request.on) mirrorWantsPanelOff = false
+                if (request.on) panelOffWanted.clear()
                 setPanel(request.on)
             }
             result(request.request_id, if (ok) "" else "internal: display power")
@@ -517,7 +754,11 @@ object Main {
                 Runtime.getRuntime().halt(status)
             }.apply { isDaemon = true }.start()
             try {
-                synchronized(this) { mirror }?.stop()
+                synchronized(this) { mirrors.values.toList() }.forEach { it.stop() }
+                synchronized(this) { audio }?.stop()
+                // Let the capture thread hand the speaker back and the displays go; process
+                // death would do both as well, this is just the tidy order.
+                Thread.sleep(150)
                 synchronized(this) {
                     val mask = pendingMask()
                     if (mask != 0) CleanUp.restore(mask)
