@@ -61,6 +61,7 @@ pub const CAPABILITIES: &[&str] = &[
     "calllog",
     "bluetooth",
     "enhance",
+    "apps",
 ];
 
 /// Capabilities introduced in Milestone 3. Frames that need one of these are
@@ -70,7 +71,7 @@ pub const M3_CAPABILITIES: &[&str] = &["calls", "calls.dial", "calllog", "blueto
 
 /// Capability introduced in Milestone 4.1 (enhanced tier through adb;
 /// ADR-0016). Gated on both sides like the Milestone 3 ones.
-pub const M4_CAPABILITIES: &[&str] = &["enhance"];
+pub const M4_CAPABILITIES: &[&str] = &["enhance", "apps"];
 
 /// Current time as Unix milliseconds.
 pub fn now_ms() -> u64 {

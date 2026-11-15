@@ -5,7 +5,8 @@
 //! files under the cache directory and are referenced by path.
 //!
 //! The schema is versioned with `PRAGMA user_version`; [`Db::open`] migrates
-//! step by step (v1: Milestone 2 tables; v2: `call_log`, Milestone 3).
+//! step by step (v1: Milestone 2 tables; v2: `call_log`, Milestone 3; v3: `apps`,
+//! Milestone 4.2).
 
 use std::path::Path;
 
@@ -15,7 +16,7 @@ use tether_proto::v1::{self as pb};
 use tracing::info;
 
 /// Current schema version.
-pub const SCHEMA_VERSION: i32 = 2;
+pub const SCHEMA_VERSION: i32 = 3;
 
 /// One SQLite connection (wrap in a mutex; `Connection` is `Send` but not `Sync`).
 pub struct Db {
@@ -286,11 +287,73 @@ impl Db {
                 CREATE INDEX IF NOT EXISTS call_log_date ON call_log(date_ms DESC);
                 "#,
             )?;
+            self.conn.pragma_update(None, "user_version", 2)?;
+            info!("cache schema migrated to v2 (call log)");
+        }
+        if version < 3 {
+            self.conn.execute_batch(
+                r#"
+                CREATE TABLE IF NOT EXISTS apps(
+                    package TEXT PRIMARY KEY,
+                    label TEXT NOT NULL DEFAULT '',
+                    icon_hash TEXT NOT NULL DEFAULT '',
+                    system INTEGER NOT NULL DEFAULT 0,
+                    updated_ms INTEGER NOT NULL DEFAULT 0,
+                    position INTEGER NOT NULL DEFAULT 0
+                );
+                "#,
+            )?;
             self.conn
                 .pragma_update(None, "user_version", SCHEMA_VERSION)?;
-            info!("cache schema migrated to v{SCHEMA_VERSION} (call log)");
+            info!("cache schema migrated to v{SCHEMA_VERSION} (apps)");
         }
         Ok(())
+    }
+
+    // ----- apps (M4.2) -----------------------------------------------------
+
+    /// Replace the app list with the phone's (kept in the phone's order).
+    pub fn replace_apps(&self, apps: &[pb::AppInfo]) -> anyhow::Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM apps", [])?;
+        {
+            let mut ins = tx.prepare_cached(
+                "INSERT OR REPLACE INTO apps(package, label, icon_hash, system, updated_ms, position)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            for (i, a) in apps.iter().enumerate() {
+                if a.package.is_empty() {
+                    continue;
+                }
+                ins.execute(rusqlite::params![
+                    a.package,
+                    a.label,
+                    a.icon_hash,
+                    a.system,
+                    a.updated_ms as i64,
+                    i as i64
+                ])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The cached app list in the phone's order.
+    pub fn apps(&self) -> anyhow::Result<Vec<pb::AppInfo>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT package, label, icon_hash, system, updated_ms FROM apps ORDER BY position",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok(pb::AppInfo {
+                package: r.get(0)?,
+                label: r.get(1)?,
+                icon_hash: r.get(2)?,
+                system: r.get(3)?,
+                updated_ms: r.get::<_, i64>(4)? as u64,
+            })
+        })?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
     }
 
     // ----- call log --------------------------------------------------------
@@ -1100,6 +1163,34 @@ mod tests {
     }
 
     #[test]
+    fn apps_are_replaced_and_keep_their_order() {
+        let db = Db::open_memory().unwrap();
+        assert!(db.apps().unwrap().is_empty());
+        let app = |package: &str, label: &str, system: bool| pb::AppInfo {
+            package: package.into(),
+            label: label.into(),
+            icon_hash: "ab".repeat(32),
+            system,
+            updated_ms: 9,
+        };
+        db.replace_apps(&[
+            app("org.b", "Alpha", false),
+            app("org.a", "Beta", true),
+            app("", "ignored", false),
+        ])
+        .unwrap();
+        let apps = db.apps().unwrap();
+        assert_eq!(
+            apps.iter().map(|a| a.package.as_str()).collect::<Vec<_>>(),
+            vec!["org.b", "org.a"]
+        );
+        assert!(apps[1].system && !apps[0].system);
+        assert_eq!(apps[0].updated_ms, 9);
+        db.replace_apps(&[app("org.c", "Gamma", false)]).unwrap();
+        assert_eq!(db.apps().unwrap().len(), 1);
+    }
+
+    #[test]
     fn migrates_v1_cache_to_call_log_schema() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("cache.db");
@@ -1108,7 +1199,7 @@ mod tests {
             let db = Db::open(&path).unwrap();
             db.kv_set("messages.last_sync_ms", "42").unwrap();
             db.conn
-                .execute_batch("DROP TABLE call_log; PRAGMA user_version = 1;")
+                .execute_batch("DROP TABLE call_log; DROP TABLE apps; PRAGMA user_version = 1;")
                 .unwrap();
         }
         let db = Db::open(&path).unwrap();
@@ -1116,7 +1207,8 @@ mod tests {
             .conn
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .unwrap();
-        assert_eq!(v, 2);
+        assert_eq!(v, SCHEMA_VERSION);
+        assert!(db.apps().unwrap().is_empty());
         assert_eq!(
             db.kv_get("messages.last_sync_ms").unwrap().as_deref(),
             Some("42"),

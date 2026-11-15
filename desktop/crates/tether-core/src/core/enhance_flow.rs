@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Milestone 4.1 frames on the control connection (enhanced tier; ADR-0016):
-//! `AdbLink`, `AdbWifiState`, `AdbWifiRequest`, capability `enhance`. The
+//! `AdbLink`, `AdbWifiState`, `AdbWifiRequest` (capability `enhance`) and the
+//! Milestone 4.2 app list (`AppListRequest`, `AppList`, `AppListChanged`,
+//! capability `apps`). The
 //! core only gates and forwards them; adb, linking and the shell helper live
 //! in the daemon.
 
@@ -41,6 +43,12 @@ impl Inner {
                 device_id,
                 request: PeerRequest::AdbWifi(r),
             }),
+            Msg::AppList(list) => self.emit_feature(Event::AppList { device_id, list }),
+            Msg::AppListChanged(_) => self.emit_feature(Event::AppListChanged { device_id }),
+            Msg::AppListRequest(_) => self.emit_feature(Event::PeerRequest {
+                device_id,
+                request: PeerRequest::AppList,
+            }),
             other => debug!("on_enhance_frame: unexpected {}", msg_name(Some(&other))),
         }
     }
@@ -67,6 +75,21 @@ impl Core {
     /// `AdbWifiRequest{enable}`: ask the app to switch Wireless debugging.
     pub fn adb_wifi_request(&self, id: &str, enable: bool) -> Result<()> {
         self.send_enhance(id, Msg::AdbWifiRequest(pb::AdbWifiRequest { enable }))
+    }
+
+    /// `AppListRequest` (`apps`): the phone answers with `AppList`.
+    pub fn request_app_list(&self, id: &str) -> Result<()> {
+        self.send_enhance(id, Msg::AppListRequest(pb::AppListRequest {}))
+    }
+
+    /// Phone role (tests, `fake_phone`): answer with the launchable apps.
+    pub fn send_app_list(&self, id: &str, list: pb::AppList) -> Result<()> {
+        self.send_enhance(id, Msg::AppList(list))
+    }
+
+    /// Phone role (tests, `fake_phone`): the installed apps changed.
+    pub fn send_app_list_changed(&self, id: &str) -> Result<()> {
+        self.send_enhance(id, Msg::AppListChanged(pb::AppListChanged {}))
     }
 
     /// Phone role (tests, `fake_phone`): echo an adb link token.

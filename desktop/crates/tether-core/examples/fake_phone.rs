@@ -1515,6 +1515,25 @@ async fn handle_request(
             }
         }
         PeerRequest::CallCommand(_) | PeerRequest::CallLog(_) | PeerRequest::Bt(_) => {}
+        PeerRequest::AppList => {
+            println!("<- {} AppListRequest -> 2 apps", &id[..8]);
+            let app = |package: &str, label: &str, system: bool| pb::AppInfo {
+                package: package.into(),
+                label: label.into(),
+                icon_hash: String::new(),
+                system,
+                updated_ms: 0,
+            };
+            let _ = core.send_app_list(
+                id,
+                pb::AppList {
+                    apps: vec![
+                        app("com.android.settings", "Settings", true),
+                        app("org.example.notes", "Notes", false),
+                    ],
+                },
+            );
+        }
         PeerRequest::AdbWifi(r) => {
             println!(
                 "<- {} AdbWifiRequest enable={} (a real phone would switch Wireless debugging)",

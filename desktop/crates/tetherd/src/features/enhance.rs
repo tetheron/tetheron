@@ -444,6 +444,11 @@ fn opt_str(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<S
     }
 }
 
+/// Default size of an app's virtual display (docs/dbus-api.md).
+pub const APP_DISPLAY_WIDTH: u32 = 1080;
+/// See [`APP_DISPLAY_WIDTH`].
+pub const APP_DISPLAY_HEIGHT: u32 = 1920;
+
 /// `MirrorStart` from the `StartMirror` options.
 fn mirror_start_from(options: &HashMap<String, OwnedValue>) -> EResult<pb::MirrorStart> {
     let codec = match opt_str(options, "codec")?.as_deref() {
@@ -456,12 +461,36 @@ fn mirror_start_from(options: &HashMap<String, OwnedValue>) -> EResult<pb::Mirro
             )))
         }
     };
+    // An app in its own virtual display (M4.2).
+    let app = opt_str(options, "app")?.filter(|a| !a.trim().is_empty());
+    let size = (
+        opt_u32(options, "width")?,
+        opt_u32(options, "height")?,
+        opt_u32(options, "dpi")?,
+    );
+    let new_display = match (&app, size) {
+        (Some(_), (w, h, dpi)) => Some(pb::NewDisplay {
+            width: w.filter(|v| *v > 0).unwrap_or(APP_DISPLAY_WIDTH),
+            height: h.filter(|v| *v > 0).unwrap_or(APP_DISPLAY_HEIGHT),
+            dpi: dpi.unwrap_or(0),
+        }),
+        (None, (None, None, None)) => None,
+        (None, _) => {
+            return Err(EnhanceError::InvalidArgs(
+                "width, height and dpi need the app option".into(),
+            ))
+        }
+    };
+    let screen_off = opt_bool(options, "screen_off")?.unwrap_or(false) && new_display.is_none();
     Ok(pb::MirrorStart {
+        new_display,
+        start_package: app.map(|a| a.trim().to_string()).unwrap_or_default(),
         codec: codec as i32,
         bitrate: opt_u32(options, "bitrate")?.unwrap_or(0),
         max_fps: opt_u32(options, "max_fps")?.unwrap_or(0),
         max_size: opt_u32(options, "max_size")?.unwrap_or(0),
-        screen_off: opt_bool(options, "screen_off")?.unwrap_or(false),
+        // Ignored for app mirrors (docs/dbus-api.md).
+        screen_off,
         show_touches: opt_bool(options, "show_touches")?.unwrap_or(false),
         stay_awake: opt_bool(options, "stay_awake")?.unwrap_or(true),
         ..Default::default()
@@ -474,13 +503,26 @@ fn mirror_configure_from(
     options: &HashMap<String, OwnedValue>,
 ) -> EResult<pb::MirrorConfigure> {
     let screen_off = opt_bool(options, "screen_off")?;
+    let resize = match (opt_u32(options, "width")?, opt_u32(options, "height")?) {
+        (None, None) => None,
+        (Some(width), Some(height)) if width > 0 && height > 0 => Some(pb::NewDisplay {
+            width,
+            height,
+            dpi: 0,
+        }),
+        _ => {
+            return Err(EnhanceError::InvalidArgs(
+                "a resize needs both width and height".into(),
+            ))
+        }
+    };
     Ok(pb::MirrorConfigure {
         mirror_id: id.to_string(),
         bitrate: opt_u32(options, "bitrate")?.unwrap_or(0),
         max_size: opt_u32(options, "max_size")?.unwrap_or(0),
         has_screen_off: screen_off.is_some(),
         screen_off: screen_off.unwrap_or(false),
-        resize: None,
+        resize,
         request_keyframe: opt_bool(options, "request_keyframe")?.unwrap_or(false),
     })
 }
@@ -1593,6 +1635,9 @@ impl Features {
         if changed(|a, b| a.can_rearm != b.can_rearm) {
             device_props_changed!(self, &dev.id, can_rearm_adb_changed);
         }
+        drop(_g);
+        // Phone audio follows the helper.
+        self.phone_audio_refresh(dev).await;
     }
 
     /// Replace the device's helper with a new one on `serial`.
@@ -1650,6 +1695,11 @@ impl Features {
             device_props_changed!(self, &dev.id, mirrors_changed);
             return;
         }
+        // Likewise the audio capture (matched by its id).
+        if let HelperEvent::AudioEnded { id, reason } = &ev {
+            self.phone_audio_on_ended(dev, id, reason).await;
+            return;
+        }
         {
             let mut st = lock(&dev.enhance);
             if st.helper_gen != gen || st.helper.is_none() {
@@ -1680,12 +1730,16 @@ impl Features {
                         Phase::Error(detail.clone())
                     };
                 }
-                HelperEvent::Clipboard(_) | HelperEvent::MirrorEnded { .. } => {}
+                HelperEvent::Clipboard(_)
+                | HelperEvent::MirrorEnded { .. }
+                | HelperEvent::AudioEnded { .. } => {}
             }
         }
         match ev {
             HelperEvent::Clipboard(c) => self.enhance_on_shell_clipboard(dev, c).await,
             HelperEvent::Ready(_) => {
+                // A new helper gets a fresh set of attempts.
+                self.phone_audio_reset(dev);
                 self.enhance_refresh(dev).await;
                 self.enhance_clipboard_refresh(dev);
             }
@@ -1694,7 +1748,7 @@ impl Features {
     }
 
     /// The helper serving `dev`, if it is ready.
-    fn enhance_helper(&self, dev: &DeviceState) -> EResult<Arc<Helper>> {
+    pub(crate) fn enhance_helper(&self, dev: &DeviceState) -> EResult<Arc<Helper>> {
         let st = lock(&dev.enhance);
         match (&st.helper, &st.phase) {
             (Some(h), Phase::Ready) if h.is_ready() => Ok(h.clone()),
@@ -1821,7 +1875,13 @@ impl Features {
     ) -> EResult<(String, OwnedFd)> {
         let helper = self.enhance_helper(dev)?;
         let mut start = mirror_start_from(options)?;
-        if !helper.has_ability("mirror.main") {
+        if start.new_display.is_some() {
+            if !helper.has_ability("display.new") {
+                return Err(EnhanceError::NotSupported(
+                    "app windows do not work on this phone's Android build".into(),
+                ));
+            }
+        } else if !helper.has_ability("mirror.main") {
             return Err(EnhanceError::NotSupported(
                 "screen mirroring does not work on this phone's Android build".into(),
             ));
@@ -1900,9 +1960,30 @@ impl Features {
                 put(&mut d, "kind", m.kind.to_string());
                 put(&mut d, "package", m.package);
                 put(&mut d, "screen_off", m.screen_off);
+                put(&mut d, "display_id", m.display_id);
                 d
             })
             .collect()
+    }
+
+    /// `StartApp(package)`: launch an app on the phone's main display.
+    pub async fn start_app(&self, dev: &Arc<DeviceState>, package: &str) -> EResult<()> {
+        let package = package.trim();
+        if package.is_empty() {
+            return Err(EnhanceError::InvalidArgs("empty package name".into()));
+        }
+        let helper = self.enhance_helper(dev)?;
+        if !helper.has_ability("apps.start") {
+            return Err(EnhanceError::NotSupported(
+                "starting apps does not work on this phone's Android build".into(),
+            ));
+        }
+        helper.start_app(package, 0).await.map_err(|e| match e {
+            HelperError::Refused(c) if c.starts_with("not_found") => {
+                EnhanceError::InvalidArgs(format!("no launchable app {package} on the phone"))
+            }
+            e => e.into(),
+        })
     }
 
     // ----- grants, screen power -------------------------------------------------------------------
@@ -2277,6 +2358,54 @@ mod tests {
             mirror_start_from(&bad),
             Err(EnhanceError::InvalidArgs(_))
         ));
+        // App windows (M4.2).
+        let mut a: HashMap<String, OwnedValue> = HashMap::new();
+        put(&mut a, "app", "org.example.notes".to_string());
+        put(&mut a, "screen_off", true);
+        let m = mirror_start_from(&a).unwrap();
+        assert_eq!(m.start_package, "org.example.notes");
+        assert_eq!(
+            m.new_display,
+            Some(pb::NewDisplay {
+                width: 1080,
+                height: 1920,
+                dpi: 0
+            })
+        );
+        assert!(!m.screen_off, "screen_off is ignored for app mirrors");
+        put(&mut a, "width", 1280u32);
+        put(&mut a, "height", 720u32);
+        put(&mut a, "dpi", 240u32);
+        let m = mirror_start_from(&a).unwrap();
+        assert_eq!(
+            m.new_display,
+            Some(pb::NewDisplay {
+                width: 1280,
+                height: 720,
+                dpi: 240
+            })
+        );
+        let mut no_app: HashMap<String, OwnedValue> = HashMap::new();
+        put(&mut no_app, "width", 1280u32);
+        assert!(matches!(
+            mirror_start_from(&no_app),
+            Err(EnhanceError::InvalidArgs(_))
+        ));
+        let mut r: HashMap<String, OwnedValue> = HashMap::new();
+        put(&mut r, "width", 900u32);
+        assert!(matches!(
+            mirror_configure_from("m1", &r),
+            Err(EnhanceError::InvalidArgs(_))
+        ));
+        put(&mut r, "height", 700u32);
+        assert_eq!(
+            mirror_configure_from("m1", &r).unwrap().resize,
+            Some(pb::NewDisplay {
+                width: 900,
+                height: 700,
+                dpi: 0
+            })
+        );
         let mut c: HashMap<String, OwnedValue> = HashMap::new();
         let cfg = mirror_configure_from("m1", &c).unwrap();
         assert!(!cfg.has_screen_off && !cfg.request_keyframe);

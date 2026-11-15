@@ -418,6 +418,28 @@ enum Cmd {
         #[arg(long)]
         invert: bool,
     },
+    /// List the phone's launchable apps.
+    Apps {
+        /// Device id or unique prefix.
+        id: String,
+        /// Include preinstalled (system) apps.
+        #[arg(long)]
+        system: bool,
+    },
+    /// Open a phone app in its own window (starts the Tether app).
+    App {
+        /// Device id or unique prefix.
+        id: String,
+        /// Android package name (see `apps`).
+        package: String,
+    },
+    /// Play the phone's audio on this PC: show the state, or switch it on|off.
+    PhoneAudio {
+        /// Device id or unique prefix.
+        id: String,
+        /// `on` or `off` (omit to show the state).
+        state: Option<String>,
+    },
     /// Open the phone's screen in a window (starts the Tether app).
     Mirror {
         /// Device id or unique prefix.
@@ -666,6 +688,9 @@ async fn main() -> anyhow::Result<()> {
             invert,
         } => enhance(&conn, &daemon, &id, &action, arg.as_deref(), invert).await,
         Cmd::Mirror { id, screen_off } => mirror(&conn, &daemon, &id, screen_off).await,
+        Cmd::Apps { id, system } => apps(&conn, &daemon, &id, system).await,
+        Cmd::App { id, package } => app(&conn, &daemon, &id, &package).await,
+        Cmd::PhoneAudio { id, state } => phone_audio(&conn, &daemon, &id, state.as_deref()).await,
     }
 }
 
@@ -2556,17 +2581,122 @@ async fn mirror(
             }
         );
     }
+    let mut args = vec!["--mirror".to_string(), d.id().await?];
+    if screen_off {
+        args.push("--screen-off".into());
+    }
+    exec_gtk_app(&args)
+}
+
+/// Replace this process with the GTK app: `$TETHER_APP`, else the `tether`
+/// binary next to this one (so a build tree or a relocated install starts
+/// its own app, not an older one on `PATH`), else `tether` from `PATH`.
+fn exec_gtk_app(args: &[String]) -> anyhow::Result<()> {
+    let sibling = || {
+        let p = std::env::current_exe().ok()?.parent()?.join("tether");
+        p.is_file().then(|| p.to_string_lossy().into_owned())
+    };
     let app = std::env::var("TETHER_APP")
         .ok()
         .filter(|a| !a.trim().is_empty())
+        .or_else(sibling)
         .unwrap_or_else(|| "tether".to_string());
     let mut cmd = std::process::Command::new(&app);
-    cmd.arg("--mirror").arg(d.id().await?);
-    if screen_off {
-        cmd.arg("--screen-off");
-    }
+    cmd.args(args);
     use std::os::unix::process::CommandExt;
     // Only returns on failure.
     let err = cmd.exec();
     Err(anyhow!("cannot start {app}: {err}"))
+}
+
+async fn apps(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    system: bool,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let list = d.get_apps().await.map_err(into_anyhow)?;
+    if list.is_empty() {
+        out!("no apps known yet (the phone sends the list when it connects)");
+        return Ok(());
+    }
+    let mut hidden = 0;
+    for a in &list {
+        if get_bool(a, "system") && !system {
+            hidden += 1;
+            continue;
+        }
+        out!(
+            "{:<44} {}{}",
+            get_str(a, "package"),
+            get_str(a, "label"),
+            if get_str(a, "icon").is_empty() {
+                "  (no icon yet)"
+            } else {
+                ""
+            }
+        );
+    }
+    if hidden > 0 {
+        out!("({hidden} system apps hidden; use --system)");
+    }
+    Ok(())
+}
+
+/// `app <id> <package>`: the window belongs to the GTK app (`tether --app <device id> <package>`).
+async fn app(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    package: &str,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    let state = d.enhanced_state().await?;
+    if state != "ready" {
+        bail!(
+            "the enhanced tier is not ready (state {state}); see `tether-cli enhance {id} status`"
+        );
+    }
+    if !d
+        .enhanced_abilities()
+        .await?
+        .iter()
+        .any(|a| a == "display.new")
+    {
+        bail!("app windows do not work on this phone's Android build");
+    }
+    exec_gtk_app(&["--app".to_string(), d.id().await?, package.to_string()])
+}
+
+async fn phone_audio(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    state: Option<&str>,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    if let Some(v) = state {
+        let on = parse_bool(v)?;
+        d.set_phone_audio(on).await.map_err(into_anyhow)?;
+        // Starting the capture takes a moment; wait for a settled state.
+        for _ in 0..16 {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if d.phone_audio_state().await? != "starting" {
+                break;
+            }
+        }
+    }
+    let detail = d.phone_audio_detail().await?;
+    out!(
+        "phone audio: {} ({}{})",
+        if d.phone_audio().await? { "on" } else { "off" },
+        d.phone_audio_state().await?,
+        if detail.is_empty() {
+            String::new()
+        } else {
+            format!(": {detail}")
+        }
+    );
+    Ok(())
 }

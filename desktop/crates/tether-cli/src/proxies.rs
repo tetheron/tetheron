@@ -258,6 +258,16 @@ pub trait Device {
     fn set_up_enhanced(&self) -> zbus::Result<()>;
     fn restart_helper(&self) -> zbus::Result<()>;
     fn enable_wireless_debugging(&self) -> zbus::Result<()>;
+    fn get_apps(&self) -> zbus::Result<Vec<Dict>>;
+    fn start_app(&self, package: &str) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn phone_audio(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_phone_audio(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn phone_audio_state(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn phone_audio_detail(&self) -> zbus::Result<String>;
     fn get_grants(&self) -> zbus::Result<Vec<(String, bool, String)>>;
     fn apply_grants(&self, items: &[&str]) -> zbus::Result<Vec<(String, bool, String)>>;
 

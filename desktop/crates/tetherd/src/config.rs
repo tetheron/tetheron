@@ -34,6 +34,8 @@ pub struct DeviceConfig {
     /// Hardware serial (`ro.serialno`, the USB adb serial) of the adb device
     /// linked to this phone for the enhanced tier; empty = not set up.
     pub adb_serial: String,
+    /// Play the phone's audio on this PC (the `PhoneAudio` switch).
+    pub phone_audio: bool,
 }
 
 impl Default for DeviceConfig {
@@ -45,6 +47,7 @@ impl Default for DeviceConfig {
             sync_photos: true,
             bt_address: String::new(),
             adb_serial: String::new(),
+            phone_audio: false,
         }
     }
 }
@@ -90,6 +93,8 @@ pub struct Config {
     pub adb_server_port: u16,
     /// adb binary; empty = search `PATH`.
     pub adb_path: String,
+    /// Phone audio capture: `auto`, `output`, `playback` or `playback_dup`.
+    pub phone_audio_source: String,
     /// Per-device settings keyed by device id.
     pub devices: BTreeMap<String, DeviceConfig>,
 }
@@ -113,6 +118,7 @@ impl Default for Config {
             adb_server: "private".into(),
             adb_server_port: crate::adb::PRIVATE_SERVER_PORT,
             adb_path: String::new(),
+            phone_audio_source: "auto".into(),
             devices: BTreeMap::new(),
         }
     }
@@ -290,6 +296,8 @@ mod tests {
         assert_eq!(cfg.adb_server_port, 5038);
         assert!(cfg.adb_path.is_empty());
         assert!(cfg.device("abc").adb_serial.is_empty());
+        assert_eq!(cfg.phone_audio_source, "auto");
+        assert!(!cfg.device("abc").phone_audio);
     }
 
     #[test]

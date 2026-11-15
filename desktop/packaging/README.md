@@ -24,7 +24,8 @@ from crate `tether-gtk`) and `tether-cli`.
 ## Building
 
 ```sh
-sudo apt install libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config build-essential
+sudo apt install libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config build-essential \
+  libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
 cargo install cargo-deb
 desktop/packaging/build-deb.sh
 sudo apt install ./desktop/target/debian/tether_*.deb

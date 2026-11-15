@@ -15,6 +15,7 @@ mod features;
 mod media_pause;
 mod mpris;
 mod notify;
+mod phone_audio;
 mod pipewire;
 mod ringtone;
 mod shell;

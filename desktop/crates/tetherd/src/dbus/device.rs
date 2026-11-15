@@ -902,7 +902,56 @@ impl DeviceIface {
         Ok(self.features.set_screen_power(&st, on).await?)
     }
 
+    // ----- apps, app windows and phone audio (M4.2) -------------------------
+
+    /// Launchable apps: `package`, `label`, `icon` (cached PNG path or
+    /// empty), `system`. Served from the cache while the phone is away.
+    fn get_apps(&self) -> Result<Vec<Dict>, TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.app_dicts(&st))
+    }
+
+    /// Launch an app on the phone's main display.
+    async fn start_app(&self, package: String) -> Result<(), TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.start_app(&st, &package).await?)
+    }
+
+    /// Play the phone's audio on this PC.
+    #[zbus(property)]
+    fn phone_audio(&self) -> bool {
+        self.features.phone_audio_enabled(&self.id)
+    }
+
+    #[zbus(property)]
+    async fn set_phone_audio(&self, on: bool) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        // The capture start can take seconds; the property changes at once.
+        let features = self.features.clone();
+        let id = self.id.clone();
+        self.config
+            .update(|c| c.devices.entry(id).or_default().phone_audio = on);
+        tokio::spawn(async move { features.set_phone_audio(&st, on).await });
+        Ok(())
+    }
+
+    /// `off` / `starting` / `playing` / `unsupported` / `error`.
+    #[zbus(property)]
+    fn phone_audio_state(&self) -> String {
+        self.features.phone_audio_published(&self.id).0.to_string()
+    }
+
+    /// Reason for `error`/`unsupported`; the source while `playing`.
+    #[zbus(property)]
+    fn phone_audio_detail(&self) -> String {
+        self.features.phone_audio_published(&self.id).1
+    }
+
     // ----- signals ---------------------------------------------------------
+
+    /// The app list or an icon path changed; call `GetApps()` again.
+    #[zbus(signal)]
+    async fn apps_changed(emitter: &SignalEmitter<'_>) -> zbus::Result<()>;
 
     #[zbus(signal)]
     async fn mirror_ended(

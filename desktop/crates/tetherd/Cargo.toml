@@ -27,6 +27,17 @@ async-trait.workspace = true
 rand.workspace = true
 prost.workspace = true
 
+# Phone audio (Milestone 4.2, ADR-0018) is decoded and played with GStreamer.
+gst = { package = "gstreamer", version = "0.23", optional = true }
+gst-app = { package = "gstreamer-app", version = "0.23", optional = true }
+
+[features]
+default = ["audio"]
+# Phone audio playback. Needs libgstreamer1.0-dev and
+# libgstreamer-plugins-base1.0-dev at build time; without it the daemon builds
+# and reports PhoneAudioState = "unsupported".
+audio = ["dep:gst", "dep:gst-app"]
+
 [dev-dependencies]
 tempfile.workspace = true
 

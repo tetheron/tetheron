@@ -101,10 +101,12 @@ pause_media_on_call = true
 adb_server = "private"           # private (own adb server and key) | shared (your own adb server)
 adb_server_port = 5038           # port of the private adb server
 adb_path = ""                    # empty = adb from PATH
+phone_audio_source = "auto"      # auto | output | playback | playback_dup
 
 [devices."<device id>"]
 blocked_packages = ["com.example.spam"]
 adb_serial = ""                  # adb serial linked to this phone (set by the enhanced tier set-up)
+phone_audio = false              # play this phone's audio on the PC (the PhoneAudio switch)
 ```
 
 `name`, `discoverable` and `show_desktop_notifications` can also be changed at
@@ -134,6 +136,24 @@ ADR-0016, ADR-0017). It needs `adb` 34.0.0 or newer (`AdbState` on D-Bus).
   authorised over adb; it is restarted with back-off when it exits and its
   output is logged at debug level (`RUST_LOG=info,tetherd=debug`).
 - Debug instances: `TETHER_ADB_PORT` overrides `adb_server_port`.
+
+### Apps and phone audio
+
+- `tether-cli apps <id>` lists the phone's launchable apps (sent by the normal
+  app, cached in the per-phone database, icons in the blob cache);
+  `tether-cli app <id> <package>` opens one in its own window.
+- `tether-cli phone-audio <id> on|off` plays the phone's audio on this PC. The
+  helper captures it as Opus; the daemon decodes it with GStreamer (`appsrc !
+  opusdec ! audioconvert ! audioresample ! pulsesink`, falling back to
+  `pipewiresink`, then `autoaudiosink`). The stream shows up in the mixer as
+  "Tether: <phone name>". `phone_audio_source = "auto"` uses the first source
+  the phone supports: `output` (everything, the phone goes silent), `playback`
+  (app playback, phone silent), `playback_dup` (the phone keeps playing too).
+- The capture is stopped while a call exists on the phone and resumes
+  afterwards, so it never competes with call audio.
+- Build without GStreamer: `cargo build -p tetherd --no-default-features`
+  (`PhoneAudioState` is then `unsupported`). Runtime packages:
+  `gstreamer1.0-plugins-base` (Opus), `gstreamer1.0-plugins-good` (PulseAudio sink).
 
 ## Networking
 

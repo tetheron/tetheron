@@ -447,6 +447,9 @@ pub fn msg_name(msg: Option<&Msg>) -> &'static str {
         Some(Msg::AdbLink(_)) => "AdbLink",
         Some(Msg::AdbWifiState(_)) => "AdbWifiState",
         Some(Msg::AdbWifiRequest(_)) => "AdbWifiRequest",
+        Some(Msg::AppListRequest(_)) => "AppListRequest",
+        Some(Msg::AppList(_)) => "AppList",
+        Some(Msg::AppListChanged(_)) => "AppListChanged",
     }
 }
 
@@ -502,6 +505,7 @@ pub fn required_capability(msg: &Msg) -> Option<&'static str> {
         Msg::CallLogRequest(_) | Msg::CallLog(_) | Msg::CallLogChanged(_) => "calllog",
         Msg::BtIdentity(_) | Msg::BtRequest(_) => "bluetooth",
         Msg::AdbLink(_) | Msg::AdbWifiState(_) | Msg::AdbWifiRequest(_) => "enhance",
+        Msg::AppListRequest(_) | Msg::AppList(_) | Msg::AppListChanged(_) => "apps",
     })
 }
 

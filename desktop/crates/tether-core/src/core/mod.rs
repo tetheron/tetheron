@@ -1097,9 +1097,12 @@ impl FrameHandler for Arc<Inner> {
             | Msg::BtIdentity(_)
             | Msg::BtRequest(_) => self.on_call_frame(session, msg),
             // Enhanced tier (M4): same two-sided gating.
-            Msg::AdbLink(_) | Msg::AdbWifiState(_) | Msg::AdbWifiRequest(_) => {
-                self.on_enhance_frame(session, msg)
-            }
+            Msg::AdbLink(_)
+            | Msg::AdbWifiState(_)
+            | Msg::AdbWifiRequest(_)
+            | Msg::AppListRequest(_)
+            | Msg::AppList(_)
+            | Msg::AppListChanged(_) => self.on_enhance_frame(session, msg),
         }
     }
 

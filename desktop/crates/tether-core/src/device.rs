@@ -472,6 +472,18 @@ pub enum Event {
         /// The echoed token.
         token: String,
     },
+    /// The phone's launchable apps (`AppList`, capability `apps`).
+    AppList {
+        /// Peer device id.
+        device_id: String,
+        /// The frame.
+        list: pb::AppList,
+    },
+    /// The phone's installed apps changed; ask again when the list matters.
+    AppListChanged {
+        /// Peer device id.
+        device_id: String,
+    },
     /// The phone's developer options / debugging switches (`AdbWifiState`).
     AdbWifiState {
         /// Peer device id.
@@ -606,6 +618,8 @@ pub enum PeerRequest {
     Bt(pb::BtRequest),
     /// `AdbWifiRequest`.
     AdbWifi(pb::AdbWifiRequest),
+    /// `AppListRequest`.
+    AppList,
 }
 
 /// Per-device bookkeeping that is not part of the public snapshot.

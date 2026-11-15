@@ -5,7 +5,9 @@
 # Output: desktop/target/debian/tether_<version>-1_<arch>.deb
 #
 # Requires: cargo, cargo-deb (`cargo install cargo-deb`), and the GTK/libadwaita
-# development headers (`sudo apt install libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config`).
+# development headers (`sudo apt install libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config`)
+# plus GStreamer's (`libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev`) for the
+# mirror window and the daemon's phone audio (tetherd feature `audio`).
 set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

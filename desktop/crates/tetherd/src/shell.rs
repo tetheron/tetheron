@@ -77,6 +77,14 @@ pub enum HelperEvent {
         /// Mirror id.
         id: String,
         /// `stopped`, `encoder_error`, `display_removed`, `socket_closed`,
+        /// `app_closed`, `helper_exited`.
+        reason: String,
+    },
+    /// The audio capture ended on the phone side (or with the helper).
+    AudioEnded {
+        /// Audio id.
+        id: String,
+        /// `stopped`, `capture_error`, `encoder_error`, `socket_closed`,
         /// `helper_exited`.
         reason: String,
     },
@@ -93,6 +101,9 @@ pub struct MirrorInfo {
     pub package: String,
     /// The phone's panel is off for this mirror.
     pub screen_off: bool,
+    /// Android display id. The helper reports it only in `MirrorMeta` on
+    /// the mirror connection, which the daemon does not read: always 0 here.
+    pub display_id: u32,
 }
 
 /// Why a helper call failed.
@@ -130,6 +141,9 @@ struct Live {
     pending: HashMap<String, oneshot::Sender<Reply>>,
     mirror_waiters: HashMap<String, oneshot::Sender<TcpStream>>,
     mirrors: Vec<MirrorInfo>,
+    audio_waiters: HashMap<String, oneshot::Sender<TcpStream>>,
+    /// The running capture (one at a time).
+    audio: Option<String>,
 }
 
 struct Shared {
@@ -275,7 +289,9 @@ impl Helper {
                 "main"
             },
             package: start.start_package.clone(),
-            screen_off: start.screen_off,
+            // Meaningless for an app's own display.
+            screen_off: start.screen_off && start.new_display.is_none(),
+            display_id: 0,
         };
         let (stream_tx, stream_rx) = oneshot::channel();
         self.shared
@@ -351,6 +367,92 @@ impl Helper {
             reason: "stopped".into(),
         });
         sent
+    }
+
+    /// `StartApp`: launch `package` on a display (0 = main).
+    pub async fn start_app(&self, package: &str, display_id: u32) -> Result<(), HelperError> {
+        let request_id = short_id();
+        let rx = self.send_request(
+            &request_id,
+            Msg::StartApp(pb::StartApp {
+                request_id: request_id.clone(),
+                package: package.to_string(),
+                display_id,
+            }),
+        )?;
+        match self.await_reply(&request_id, rx).await? {
+            Reply::Result(r) if r.ok => Ok(()),
+            Reply::Result(r) => Err(HelperError::Refused(error_text(&r.error))),
+            Reply::Grants(_) => Err(HelperError::Refused("internal".into())),
+        }
+    }
+
+    /// `AudioStart`: the audio id and the helper's AUDIO connection
+    /// (`AudioMeta`, then Opus packets), untouched after `ShellConnect`.
+    pub async fn start_audio(
+        &self,
+        source: pb::AudioSource,
+        bitrate: u32,
+    ) -> Result<(String, TcpStream), HelperError> {
+        let audio_id = short_id();
+        let request_id = short_id();
+        let (stream_tx, stream_rx) = oneshot::channel();
+        self.shared
+            .live()
+            .audio_waiters
+            .insert(audio_id.clone(), stream_tx);
+        let outcome = async {
+            let rx = self.send_request(
+                &request_id,
+                Msg::AudioStart(pb::AudioStart {
+                    request_id: request_id.clone(),
+                    audio_id: audio_id.clone(),
+                    source: source as i32,
+                    bitrate,
+                }),
+            )?;
+            match self.await_reply(&request_id, rx).await? {
+                Reply::Result(r) if r.ok => {}
+                Reply::Result(r) => return Err(HelperError::Refused(error_text(&r.error))),
+                Reply::Grants(_) => return Err(HelperError::Refused("internal".into())),
+            }
+            match tokio::time::timeout(self.shared.opts.request_timeout, stream_rx).await {
+                Ok(Ok(s)) => Ok(s),
+                Ok(Err(_)) => Err(HelperError::NotReady),
+                Err(_) => Err(HelperError::Timeout),
+            }
+        }
+        .await;
+        match outcome {
+            Ok(stream) => {
+                let mut live = self.shared.live();
+                if live.hello.is_none() {
+                    return Err(HelperError::NotReady);
+                }
+                live.audio = Some(audio_id.clone());
+                Ok((audio_id, stream))
+            }
+            Err(e) => {
+                self.shared.live().audio_waiters.remove(&audio_id);
+                if e == HelperError::Timeout {
+                    let _ = self.send(Msg::AudioStop(pb::AudioStop { audio_id }));
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// `AudioStop` (the helper's `AudioEnded` for it is not reported).
+    pub fn stop_audio(&self, id: &str) {
+        {
+            let mut live = self.shared.live();
+            if live.audio.as_deref() == Some(id) {
+                live.audio = None;
+            }
+        }
+        let _ = self.send(Msg::AudioStop(pb::AudioStop {
+            audio_id: id.to_string(),
+        }));
     }
 
     /// `GrantRequest`: the state of each item after the attempt.
@@ -481,14 +583,21 @@ async fn supervise(adb: Arc<dyn AdbBackend>, shared: Arc<Shared>, cancel: Cancel
         let began = tokio::time::Instant::now();
         let end = run_once(&adb, &shared, &cancel).await;
         // Whatever was in flight is over.
-        let ended: Vec<MirrorInfo> = {
+        let (ended, audio): (Vec<MirrorInfo>, Option<String>) = {
             let mut live = shared.live();
             live.writer = None;
             live.hello = None;
             live.pending.clear();
             live.mirror_waiters.clear();
-            std::mem::take(&mut live.mirrors)
+            live.audio_waiters.clear();
+            (std::mem::take(&mut live.mirrors), live.audio.take())
         };
+        if let Some(id) = audio {
+            shared.emit(HelperEvent::AudioEnded {
+                id,
+                reason: "helper_exited".into(),
+            });
+        }
         for m in ended {
             shared.emit(HelperEvent::MirrorEnded {
                 id: m.id,
@@ -521,6 +630,7 @@ async fn supervise(adb: Arc<dyn AdbBackend>, shared: Arc<Shared>, cancel: Cancel
 enum Accepted {
     Control(TcpStream),
     Mirror(String, TcpStream),
+    Audio(String, TcpStream),
 }
 
 /// Read and check `ShellConnect` on a fresh connection.
@@ -547,6 +657,7 @@ async fn handshake(mut stream: TcpStream, token: Arc<String>, tx: mpsc::Sender<A
     let accepted = match pb::ShellChannel::try_from(c.channel) {
         Ok(pb::ShellChannel::Control) => Accepted::Control(stream),
         Ok(pb::ShellChannel::Mirror) => Accepted::Mirror(c.ref_id, stream),
+        Ok(pb::ShellChannel::Audio) => Accepted::Audio(c.ref_id, stream),
         other => {
             debug!("helper connection for unsupported channel {other:?}; closed");
             return;
@@ -733,6 +844,15 @@ async fn run_once(
                         None => warn!("mirror connection for unknown mirror {ref_id}; closed"),
                     }
                 }
+                Some(Accepted::Audio(ref_id, stream)) => {
+                    let waiter = shared.live().audio_waiters.remove(&ref_id);
+                    match waiter {
+                        Some(w) => {
+                            let _ = w.send(stream);
+                        }
+                        None => warn!("audio connection for unknown capture {ref_id}; closed"),
+                    }
+                }
                 None => break RunEnd::Ended { detail: "listener closed".into(), was_ready },
             },
             msg = ctl_rx.recv() => match msg {
@@ -825,6 +945,27 @@ fn on_control(shared: &Arc<Shared>, env: pb::ShellEnvelope) -> bool {
                 });
             }
         }
+        Some(Msg::AudioEnded(a)) => {
+            let known = {
+                let mut live = shared.live();
+                if live.audio.as_deref() == Some(a.audio_id.as_str()) {
+                    live.audio = None;
+                    true
+                } else {
+                    false
+                }
+            };
+            if known {
+                shared.emit(HelperEvent::AudioEnded {
+                    id: a.audio_id,
+                    reason: if a.reason.is_empty() {
+                        "stopped".into()
+                    } else {
+                        a.reason
+                    },
+                });
+            }
+        }
         Some(Msg::Clipboard(c)) => shared.emit(HelperEvent::Clipboard(c)),
         // Unknown or daemon-bound messages are ignored (docs/protocol.md).
         _ => {}
@@ -863,8 +1004,22 @@ pub(crate) mod tests {
         pub watching: AtomicBool,
         /// Push a clipboard text into the running helper.
         pub clipboard_tx: Mutex<Option<mpsc::UnboundedSender<String>>>,
-        /// Abilities announced in the hello (default: the M4.1 set).
+        /// Abilities announced in the hello (default: the M4.2 set).
         pub abilities: Mutex<Option<Vec<String>>>,
+        /// Dropping (or firing) this makes the running helper exit.
+        pub kill_tx: Mutex<Option<oneshot::Sender<()>>>,
+        /// Make the running helper send this on its control connection.
+        pub inject_tx: Mutex<Option<mpsc::UnboundedSender<pb::ShellEnvelope>>>,
+        /// `MirrorStart` requests the helper accepted.
+        pub mirror_starts: Mutex<Vec<pb::MirrorStart>>,
+        /// `(package, display_id)` of `StartApp` requests.
+        pub started_apps: Mutex<Vec<(String, u32)>>,
+        /// Opus packets the helper sends on an AUDIO connection.
+        pub audio_packets: Mutex<Vec<Vec<u8>>>,
+        /// `AudioStart` requests seen (source values).
+        pub audio_starts: Mutex<Vec<i32>>,
+        /// `AudioStop` requests seen.
+        pub audio_stops: AtomicU32,
     }
 
     pub(crate) struct FakeAdb(pub Arc<FakePhone>);
@@ -1008,6 +1163,10 @@ pub(crate) mod tests {
                 "mirror.screen_off",
                 "clipboard",
                 "grants",
+                "display.new",
+                "apps.start",
+                "audio.output",
+                "audio.playback",
             ]
             .iter()
             .map(|s| s.to_string())
@@ -1038,6 +1197,13 @@ pub(crate) mod tests {
         }
         let (clip_tx, mut clip_rx) = mpsc::unbounded_channel::<String>();
         *phone.clipboard_tx.lock().unwrap() = Some(clip_tx);
+        let (kill_tx, mut kill_rx) = oneshot::channel::<()>();
+        *phone.kill_tx.lock().unwrap() = Some(kill_tx);
+        let (inject_tx, mut inject_rx) = mpsc::unbounded_channel::<pb::ShellEnvelope>();
+        *phone.inject_tx.lock().unwrap() = Some(inject_tx);
+        let mut main_mirror: Option<String> = None;
+        let mut resizers: HashMap<String, mpsc::UnboundedSender<(u32, u32)>> = HashMap::new();
+        let mut audio: Option<(String, oneshot::Sender<()>)> = None;
         let (mut rd, mut wr) = ctl.into_split();
         let mut closed = [0u8; 1];
         loop {
@@ -1046,6 +1212,18 @@ pub(crate) mod tests {
                 n = stdin.read(&mut closed) => {
                     if n.unwrap_or(0) == 0 {
                         return "stdin closed".into();
+                    }
+                }
+                _ = &mut kill_rx => return "killed by the test".into(),
+                injected = inject_rx.recv() => {
+                    if let Some(e) = injected {
+                        if let Some(Msg::MirrorEnded(m)) = &e.msg {
+                            resizers.remove(&m.mirror_id);
+                            if main_mirror.as_deref() == Some(m.mirror_id.as_str()) {
+                                main_mirror = None;
+                            }
+                        }
+                        write_frame(&mut wr, &e).await.unwrap();
                     }
                 }
                 text = clip_rx.recv() => {
@@ -1069,6 +1247,25 @@ pub(crate) mod tests {
                                 }))).await.unwrap();
                                 continue;
                             }
+                            // One mirror of the main display; any number of app displays.
+                            if m.new_display.is_none() {
+                                if main_mirror.is_some() {
+                                    write_frame(&mut wr, &env(Msg::Result(pb::ShellResult {
+                                        request_id: m.request_id,
+                                        ok: false,
+                                        error: "busy".into(),
+                                    }))).await.unwrap();
+                                    continue;
+                                }
+                                main_mirror = Some(m.mirror_id.clone());
+                            }
+                            phone.mirror_starts.lock().unwrap().push(m.clone());
+                            let (size_tx, mut size_rx) = mpsc::unbounded_channel::<(u32, u32)>();
+                            resizers.insert(m.mirror_id.clone(), size_tx);
+                            let (w, h, display_id) = match &m.new_display {
+                                Some(d) => (d.width, d.height, 7),
+                                None => (1080, 2340, 0),
+                            };
                             let mut ms = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
                             write_frame(&mut ms, &env(Msg::Connect(pb::ShellConnect {
                                 token: token.clone(),
@@ -1077,10 +1274,10 @@ pub(crate) mod tests {
                             }))).await.unwrap();
                             let meta = pb::MirrorMeta {
                                 codec: pb::VideoCodec::H264 as i32,
-                                width: 1080,
-                                height: 2340,
+                                width: w,
+                                height: h,
                                 rotation: 0,
-                                display_id: 0,
+                                display_id,
                             };
                             write_record(&mut ms, 1, &meta.encode_to_vec()).await;
                             write_record(&mut ms, 2, FAKE_VIDEO).await;
@@ -1093,22 +1290,123 @@ pub(crate) mod tests {
                             let phone = phone.clone();
                             tokio::spawn(async move {
                                 let mut buf = [0u8; 256];
-                                while let Ok(n) = ms.read(&mut buf).await {
-                                    if n == 0 {
-                                        break;
+                                loop {
+                                    tokio::select! {
+                                        n = ms.read(&mut buf) => match n {
+                                            Ok(n) if n > 0 => phone.mirror_input.lock().unwrap().extend_from_slice(&buf[..n]),
+                                            _ => break,
+                                        },
+                                        size = size_rx.recv() => match size {
+                                            // A resize restarts the stream with a new MirrorMeta.
+                                            Some((w, h)) => {
+                                                let meta = pb::MirrorMeta {
+                                                    codec: pb::VideoCodec::H264 as i32,
+                                                    width: w,
+                                                    height: h,
+                                                    rotation: 0,
+                                                    display_id,
+                                                };
+                                                write_record(&mut ms, 1, &meta.encode_to_vec()).await;
+                                            }
+                                            None => break,
+                                        },
                                     }
-                                    phone.mirror_input.lock().unwrap().extend_from_slice(&buf[..n]);
                                 }
                             });
                         }
+                        Some(Msg::StartApp(a)) => {
+                            let ok = a.package != "org.example.missing";
+                            if ok {
+                                phone.started_apps.lock().unwrap().push((a.package.clone(), a.display_id));
+                            }
+                            write_frame(&mut wr, &env(Msg::Result(pb::ShellResult {
+                                request_id: a.request_id,
+                                ok,
+                                error: if ok { String::new() } else { "not_found".into() },
+                            }))).await.unwrap();
+                        }
+                        Some(Msg::AudioStart(a)) => {
+                            if audio.is_some() {
+                                write_frame(&mut wr, &env(Msg::Result(pb::ShellResult {
+                                    request_id: a.request_id,
+                                    ok: false,
+                                    error: "busy".into(),
+                                }))).await.unwrap();
+                                continue;
+                            }
+                            phone.audio_starts.lock().unwrap().push(a.source);
+                            let mut conn = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                            write_frame(&mut conn, &env(Msg::Connect(pb::ShellConnect {
+                                token: token.clone(),
+                                channel: pb::ShellChannel::Audio as i32,
+                                ref_id: a.audio_id.clone(),
+                            }))).await.unwrap();
+                            let source = if a.source == pb::AudioSource::Unspecified as i32 {
+                                pb::AudioSource::Output as i32
+                            } else {
+                                a.source
+                            };
+                            let meta = pb::AudioMeta {
+                                codec: "opus".into(),
+                                sample_rate: 48000,
+                                channels: 2,
+                                source,
+                            };
+                            write_record(&mut conn, 1, &meta.encode_to_vec()).await;
+                            // Codec config first, then the packets, 20 ms apart.
+                            let mut head = vec![0u8; 8];
+                            head.push(1);
+                            head.extend_from_slice(b"OpusHead\x01\x02\x38\x01\x80\xbb\x00\x00\x00\x00\x00");
+                            write_record(&mut conn, 2, &head).await;
+                            let packets = phone.audio_packets.lock().unwrap().clone();
+                            for (i, p) in packets.iter().enumerate() {
+                                let mut rec = (i as u64 * 20_000).to_be_bytes().to_vec();
+                                rec.push(0);
+                                rec.extend_from_slice(p);
+                                write_record(&mut conn, 2, &rec).await;
+                            }
+                            write_frame(&mut wr, &env(Msg::Result(pb::ShellResult {
+                                request_id: a.request_id,
+                                ok: true,
+                                error: String::new(),
+                            }))).await.unwrap();
+                            // Hold the connection until AudioStop.
+                            let (stop_tx, stop_rx) = oneshot::channel::<()>();
+                            audio = Some((a.audio_id, stop_tx));
+                            tokio::spawn(async move {
+                                let _ = stop_rx.await;
+                                drop(conn);
+                            });
+                        }
+                        Some(Msg::AudioStop(a)) => {
+                            phone.audio_stops.fetch_add(1, Ordering::SeqCst);
+                            if audio.as_ref().is_some_and(|(id, _)| *id == a.audio_id) {
+                                audio = None;
+                                write_frame(&mut wr, &env(Msg::AudioEnded(pb::AudioEnded {
+                                    audio_id: a.audio_id,
+                                    reason: "stopped".into(),
+                                }))).await.unwrap();
+                            }
+                        }
                         Some(Msg::MirrorStop(m)) => {
+                            resizers.remove(&m.mirror_id);
+                            if main_mirror.as_deref() == Some(m.mirror_id.as_str()) {
+                                main_mirror = None;
+                            }
                             write_frame(&mut wr, &env(Msg::MirrorEnded(pb::MirrorEnded {
                                 mirror_id: m.mirror_id,
                                 reason: "stopped".into(),
                             }))).await.unwrap();
                         }
                         Some(Msg::MirrorConfigure(m)) => {
+                            if let (Some(r), Some(tx)) = (&m.resize, resizers.get(&m.mirror_id)) {
+                                let _ = tx.send((r.width, r.height));
+                            }
                             if m.request_keyframe {
+                                resizers.remove(&m.mirror_id);
+                                if main_mirror.as_deref() == Some(m.mirror_id.as_str()) {
+                                    main_mirror = None;
+                                }
                                 // Stands in for "the phone ended it".
                                 write_frame(&mut wr, &env(Msg::MirrorEnded(pb::MirrorEnded {
                                     mirror_id: m.mirror_id,
@@ -1241,7 +1539,8 @@ pub(crate) mod tests {
                 id: id.clone(),
                 kind: "main",
                 package: String::new(),
-                screen_off: true
+                screen_off: true,
+                display_id: 0,
             }]
         );
         let (kind, payload) = read_record(&mut stream).await;
@@ -1442,6 +1741,341 @@ pub(crate) mod tests {
         phone.not_installed.store(false, Ordering::SeqCst);
         wait_ready(&mut rx).await;
         assert!(helper.is_ready());
+    }
+
+    async fn read_meta(s: &mut TcpStream) -> pb::MirrorMeta {
+        let (kind, payload) = read_record(s).await;
+        assert_eq!(kind, 1);
+        pb::MirrorMeta::decode(payload.as_slice()).unwrap()
+    }
+
+    #[tokio::test]
+    async fn several_mirrors_app_windows_and_start_app() {
+        let phone = Arc::new(FakePhone::default());
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let helper = Helper::start(
+            Arc::new(FakeAdb(phone.clone())),
+            "FAKE4".into(),
+            fast_options(),
+            tx,
+        );
+        wait_ready(&mut rx).await;
+        assert!(helper.has_ability("display.new") && helper.has_ability("apps.start"));
+
+        // The main display and two apps, each on its own connection.
+        let (main_id, mut main) = helper
+            .start_mirror(pb::MirrorStart::default())
+            .await
+            .unwrap();
+        let app_start = |package: &str, w: u32, h: u32| pb::MirrorStart {
+            new_display: Some(pb::NewDisplay {
+                width: w,
+                height: h,
+                dpi: 0,
+            }),
+            start_package: package.into(),
+            // Ignored for app mirrors.
+            screen_off: true,
+            ..Default::default()
+        };
+        let (notes_id, mut notes) = helper
+            .start_mirror(app_start("org.example.notes", 1080, 1920))
+            .await
+            .unwrap();
+        let (maps_id, mut maps) = helper
+            .start_mirror(app_start("org.example.maps", 800, 600))
+            .await
+            .unwrap();
+        let m = read_meta(&mut main).await;
+        assert_eq!((m.width, m.height, m.display_id), (1080, 2340, 0));
+        let m = read_meta(&mut notes).await;
+        assert_eq!((m.width, m.height, m.display_id), (1080, 1920, 7));
+        let m = read_meta(&mut maps).await;
+        assert_eq!((m.width, m.height), (800, 600));
+        let mirrors = helper.mirrors();
+        assert_eq!(mirrors.len(), 3);
+        assert_eq!(
+            mirrors
+                .iter()
+                .map(|m| (m.id.as_str(), m.kind, m.package.as_str(), m.screen_off))
+                .collect::<Vec<_>>(),
+            vec![
+                (main_id.as_str(), "main", "", false),
+                (notes_id.as_str(), "app", "org.example.notes", false),
+                (maps_id.as_str(), "app", "org.example.maps", false),
+            ]
+        );
+        let sent = phone.mirror_starts.lock().unwrap().clone();
+        assert_eq!(sent[1].start_package, "org.example.notes");
+        assert_eq!(sent[1].new_display.as_ref().unwrap().height, 1920);
+
+        // A second mirror of the main display is refused; the others stay.
+        assert_eq!(
+            helper
+                .start_mirror(pb::MirrorStart::default())
+                .await
+                .unwrap_err(),
+            HelperError::Refused("busy".into())
+        );
+        assert_eq!(helper.mirrors().len(), 3);
+
+        // Resize an app display: a new MirrorMeta on that connection only.
+        helper
+            .configure_mirror(pb::MirrorConfigure {
+                mirror_id: notes_id.clone(),
+                resize: Some(pb::NewDisplay {
+                    width: 1280,
+                    height: 720,
+                    dpi: 0,
+                }),
+                ..Default::default()
+            })
+            .unwrap();
+        // The video record of the first stream, then the new meta.
+        let (kind, _) = read_record(&mut notes).await;
+        assert_eq!(kind, 2);
+        let m = read_meta(&mut notes).await;
+        assert_eq!((m.width, m.height), (1280, 720));
+
+        // The app's last task went away.
+        phone
+            .inject_tx
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .send(env(Msg::MirrorEnded(pb::MirrorEnded {
+                mirror_id: maps_id.clone(),
+                reason: "app_closed".into(),
+            })))
+            .unwrap();
+        match next(&mut rx).await {
+            HelperEvent::MirrorEnded { id, reason } => {
+                assert_eq!(id, maps_id);
+                assert_eq!(reason, "app_closed");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(helper.mirrors().len(), 2);
+
+        // StartApp on the main display.
+        helper.start_app("org.example.notes", 0).await.unwrap();
+        assert_eq!(
+            *phone.started_apps.lock().unwrap(),
+            vec![("org.example.notes".to_string(), 0)]
+        );
+        assert_eq!(
+            helper
+                .start_app("org.example.missing", 0)
+                .await
+                .unwrap_err(),
+            HelperError::Refused("not_found".into())
+        );
+
+        // Stopping one leaves the other running.
+        helper.stop_mirror(&main_id).unwrap();
+        assert!(
+            matches!(next(&mut rx).await, HelperEvent::MirrorEnded { id, .. } if id == main_id)
+        );
+        assert_eq!(helper.mirrors().len(), 1);
+        assert_eq!(helper.mirrors()[0].id, notes_id);
+    }
+
+    async fn read_audio_record(s: &mut TcpStream) -> (u8, Vec<u8>) {
+        read_record(s).await
+    }
+
+    #[tokio::test]
+    async fn audio_connection_start_stop_and_helper_exit() {
+        let phone = Arc::new(FakePhone::default());
+        *phone.audio_packets.lock().unwrap() = vec![vec![0xfc, 1, 2, 3], vec![0xfc, 4, 5]];
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let helper = Helper::start(
+            Arc::new(FakeAdb(phone.clone())),
+            "FAKE5".into(),
+            fast_options(),
+            tx,
+        );
+        wait_ready(&mut rx).await;
+        let (id, mut stream) = helper
+            .start_audio(pb::AudioSource::Playback, 0)
+            .await
+            .unwrap();
+        assert_eq!(
+            *phone.audio_starts.lock().unwrap(),
+            vec![pb::AudioSource::Playback as i32]
+        );
+        // AudioMeta, the codec config, then the packets: nothing was consumed.
+        let (kind, payload) = read_audio_record(&mut stream).await;
+        assert_eq!(kind, 1);
+        let meta = pb::AudioMeta::decode(payload.as_slice()).unwrap();
+        assert_eq!(meta.codec, "opus");
+        assert_eq!((meta.sample_rate, meta.channels), (48000, 2));
+        assert_eq!(meta.source, pb::AudioSource::Playback as i32);
+        let (kind, payload) = read_audio_record(&mut stream).await;
+        assert_eq!(kind, 2);
+        assert_eq!(payload[8], 1);
+        assert!(payload[9..].starts_with(b"OpusHead"));
+        let (_, payload) = read_audio_record(&mut stream).await;
+        assert_eq!(&payload[9..], &[0xfc, 1, 2, 3]);
+        let (_, payload) = read_audio_record(&mut stream).await;
+        assert_eq!(u64::from_be_bytes(payload[..8].try_into().unwrap()), 20_000);
+        // One capture at a time.
+        assert_eq!(
+            helper
+                .start_audio(pb::AudioSource::Unspecified, 0)
+                .await
+                .unwrap_err(),
+            HelperError::Refused("busy".into())
+        );
+        // Stop: the helper closes the connection; its AudioEnded is not reported.
+        helper.stop_audio(&id);
+        let mut rest = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut rest))
+            .await
+            .expect("audio connection closes")
+            .unwrap();
+        assert!(rest.is_empty());
+        assert_eq!(phone.audio_stops.load(Ordering::SeqCst), 1);
+
+        // A capture that the phone ends is reported.
+        let (id2, _s2) = helper
+            .start_audio(pb::AudioSource::Unspecified, 96_000)
+            .await
+            .unwrap();
+        phone
+            .inject_tx
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .send(env(Msg::AudioEnded(pb::AudioEnded {
+                audio_id: id2.clone(),
+                reason: "capture_error".into(),
+            })))
+            .unwrap();
+        match next(&mut rx).await {
+            HelperEvent::AudioEnded { id, reason } => {
+                assert_eq!(id, id2);
+                assert_eq!(reason, "capture_error");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        // (The fake still thinks it is capturing; a real helper would not.)
+        helper.stop_audio(&id2);
+
+        // A capture that dies with the helper is reported, and a new helper serves a new one.
+        let helper2 = {
+            let (id3, _s3) = loop {
+                match helper.start_audio(pb::AudioSource::Output, 0).await {
+                    Ok(v) => break v,
+                    Err(HelperError::Refused(e)) if e == "busy" => {
+                        tokio::time::sleep(Duration::from_millis(20)).await
+                    }
+                    Err(e) => panic!("{e}"),
+                }
+            };
+            helper.stop();
+            loop {
+                if let HelperEvent::AudioEnded { id, reason } = next(&mut rx).await {
+                    assert_eq!(id, id3);
+                    assert_eq!(reason, "helper_exited");
+                    break;
+                }
+            }
+            let (tx, mut rx2) = mpsc::unbounded_channel();
+            let h = Helper::start(
+                Arc::new(FakeAdb(phone.clone())),
+                "FAKE5".into(),
+                fast_options(),
+                tx,
+            );
+            wait_ready(&mut rx2).await;
+            h
+        };
+        let (_, mut s4) = helper2
+            .start_audio(pb::AudioSource::Output, 0)
+            .await
+            .unwrap();
+        let (kind, _) = read_audio_record(&mut s4).await;
+        assert_eq!(kind, 1);
+    }
+
+    /// Counts what the player hands to the audio output.
+    struct Sink(Arc<Mutex<Vec<Vec<u8>>>>);
+    impl crate::phone_audio::Output for Sink {
+        fn push(&mut self, _pts_us: u64, packet: &[u8]) -> Result<(), String> {
+            self.0.lock().unwrap().push(packet.to_vec());
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn audio_is_played_until_stopped_and_again_after_a_helper_restart() {
+        let phone = Arc::new(FakePhone::default());
+        *phone.audio_packets.lock().unwrap() = (0..25u8).map(|i| vec![0xfc, i]).collect();
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let helper = Arc::new(Helper::start(
+            Arc::new(FakeAdb(phone.clone())),
+            "FAKE6".into(),
+            fast_options(),
+            tx,
+        ));
+        wait_ready(&mut rx).await;
+        for round in 0..2 {
+            let (id, stream) = helper
+                .start_audio(pb::AudioSource::Unspecified, 0)
+                .await
+                .unwrap();
+            let played = Arc::new(Mutex::new(Vec::new()));
+            let sink = played.clone();
+            let (playing_tx, playing_rx) = oneshot::channel();
+            let player = tokio::spawn(crate::phone_audio::play(
+                stream,
+                move |meta| {
+                    assert_eq!(meta.codec, "opus");
+                    Ok(Sink(sink))
+                },
+                move |meta| {
+                    let _ = playing_tx.send(meta.source);
+                },
+            ));
+            // The helper picked the source; the meta says which.
+            assert_eq!(
+                playing_rx.await.unwrap(),
+                pb::AudioSource::Output as i32,
+                "round {round}"
+            );
+            for _ in 0..200 {
+                if played.lock().unwrap().len() == 25 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            // Every packet reached the output; the OpusHead config did not.
+            assert_eq!(played.lock().unwrap().len(), 25);
+            assert_eq!(played.lock().unwrap()[24], vec![0xfc, 24]);
+            if round == 0 {
+                // The helper dies: the stream ends, the supervisor says so
+                // and starts a new helper that serves the next capture.
+                *phone.kill_tx.lock().unwrap() = None;
+                loop {
+                    if let HelperEvent::AudioEnded { id: ended, reason } = next(&mut rx).await {
+                        assert_eq!(ended, id);
+                        assert_eq!(reason, "helper_exited");
+                        break;
+                    }
+                }
+                assert_eq!(player.await.unwrap(), Ok(()));
+                wait_ready(&mut rx).await;
+                assert_eq!(phone.launches.load(Ordering::SeqCst), 2);
+            } else {
+                // Stop from the desktop: the stream ends without an event.
+                helper.stop_audio(&id);
+                assert_eq!(player.await.unwrap(), Ok(()));
+                assert_eq!(phone.audio_stops.load(Ordering::SeqCst), 1);
+            }
+        }
     }
 
     #[tokio::test]

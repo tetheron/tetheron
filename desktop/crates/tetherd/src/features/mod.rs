@@ -4,6 +4,7 @@
 //! D-Bus interfaces read. Each submodule is an `impl Features` block; the
 //! bridge forwards every core event to [`Features::handle`].
 
+pub mod apps;
 pub mod audio;
 pub mod bt;
 pub mod calllog;
@@ -14,6 +15,7 @@ pub mod files;
 pub mod media;
 pub mod messages;
 pub mod misc;
+pub mod phone_audio;
 pub mod photos;
 pub mod vcard;
 
@@ -79,6 +81,12 @@ pub struct DeviceState {
     pub enhance: Mutex<enhance::EnhanceState>,
     /// Serialises helper start/stop decisions.
     pub enhance_lock: tokio::sync::Mutex<()>,
+    /// App list icon fetching.
+    pub apps: Mutex<apps::AppsState>,
+    /// Phone audio capture.
+    pub phone_audio: Mutex<phone_audio::PhoneAudioState>,
+    /// Serialises capture start/stop decisions.
+    pub phone_audio_lock: tokio::sync::Mutex<()>,
 }
 
 impl DeviceState {
@@ -198,6 +206,9 @@ impl Features {
             audio_lock: tokio::sync::Mutex::new(()),
             enhance: Mutex::new(enhance::EnhanceState::default()),
             enhance_lock: tokio::sync::Mutex::new(()),
+            apps: Mutex::new(apps::AppsState::default()),
+            phone_audio: Mutex::new(phone_audio::PhoneAudioState::default()),
+            phone_audio_lock: tokio::sync::Mutex::new(()),
         });
         map.insert(id.to_string(), dev.clone());
         Ok(dev)
@@ -273,6 +284,7 @@ impl Features {
         self.photos_on_connected(&state).await;
         self.calls_on_connected(&state).await;
         self.clone_arc().enhance_on_connected(&state).await;
+        self.apps_request(&state);
     }
 
     async fn on_disconnected(&self, id: &str) {
@@ -287,6 +299,7 @@ impl Features {
         self.photos_on_disconnected(&state).await;
         self.calls_on_disconnected(&state).await;
         self.clone_arc().enhance_on_disconnected(&state).await;
+        self.apps_on_disconnected(&state);
     }
 
     /// Route a core event to the feature that owns it.
@@ -321,10 +334,13 @@ impl Features {
             | Event::CallLogChanged { device_id, .. }
             | Event::BtIdentity { device_id, .. }
             | Event::AdbLink { device_id, .. }
-            | Event::AdbWifiState { device_id, .. } => device_id.clone(),
+            | Event::AdbWifiState { device_id, .. }
+            | Event::AppList { device_id, .. }
+            | Event::AppListChanged { device_id } => device_id.clone(),
             Event::BlobReceived { hash, path } => {
                 self.media_on_blob_received(hash, path).await;
                 self.calls_on_blob_received(hash, path).await;
+                self.apps_on_blob_received(hash).await;
                 return;
             }
             _ => return,
@@ -357,7 +373,13 @@ impl Features {
                 self.on_media_delete_result(&dev, result).await
             }
             Event::MediaChanged { .. } => self.on_media_changed(&dev).await,
-            Event::CallState { state, .. } => self.on_call_state(&dev, state).await,
+            Event::CallState { state, .. } => {
+                self.on_call_state(&dev, state).await;
+                // Phone audio capture pauses while a call exists.
+                self.clone_arc().phone_audio_refresh(&dev).await;
+            }
+            Event::AppList { list, .. } => self.clone_arc().on_app_list(&dev, list).await,
+            Event::AppListChanged { .. } => self.on_app_list_changed(&dev),
             Event::CallCommandResult { result, .. } => {
                 self.on_call_command_result(&dev, result).await
             }
