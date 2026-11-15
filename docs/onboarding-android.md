@@ -161,7 +161,7 @@ second, and the PC's Messages, Photos and Files tabs fill in over the first
 minute. **Settings** has per-feature switches (messages, contacts, media,
 photos, auto-accept files, clipboard) and shortcuts to the system permissions.
 
-### 2.10 Optional: adb grants for clipboard and silent delete
+### 2.10 Optional: adb grants for clipboard, silent delete and call audio switching
 
 Android does not let normal apps read the clipboard in the background or delete
 other apps' photos without asking. With USB debugging enabled and the phone
@@ -203,6 +203,15 @@ app updates but not an uninstall. Without them, copy on the phone and use the
 - **Clipboard** syncs both ways automatically (phone → PC needs the grants in
   2.10). **Files**: share anything to **Send to PC**, or drag files onto the
   phone's page in the PC app; incoming files go to `Download/Tether`.
+- **Calls**: grant the phone and call-log permissions in Tether's Settings on
+  the phone. Incoming
+  calls show a banner on the PC with Answer and Decline; the Calls tab has the
+  dialer and the call log. To talk through the PC, turn Bluetooth on on both
+  devices and use **Set up call audio** on the PC's Calls tab once (confirm the
+  same 6-digit code on both). During a call the in-call window switches the
+  audio between **This PC**, **Phone** and **Speaker** (needs the adb grant in
+  2.10; without it only **Phone** works from the PC, and you can pick the PC
+  on the phone's own call screen under Bluetooth).
 - **Find my phone**: the PC's Ring button plays an alarm at full volume even in
   silent mode until you tap Stop or 60 seconds pass.
 

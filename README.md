@@ -15,16 +15,16 @@ Two products in one repository:
 - **Tether for Linux** (`desktop/`): Rust daemon `tetherd`, GTK4/libadwaita app
   `tether`, and `tether-cli`, shipped as one `.deb`.
 
-Status: **0.2.0 released** (Milestone 2: messages and everyday sync), see the
+Status: **0.3.0 released** (Milestone 3: calls), see the
 [releases page](https://github.com/Manas-salian/tether/releases) and
-[`CHANGELOG.md`](CHANGELOG.md). Next up is Milestone 3 (calls). See
+[`CHANGELOG.md`](CHANGELOG.md). Next up is Milestone 4 (screen mirroring and the adb tier). See
 [`docs/roadmap.md`](docs/roadmap.md) for the plan and
 [`docs/feature-parity.md`](docs/feature-parity.md) for where every Phone Link
 feature stands.
 
 ## Features at a glance
 
-| Area | Available now (0.2.0) | Later |
+| Area | Available now (0.3.0) | Later |
 |---|---|---|
 | Notifications | mirror, actions, inline reply, dismiss sync, icons, unread badge | per-app badges, quiet hours |
 | Messages | SMS/MMS threads with full history, live updates, send SMS and MMS with attachments, dual SIM, search, desktop notifications with reply | RCS (no public API) |
@@ -33,7 +33,7 @@ feature stands.
 | Photos & files | gallery with thumbnails, open/save/copy/drag-out/delete; send files both ways (drag and drop, share sheet) to `~/Downloads/Tether` | phone storage mount (M5) |
 | Clipboard | automatic two-way sync | |
 | Device status | battery, charging, low-battery alert, SIM carrier and signal, Wi-Fi, DND toggle, find my phone, model/OS, tray | |
-| Calls | - | Bluetooth HFP audio, dialer, call log, transfer (M3) |
+| Calls | answer/decline/hang up/mute from the PC, dialer, call log with missed-call badge, ringtone and media pause; call audio through the PC over Bluetooth hands-free with echo cancellation; switch audio between PC, phone and loudspeaker (one-time adb grant) | in-call keypad (no API for non-dialer apps) |
 | Screen | - | mirroring with input and screen-off, app streaming, phone audio, webcam (M4, enhanced tier via adb) |
 | Reach | same LAN (or VPN/mesh via manual address) | self-hosted relay (M5) |
 

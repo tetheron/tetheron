@@ -104,6 +104,10 @@ org.tether.android
 │   │                           ClipboardTileService
 │   ├── files/                  FilesFeature (offers, MediaStore Downloads sink), DownloadSink
 │   ├── photos/                 PhotosRepository (MediaStore), PhotosFeature, MediaDeleteActivity
+│   ├── calls/                  CallsFeature (state, commands, routing), CallModel, TetherInCallService
+│   │                           (bound with the MANAGE_ONGOING_CALLS app-op), CallLogRepository/Feature,
+│   │                           CallerLookup, SubIds
+│   ├── bluetooth/              BluetoothFeature (BtIdentity, connect requests), BtIdentityModel
 │   └── share/                  ShareReceiverActivity ("Send to PC" share target)
 └── ui/                         Compose/M3: onboarding, Find PC, QR scanner (CameraX+ZXing),
                                 SAS confirm, CDM, Home (PC cards, sync toggle, per-app switches), Settings
@@ -117,6 +121,12 @@ org.tether.android
   `RECEIVE_WAP_PUSH`, `READ_CONTACTS`, `READ_PHONE_STATE`; photos: `READ_MEDIA_IMAGES`,
   `READ_MEDIA_VIDEO`. Each capability is advertised to the desktop only while its permission
   is granted (docs/protocol.md "Capabilities").
+- Calls: `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`, `CALL_PHONE`, `READ_CALL_LOG`,
+  `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE`, `MODIFY_AUDIO_SETTINGS`. `MANAGE_ONGOING_CALLS`
+  (`signature|appop`) is never requested at runtime; allowed once over adb
+  (`adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow`) it makes Telecom bind
+  `TetherInCallService`, which is what lets the desktop switch call audio between the PC, the
+  earpiece and the loudspeaker (ADR-0015 amendment).
 - `MANAGE_EXTERNAL_STORAGE` (opt-in) lets the desktop delete photos without a prompt on the phone.
 - `READ_LOGS` and `SYSTEM_ALERT_WINDOW` are never requested at runtime; granted once over adb they
   enable background phone → desktop clipboard sync (ADR-0013 amendment).

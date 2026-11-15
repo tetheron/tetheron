@@ -3,8 +3,9 @@
 The Tether daemon. It owns the identity, the TLS transport to your phone,
 discovery (Avahi mDNS + UDP beacons + manual addresses), pairing, the
 notification mirror, the per-phone SQLite cache (messages, contacts, photo
-index, transfers), bulk transfers, the MPRIS player per phone, clipboard sync
-and the D-Bus API (`org.tether.Daemon` on the session
+index, transfers, call log), bulk transfers, the MPRIS player per phone,
+clipboard sync, calls (control, ringtone, Bluetooth hands-free setup and call
+audio routing through PipeWire) and the D-Bus API (`org.tether.Daemon` on the session
 bus) that the GTK app and `tether-cli` talk to. See `docs/dbus-api.md` for the
 API and `docs/protocol.md` for the wire protocol.
 
@@ -40,6 +41,8 @@ cargo run -p tether-cli -- conversations <id>; messages <id> <thread>; send <id>
 cargo run -p tether-cli -- contacts <id>; status <id>; media <id> [toggle|next|prev]; volume <id> music 7
 cargo run -p tether-cli -- dnd <id> priority; ring <id> [stop]; clipboard <id> send <text> | get
 cargo run -p tether-cli -- send-file <id> <paths…>; transfers <id>; photos <id> [screenshot]; fetch <id> <mid>
+cargo run -p tether-cli -- calls <id>; answer <id>; hangup <id>; dial <id> <number>; mute <id> on; audio <id> pc|phone|speaker
+cargo run -p tether-cli -- calllog <id>; bt <id> status|pair|connect|disconnect
 ```
 
 `tether-cli --help` lists every command; `confirm`/`pair` take `--yes` for
@@ -90,6 +93,10 @@ download_dir = ""                # empty = ~/Downloads/Tether
 auto_accept_files = true
 clipboard_sync = "both"          # off | to_phone | from_phone | both
 message_notifications = true
+call_audio_on_pc = true          # ask the phone to use this PC for calls
+call_echo_cancel = true          # echo canceller while a call uses the PC's speakers and mic
+call_ringtone = true
+pause_media_on_call = true
 
 [devices."<device id>"]
 blocked_packages = ["com.example.spam"]
@@ -125,6 +132,19 @@ New incoming messages get their own notification (sender name, snippet, Reply
 opens the thread in the app); the phone's mirrored SMS-app notification is
 suppressed while message sync is active so you do not see both. Received files
 and incoming pair requests also post notifications.
+
+## Calls
+
+Call control and the call log travel over the Tether connection and work
+without Bluetooth. Call audio on the PC uses PipeWire's Bluetooth hands-free
+role (ADR-0015): the phone opens the audio link, PipeWire creates the phone's
+call nodes and WirePlumber links them to the default sink and source. The
+daemon follows the graph once a second during a call (`CallAudio`), adds
+missing links, runs a WebRTC echo canceller (`pipewire -c` child process)
+when no headset is used, and can hand the audio back to the phone. It needs
+`pw-dump`, `pw-link`, `pw-metadata`, `wpctl` and `pipewire` on `PATH`
+(`pipewire-bin`, `wireplumber`). Behaviour: `docs/dbus-api.md` "Call audio";
+background and debugging: `docs/notes/2026-11-15-call-audio-spike.md`.
 
 ## Clipboard
 

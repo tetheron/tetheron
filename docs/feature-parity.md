@@ -43,13 +43,13 @@ works on any phone.
 
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
-| Incoming call banner, answer/decline | Yes, requires Bluetooth pairing with the PC | no | `CallState` events + `TelecomManager` answer/reject; banner window + notification actions | normal (+Bluetooth) | M3 | planned |
-| Call audio on PC | Over Bluetooth HFP (PC as hands-free) | no | BlueZ HFP via PipeWire; guided BT pairing from the exchanged MAC; auto-switch default sink/source | normal (+Bluetooth) | M3 | planned |
-| Dialer with contact search | Yes | no | Dialer view with contacts + history; `TelecomManager.placeCall` | normal | M3 | planned |
-| Call log | Recent calls (~90 days) | no | Full call log via `CallLog` provider | normal | M3 | planned |
-| In-call controls: mute, hang up, transfer to phone | Yes | no | Mute via `AudioManager`, route via `setCommunicationDevice`, hang up via Telecom | normal (+Bluetooth) | M3 | planned |
-| In-call DTMF keypad | Limited/absent on many phones | no | Not available to non-dialer apps; documented gap, enhanced-tier experiment later | enhanced | M3 | planned (gap) |
-| Ringtone on PC, pause media on ring | Yes | no | GStreamer ringtone; pause MPRIS players on `RINGING` | normal | M3 | planned |
+| Incoming call banner, answer/decline | Yes, requires Bluetooth pairing with the PC | no | `CallState` events + `TelecomManager` answer/reject; banner window + notification actions | normal (+Bluetooth) | M3 | done (0.3.0) |
+| Call audio on PC | Over Bluetooth HFP (PC as hands-free) | no | PipeWire's native HFP hands-free role; guided BT pairing from the exchanged MAC; WebRTC echo cancellation on the PC microphone; default sink/source left unchanged | normal (+Bluetooth) | M3 | done (0.3.0; verified on one setup, occasional static-like noise open) |
+| Dialer with contact search | Yes | no | Dialer view with contacts + history; `TelecomManager.placeCall` | normal | M3 | done (0.3.0) |
+| Call log | Recent calls (~90 days) | no | Full call log via `CallLog` provider | normal | M3 | done (0.3.0) |
+| In-call controls: mute, hang up, transfer to phone | Yes | no | Mute, route (`requestCallEndpointChange`) and hang up through the in-call service when bound, else `AudioManager` mute, Telecom hang up and closing the SCO link from the PC | normal (+Bluetooth) | M3 | done (0.3.0; PC / phone / loudspeaker switching needs the `MANAGE_ONGOING_CALLS` adb grant, without it only transfer to the phone) |
+| In-call DTMF keypad | Limited/absent on many phones | no | Not available to non-dialer apps; documented gap, enhanced-tier experiment later | enhanced | M3 | gap (not available to non-dialer apps) |
+| Ringtone on PC, pause media on ring | Yes | no | Ringtone through PipeWire (`pw-play`); pause MPRIS players on `RINGING` | normal | M3 | done (0.3.0) |
 
 ## Photos and files
 
