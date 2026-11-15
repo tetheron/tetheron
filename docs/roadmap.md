@@ -207,7 +207,8 @@ Changes against the plan above: QR pairing first with the 6-digit code as fallba
 
 - **M4.1** adb set-up (QR/code pairing, USB), device linking, helper lifecycle with probed abilities, auto-grants, clipboard through the helper, whole-screen mirroring with input, screen off, stay awake; Enhanced set-up wizard, mirror window, `tether-cli enhance` / `mirror`.
   Status 2026-11-15: built on all three stacks on branch `m4-enhanced`. Verified on the A55 over USB: linking, helper with all five abilities, grants read-back, H.264 mirror stream into the mirror window's decoder (`nvh264dec`), input events in the phone's input queue, screen off and its restore after a killed helper, clipboard through the helper. Tests: desktop 200, Android 109. Not yet verified: Wireless debugging pairing by QR and by code, Wi-Fi reconnect after a port change, re-arm after a phone reboot, Auto Blocker, typing/paste/scroll into real apps, rotation, measured latency, Wayland, VA-API decoders.
-- **M4.2** app streaming (virtual display per app, launcher grid, pin to desktop), phone audio on the PC.
+  Update: Wireless debugging verified by the user on 2026-11-15 (QR pairing, mirroring over Wi-Fi) after the stale-port and re-arm fixes.
+- **M4.2** (started 2026-11-15; contract in `shell.proto`/`enhance.proto`, `docs/protocol.md` "App streaming and phone audio", `docs/dbus-api.md`) app streaming (virtual display per app, launcher grid, pin to desktop), phone audio on the PC.
 - **M4.3** phone as webcam.
 
 ## Milestone 5 — Files, phone-side controls, resume, relay, Flatpak, iOS spike

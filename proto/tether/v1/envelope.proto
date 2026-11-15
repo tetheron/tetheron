@@ -108,6 +108,8 @@ message Envelope {
     AdbLink adb_link = 140;
     AdbWifiState adb_wifi_state = 141;
     AdbWifiRequest adb_wifi_request = 142;
-    // 143-149 reserved: app list (M4.2)
+    AppListRequest app_list_request = 143;
+    AppList app_list = 144;
+    AppListChanged app_list_changed = 145;
   }
 }

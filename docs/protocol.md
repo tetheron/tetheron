@@ -152,6 +152,7 @@ A feature is active only when both sides list the required capability.
 | `calllog` | M3 | `CallLogRequest`, `CallLog`, `CallLogChanged` |
 | `bluetooth` | M3 | `BtIdentity`, `BtRequest` |
 | `enhance` | M4 | `AdbLink`, `AdbWifiState`, `AdbWifiRequest` (see "Enhanced tier") |
+| `apps` | M4.2 | `AppListRequest`, `AppList`, `AppListChanged` (icons need `blobs`) |
 
 The phone advertises a capability only when it holds the permission the feature
 needs (e.g. `messages` requires `READ_SMS`); it re-sends nothing when a
@@ -460,6 +461,26 @@ sleeping while mirroring.
 - `GrantRequest{items, apply}` → `GrantResult` with the state of each item
   read back after the attempt. Item names are fixed (see `shell.proto`).
 - `DisplayPower{on}` switches the panel outside a mirror.
+
+### App streaming and phone audio (M4.2)
+
+- **App list** (`apps`, normal app): `AppListRequest` → `AppList` with every
+  launchable app (package, label, icon blob hash). `AppListChanged` tells the
+  desktop to ask again. Needs no adb; starting an app in its own window does.
+- **App window**: `MirrorStart{new_display{w, h, dpi}, start_package}` creates
+  a virtual display, launches the app on it and mirrors it; input on that
+  MIRROR connection goes to that display. `MirrorConfigure{resize}` changes
+  the display size (new `MirrorMeta`). The display and its content are
+  destroyed when the mirror ends; when the last task on it goes away the
+  helper ends the mirror with `app_closed`. Several mirrors run at once.
+  Needs abilities `display.new` and `mirror.input`.
+- **`StartApp{package, display_id}`** launches an app on an existing display.
+- **Phone audio**: `AudioStart{audio_id, source}` → the helper opens an AUDIO
+  connection (`AudioMeta`, then Opus packets, record framing as for mirrors)
+  and answers `ShellResult`. The daemon decodes and plays it. `AudioStop`, or
+  closing the connection, ends it; `AudioEnded` reports the phone side. One
+  capture at a time. Sources and their abilities: `OUTPUT` (`audio.output`),
+  `PLAYBACK` (`audio.playback`), `PLAYBACK_DUP` (`audio.playback_dup`).
 
 Helper behaviour worth knowing (M4.1, verified on a Galaxy A55, Android 16):
 

@@ -31,3 +31,28 @@ message AdbWifiState {
 message AdbWifiRequest {
   bool enable = 1;
 }
+
+// --- App list (M4.2, capability `apps`) --------------------------------------
+//
+// The launchable apps come from the normal app (it can load labels and
+// icons); starting them on a display is the shell helper's job.
+
+message AppInfo {
+  string package = 1;
+  string label = 2;
+  string icon_hash = 3;       // PNG, fetch via BlobRequest; empty if none
+  bool system = 4;            // preinstalled (FLAG_SYSTEM)
+  uint64 updated_ms = 5;      // lastUpdateTime, lets the desktop refresh icons
+}
+
+// Desktop -> phone.
+message AppListRequest {}
+
+// Phone -> desktop: every app with a launcher activity, sorted by label.
+message AppList {
+  repeated AppInfo apps = 1;
+}
+
+// Phone -> desktop: a package was added, removed or changed; the desktop
+// asks again when it cares.
+message AppListChanged {}

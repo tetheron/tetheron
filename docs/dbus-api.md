@@ -293,6 +293,27 @@ Config keys: `adb_server = "private" | "shared"`, `adb_path` (empty = search
 | `ApplyGrants(as items)` | method | `→ a(sbs)` | empty list = all |
 | `SetScreenPower(b on)` | method | | |
 
+M4.2 members of `org.tether.Device1`:
+
+| Member | Kind | Signature | Meaning |
+|---|---|---|---|
+| `GetApps()` | method | `→ aa{sv}` | launchable apps from the phone: `package` s, `label` s, `icon` s (cached PNG path, empty until fetched), `system` b. Needs capability `apps`, not adb. The daemon caches the list per device and serves the cache while the phone is away |
+| `AppsChanged()` | signal | | the list or an icon path changed; call `GetApps()` again |
+| `StartMirror` options | | | additionally `app` s (package: open this app in its own virtual display), `width` u, `height` u, `dpi` u (size of that display; defaults 1080 x 1920, dpi from the phone). `screen_off` is ignored for app mirrors |
+| `ConfigureMirror` options | | | additionally `width` u, `height` u (resize an app mirror's display) |
+| `Mirrors` entries | | | `kind` = `app` and `package` for app mirrors; `display_id` u |
+| `StartApp(s package)` | method | | launch an app on the phone's main display |
+| `PhoneAudio` | property | `b`, read/write | play the phone's audio on this PC. Stays requested across helper restarts; capture runs while `EnhancedState = ready` |
+| `PhoneAudioState` | property | `s` | `off`, `starting`, `playing`, `unsupported`, `error` |
+| `PhoneAudioDetail` | property | `s` | reason for `error`/`unsupported`; while `playing`, the source in use (`output`, `playback`, `playback_dup`) |
+
+Config: `phone_audio_source = "auto" | "output" | "playback" | "playback_dup"`
+(default `auto`: the first the helper supports in that order), per-device
+`phone_audio` (remembers the switch).
+
+`tether-cli`: `apps <id>`, `app <id> <package>` (opens the app window in the
+GTK app: `tether --app <device id> <package>`), `phone-audio <id> [on|off]`.
+
 The daemon starts the helper whenever a linked device is authorised and the
 phone is connected over Tether, restarts it with back-off when it exits, and
 turns `ClipboardWatch` on while clipboard sync from the phone is enabled.

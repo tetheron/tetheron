@@ -41,7 +41,8 @@ message ShellHello {
   // Probed at start; a missing ability means the feature failed its probe on
   // this build and must be hidden, not attempted:
   //   mirror.main, mirror.input, mirror.screen_off, clipboard, grants,
-  //   display.new, apps.start (M4.2), audio.playback, audio.output (M4.2),
+  //   display.new (mirrors with new_display), apps.start (StartApp),
+  //   audio.output, audio.playback, audio.playback_dup (one per AudioSource),
   //   camera (M4.3)
   repeated string abilities = 7;
   uint32 display_width = 8;   // main display, current rotation
@@ -64,11 +65,12 @@ enum VideoCodec {
   VIDEO_CODEC_AV1 = 3;
 }
 
-// A new virtual display for one app (M4.2).
+// A new virtual display for one app (M4.2). The helper may round the size to
+// what the encoder accepts; MirrorMeta carries the real one.
 message NewDisplay {
   uint32 width = 1;
   uint32 height = 2;
-  uint32 dpi = 3;
+  uint32 dpi = 3;             // 0 = derived from the main display
 }
 
 // Daemon -> helper. The helper opens a MIRROR connection with
@@ -84,8 +86,14 @@ message MirrorStart {
   bool screen_off = 8;        // turn the phone's panel off while mirroring
   bool show_touches = 9;
   bool stay_awake = 10;       // keep the device from sleeping while mirroring
-  string start_package = 11;  // with new_display: app to launch there (M4.2)
+  // With new_display: app to launch there. If the app is already running on
+  // another display it is moved. The display and what runs on it are
+  // destroyed when the mirror ends.
+  string start_package = 11;
 }
+
+// Several mirrors may run at once (the main display and one per app); a
+// second mirror of the main display answers `busy`.
 
 // Daemon -> helper: change a running mirror. Unset/zero fields are unchanged,
 // except the two booleans, which are applied when their has_* flag is set.
@@ -107,7 +115,9 @@ message MirrorStop {
 // Helper -> daemon: a mirror ended on the phone side.
 message MirrorEnded {
   string mirror_id = 1;
-  string reason = 2;          // "stopped", "encoder_error", "display_removed", "socket_closed"
+  // "stopped", "encoder_error", "display_removed", "socket_closed",
+  // "app_closed" (new-display mirror whose last task went away)
+  string reason = 2;
 }
 
 // --- MIRROR connection framing -------------------------------------------
@@ -247,11 +257,53 @@ message DisplayPower {
 
 // --- Apps (M4.2) --------------------------------------------------------------
 
-// Daemon -> helper: launch `package` on a display (0 = main).
+// Daemon -> helper: launch `package` on a display (0 = main), e.g. to open an
+// app inside a running whole-screen mirror.
 message StartApp {
   string request_id = 1;
   string package = 2;
   uint32 display_id = 3;
+}
+
+// --- Audio (M4.2) ---------------------------------------------------------------
+
+enum AudioSource {
+  AUDIO_SOURCE_UNSPECIFIED = 0;   // helper picks the first it supports, in this order
+  AUDIO_SOURCE_OUTPUT = 1;        // everything the phone plays; the phone goes silent
+  AUDIO_SOURCE_PLAYBACK = 2;      // app playback (apps may opt out); the phone goes silent
+  AUDIO_SOURCE_PLAYBACK_DUP = 3;  // app playback; the phone keeps playing too
+}
+
+// Daemon -> helper. The helper opens an AUDIO connection with
+// ref_id = audio_id, then answers ShellResult. One capture at a time.
+message AudioStart {
+  string request_id = 1;
+  string audio_id = 2;
+  AudioSource source = 3;
+  uint32 bitrate = 4;         // bit/s, 0 = 128000
+}
+
+// Daemon -> helper.
+message AudioStop {
+  string audio_id = 1;
+}
+
+// Helper -> daemon.
+message AudioEnded {
+  string audio_id = 1;
+  string reason = 2;          // "stopped", "capture_error", "encoder_error", "socket_closed"
+}
+
+// AUDIO connection framing, helper -> daemon only, same records as MIRROR:
+//   kind 1: AudioMeta (protobuf), once, first.
+//   kind 2: packet. Payload = u64 big-endian presentation time in
+//           microseconds, u8 flags (bit 0 codec config), then one Opus packet
+//           (with bit 0: an OpusHead identification header).
+message AudioMeta {
+  string codec = 1;           // "opus"
+  uint32 sample_rate = 2;     // 48000
+  uint32 channels = 3;        // 2
+  AudioSource source = 4;     // the source actually in use
 }
 
 // --- Envelope -----------------------------------------------------------------
@@ -276,6 +328,10 @@ message ShellEnvelope {
     DisplayPower display_power = 40;
 
     StartApp start_app = 50;
-    // 60-69 audio (M4.2), 70-79 camera (M4.3)
+
+    AudioStart audio_start = 60;
+    AudioStop audio_stop = 61;
+    AudioEnded audio_ended = 62;
+    // 70-79 camera (M4.3)
   }
 }
