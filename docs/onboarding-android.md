@@ -212,6 +212,17 @@ app updates but not an uninstall. Without them, copy on the phone and use the
   audio between **This PC**, **Phone** and **Speaker** (needs the adb grant in
   2.10; without it only **Phone** works from the PC, and you can pick the PC
   on the phone's own call screen under Bluetooth).
+- **Phone screen, apps and phone audio** (enhanced tier): on the PC open the
+  phone's page and start **Set up** under *Phone screen*. On the phone,
+  enable Developer options (Settings → About phone → Software information →
+  tap *Build number* seven times), open Developer options → **Wireless
+  debugging**, switch it on, choose *Pair device with QR code* and scan the
+  code the PC shows. Afterwards the PC can show and control the phone's
+  screen, open phone apps in their own windows (Apps tab) and play the
+  phone's audio. This gives that PC a full debugging shell on the phone:
+  set it up only on a computer you trust. Wireless debugging switches off
+  when the phone restarts; choose *Always allow on this network* when the
+  phone asks, so Tether can switch it back on.
 - **Find my phone**: the PC's Ring button plays an alarm at full volume even in
   silent mode until you tap Stop or 60 seconds pass.
 

@@ -1,0 +1,12 @@
+Tether
+Copyright (C) 2026 the Tether authors
+Licensed under the GNU General Public License, version 3 or later (see LICENSE).
+
+The shell helper (android/app/src/main/java/org/tether/shell/) is an
+independent implementation that follows techniques documented in and used by
+scrcpy (https://github.com/Genymobile/scrcpy), Copyright (C) 2018 Genymobile
+and Copyright (C) 2018-2026 Romain Vimont, licensed under the Apache License,
+Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Files that follow a
+scrcpy technique say so in their header.
+
+The desktop application links gst-plugin-gtk4 (MPL-2.0) statically.

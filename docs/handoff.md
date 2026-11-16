@@ -1,206 +1,183 @@
-# Tether — session handoff
+# Tether — session handoff (2026-11-16)
 
-## Update 2026-11-15: 0.3.0 released (Milestone 3 closed)
-
-Calls, call log, Bluetooth hands-free audio on the PC with echo cancellation
-and audio switching are in `v0.3.0`. What was learned getting call audio to
-work, the diagnosis recipe and the open items (first of all: occasional
-static-like noises during PC calls) are in
-`docs/notes/2026-11-15-call-audio-spike.md`; decisions in ADR-0015 and its
-amendment. The phone needs one more one-time grant for audio switching:
-`adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow`.
-
-Release note: the draft release's `SHA256SUMS` comes from the Android job and
-lists only the APK. Before publishing, download the assets, run
-`sha256sum tether-android-<x>.apk tether_<x>-1_amd64.deb > SHA256SUMS`, and
-`gh release upload v<x> SHA256SUMS --clobber` (done by hand for 0.3.0).
-
-Field findings from M3 (do not regress):
-
-10. With a phone as audio gateway PipeWire creates the HFP nodes as streams
-    (`Stream/Output/Audio`, `Stream/Input/Audio`) and only while the phone
-    holds SCO open; WirePlumber links them. The PC can close SCO (card
-    profile off) but not open it.
-11. Telecom binds our `InCallService` only with the app-op
-    `MANAGE_ONGOING_CALLS`; `telecom add-or-remove-call-companion-app` has no
-    effect on One UI 8.5.
-12. Echo cancellation must run in monitor mode (caller's voice stays on the
-    real sink); routing both directions through virtual devices caused
-    drop-outs.
-
-Next: Milestone 4 (enhanced adb tier) per `docs/roadmap.md`; its auto-grants
-step should include `MANAGE_ONGOING_CALLS`.
-
----
-
-## Update 2026-11-11: 0.2.0 released (Milestone 2 closed)
-
-`v0.2.0` is tagged and published on GitHub with the CI-built `.deb`, a signed
-APK and `SHA256SUMS`. The installed `.deb` on this machine and the debug APK on
-the A55 run the M2 code; the phone has the M2 runtime permissions plus the adb
-grants (`READ_LOGS`, `SYSTEM_ALERT_WINDOW`, `MANAGE_EXTERNAL_STORAGE`). What is
-verified and what carries over is in `docs/roadmap.md` "Milestone 2 status".
-
-Release process (now automated): bump `desktop/Cargo.toml` and
-`android/app/build.gradle.kts` (versionCode + versionName), update
-`CHANGELOG.md`, push to `main` and wait for green CI, then push an annotated
-`v*` tag. CI builds the `.deb` and a signed APK into a draft release (signing
-secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD` are set); write notes and publish
-with `gh release edit v<x> --draft=false --latest`. The release keystore is at
-`~/.config/tether-signing/` (symlinked as `android/keystore.properties`,
-gitignored); back it up. CI uses the latest stable Rust, which may be newer than
-the local toolchain: run `cargo +<ci version> clippy --workspace --all-targets
--- -D warnings` before tagging.
-
-Field findings from M2 (do not regress):
-
-7. SMS/MMS change notifications go to `content://sms` and `content://mms`, not
-   to descendants of `content://mms-sms/`; observe all three.
-8. One UI logs `Denying clipboard access to <pkg>,` (AOSP: `Denied …`); the
-   background clipboard watcher matches `clipboard access to <pkg>`.
-9. Photo deletes with all-files access may still be refused by the provider on
-   some builds; fall back to deleting the file and rescanning.
-
-Next: Milestone 3 (calls) per `docs/roadmap.md`, plus the carried-over M2
-verification rows.
-
----
-
-# Previous handoff (2026-11-08, end of Milestone 1 bring-up)
-
-Read this first in a new session, then `docs/roadmap.md` (canonical plan, all
-milestones), `docs/adr/` (decisions), `docs/protocol.md`, `docs/dbus-api.md`,
-`docs/feature-parity.md`.
+Read this first in a new session, then `docs/roadmap.md` (plan and status of
+every milestone), `docs/adr/` (decisions), `docs/protocol.md`,
+`docs/dbus-api.md`, `docs/feature-parity.md` and the notes under
+`docs/notes/`.
 
 ## Where things stand
 
-Milestone 1 (pairing + notifications + battery) is **built, packaged and working end to
-end** on the author's hardware, with a cluster of pairing/unpairing UX bugs left open
-(see "Known bugs"). The user decided to move on to Milestone 2 and fix those alongside.
-
-| Component | State | Entry points |
+| Release | Date | Content |
 |---|---|---|
-| `tether-core` (Rust) | identity, TLS 1.3 TOFU/pinning, framing, SAS/QR pairing, Avahi + UDP beacon discovery, sessions, stale-trust handling, blob cache; 14 unit + 5 integration tests | `desktop/crates/tether-core/src/{core/,session.rs,pairing.rs,discovery/}` |
-| `tetherd` (Rust) | D-Bus `org.tether.Daemon` per `docs/dbus-api.md`, freedesktop notification mirror, low-battery alert, config in `~/.config/tether/config.toml` | `desktop/crates/tetherd/src/{dbus/,notify.rs}` |
-| `tether-cli` (Rust) | `devices`, `watch`, `pair`, `confirm`, `reject`, `unpair`, `connect`, `qr`, `add`, `notifications`, `notify-act`, `dismiss`, `self` | `desktop/crates/tether-cli/src/main.rs` |
-| `tether` (GTK4/libadwaita) | sidebar + device page, pairing card/dialog, QR dialog, preferences, per-app toggles, tray (ksni), `--mock`, `--background` | `desktop/crates/tether-gtk/src/` |
-| Android app | Kotlin/Compose, minSdk 34; AndroidKeyStore identity, mutual TLS, NSD + beacon discovery, FGS `connectedDevice`, NotificationListenerService bridge with actions/replies/dismiss, onboarding | `android/app/src/main/java/org/tether/android/` |
-| Packaging | `.deb` via `cargo deb -p tetherd` (one package `tether`), systemd user unit, D-Bus activation, ufw profile | `desktop/packaging/`, `desktop/crates/tetherd/Cargo.toml` |
-| Docs/CI | ADRs 0001–0011 (+0005 amendment), parity matrix, onboarding guide, GitHub workflows | `docs/`, `.github/workflows/` |
+| 0.1.0 | 2026-11-08 | M1: pairing, notifications, battery |
+| 0.2.0 | 2026-11-11 | M2: messages, contacts, media, photos, files, clipboard |
+| 0.3.0 | 2026-11-15 | M3: calls, call log, Bluetooth call audio on the PC |
+| 0.4.0 | 2026-11-16 | M4.1 + M4.2: enhanced tier (adb), phone screen, app windows, phone audio |
 
-Installed on this machine: `/usr/bin/{tetherd,tether,tether-cli}` from
-`desktop/target/debian/tether_0.1.0-1_amd64.deb` (built 2026-11-08 12:08, includes all
-fixes below). `tetherd.service` is enabled as a user unit. Identity/trust live in
-`~/.local/share/tether/`, icon cache in `~/.cache/tether/blobs/`.
+Next: the open checks of M4.2 (below), then **M4.3 phone as webcam**
+(`CameraStart`, v4l2loopback; ADR-0018), then M5.
 
-Test phone: Samsung Galaxy A55 (SM-A556E), Android 16 / One UI 8.5, device id
-`7ffe27ee…`, Wi-Fi `192.168.0.164`. Desktop id `e9719678…`, `192.168.0.192`.
-Latest debug APK (`android/app/build/outputs/apk/debug/app-debug.apk`) is installed and
-paired.
+Machine and phone: Linux Mint 22.2, Cinnamon/X11, NVIDIA GPU (no VA-API
+decoder), PipeWire 1.0.5, adb 35.0.0. Galaxy A55 (SM-A556E), Android 16 /
+One UI 8.5, adb serial `RZCY60X10AB`, Tether id `7ffe27ee…`. It is the
+user's daily phone.
 
-## Field findings baked into the code (do not regress)
+## What the last session did (2026-11-15 to 16)
 
-1. **AndroidKeyStore TLS keys need `DIGEST_NONE`** — Conscrypt signs the TLS 1.3
-   CertificateVerify as a pre-hashed NONEwithECDSA operation. `Identity.kt` regenerates
-   legacy keys. Symptom otherwise: `KeyStoreException: Incompatible digest`, desktop sees
-   the connection drop mid-handshake.
-2. **Phone TLS listener must run whenever the app is visible** (`TetherApp` starts the
-   service on foreground), or a desktop cannot dial it before anything is trusted.
-3. **`REQUEST_COMPANION_SELF_MANAGED` is `signature|privileged` on this build** →
-   self-managed CDM association is impossible for sideloaded apps; onboarding skips the
-   step. ADR 0005 amendment has the plan (Bluetooth-filter association in M3, OTP
-   visibility via adb appops in M4).
-4. **Stale trust** (`docs/protocol.md` "Stale trust"): restricted frames on an unpaired
-   session are ignored and answered with one `Unpair`; `Unpair` is allowed on unpaired
-   sessions; pending `Unpair` notices are delivered on next contact; the phone applies
-   real backoff when a session dies right after `Hello`. Without this, a one-sided
-   unpair produced a 1 s reconnect loop and UI flicker.
-5. **GTK pages re-bind when the daemon restarts** (`window.rs::page_for`), otherwise the
-   page shows stale state (no SAS, no Disconnect/Unpair) while the sidebar is current.
-6. QR URI carries only real LAN addresses (docker/veth bridges excluded) with compact
-   percent-encoding.
+1. **Call audio (M3) made to work and released as 0.3.0.** Three root
+   causes: the daemon looked for the wrong PipeWire node classes; Android 16
+   binds our in-call service only with the app-op `MANAGE_ONGOING_CALLS`;
+   calls on laptop speakers need echo cancellation (WebRTC canceller in
+   monitor mode). Full account: `docs/notes/2026-11-15-call-audio-spike.md`.
+2. **Milestone 4 research and contract.** Two research reports
+   (`docs/notes/m4-research-shell-helper.md`, `m4-research-desktop.md`),
+   ADR-0016 (adb integration), ADR-0017 (shell helper), ADR-0018 (media
+   pipeline), `proto/tether/v1/shell.proto` and `enhance.proto`.
+3. **M4.1 built and verified with the user:** adb set-up over USB and
+   Wireless debugging (QR pairing), device linking, shell helper with probed
+   abilities, grants, clipboard through the helper, whole-screen mirroring
+   with input and screen off, set-up wizard, mirror window.
+4. **M4.2 built, partly verified:** app list, app windows on virtual
+   displays, pin to desktop, phone audio on the PC. What is and is not
+   verified: `docs/notes/2026-11-15-m4-session-notes.md`.
+5. **Released 0.4.0** with M4.2 marked as not fully verified.
 
-## Known bugs / open UX issues (pair, unpair, disconnect)
+The session notes also record **privacy incidents** during automated device
+tests and the rules that follow from them. Read them before running any
+test against the phone.
 
-The user reports "quite a few bugs" in the pair/unpair/disconnect area after the fixes
-above; the last `.deb` (12:08) and APK were installed but **not re-tested by the user**.
-Treat all of the following as open until a systematic test pass is done:
+## Open items, in order
 
-- **Desktop "Disconnect" is undone within seconds**: the phone's reconnect loop redials
-  immediately. There is no "stay disconnected" signal in the protocol. Options: send a
-  `PairReject`/new `Hold{seconds}` frame, or replace Disconnect with "Pause sync" that
-  keeps the session but mutes features. Decide, ADR it, implement on both sides.
-- **Unpair from the phone while connected**: desktop should drop to "Available to pair"
-  without flicker; a one-off redial-as-paired race was fixed on the phone
-  (`TetherEngine.unpair` now removes trust first) — unverified on device.
-- **Unpair from the desktop while the phone is offline → phone comes back**: pending
-  `Unpair` delivery implemented, unverified on device.
-- **Re-pair right after unpair**: verify the SAS shows on both sides and that the
-  desktop page shows Disconnect/Unpair afterwards (page re-bind fix, unverified by user).
-- `tether-cli confirm` prompts interactively and defaults to **reject** without a TTY;
-  add `--yes` and make the prompt default explicit.
-- Old device records for a regenerated phone identity linger up to 5 minutes
-  ("forget idle unpaired devices"); cosmetic.
-- Desktop notification for an incoming pair request: none yet (only the GTK dialog).
+1. Verify on the A55 (never done): Apps tab, pin to desktop, phone audio
+   through the daemon (latency, crackle), a call during phone audio, an app
+   already open on the phone's own screen.
+2. Call audio: occasional static-like noises on PC calls (M3 known issue).
+3. Enhanced tier unknowns: re-arm of Wireless debugging after a phone
+   reboot, Samsung Auto Blocker, measured mirror latency, physical rotation,
+   Wayland, VA-API decoders.
+4. Contract gaps: no "keep the app on the phone when the window closes"
+   option; `Mirrors[].display_id` is always 0; no clipboard "read now"
+   message; no diagnostics field in `ShellHello`.
+5. Older unverified rows: `docs/roadmap.md` status sections of M1 to M3
+   (GNOME Wayland session, MMS send on a carrier, K4/K5/B5 in
+   `docs/testing-m3.md`).
 
-Suggested approach for the new session: write the pair/unpair/disconnect state matrix
-(initiator × connected/offline × paired/unpaired) as integration tests in
-`tether-core/tests/`, drive the phone with `adb` where possible, and fix against the
-matrix rather than ad hoc.
+## Field findings (do not regress)
 
-## Pending verification (never run)
+M1 and M2:
 
-- GNOME Wayland session: notifications, tray (needs AppIndicator extension), app render.
-- Phone reboot → `BootReceiver` starts the service → reconnects without opening the app.
-- QR scan pairing path end to end (SAS path is what has been exercised).
-- Low-battery desktop alert (needs a real discharge below 15 %).
-- `.deb` upgrade path over an existing install (done twice manually with `dpkg -i`, fine).
-- Second desktop / second phone (multi-device).
+1. AndroidKeyStore TLS keys need `DIGEST_NONE` (Conscrypt signs TLS 1.3
+   CertificateVerify pre-hashed).
+2. The phone's TLS listener must run whenever the app is visible.
+3. `REQUEST_COMPANION_SELF_MANAGED` is `signature|privileged` on One UI
+   8.5: no self-managed CDM association for sideloaded apps.
+4. Stale trust: restricted frames on an unpaired session are answered with
+   one `Unpair`; real backoff when a session dies right after `Hello`.
+5. GTK pages re-bind when the daemon restarts.
+6. The QR URI carries only real LAN addresses.
+7. SMS/MMS change notifications go to `content://sms` and `content://mms`,
+   not only `content://mms-sms/`.
+8. One UI logs `Denying clipboard access to <pkg>,`; match
+   `clipboard access to <pkg>`.
+9. Photo deletes may be refused by the provider; fall back to deleting the
+   file and rescanning.
 
-## Dev loop that works
+M3 (calls):
+
+10. With a phone as audio gateway PipeWire creates the HFP nodes as streams
+    (`Stream/Output/Audio`, `Stream/Input/Audio`), only while the phone
+    holds SCO open; WirePlumber links them. The PC can close SCO (card
+    profile off) but not open it.
+11. Telecom binds our `InCallService` only with the app-op
+    `MANAGE_ONGOING_CALLS`; `telecom add-or-remove-call-companion-app` has
+    no effect on One UI 8.5.
+12. Echo cancellation must run in monitor mode; routing both call
+    directions through virtual devices caused drop-outs.
+
+M4 (enhanced tier):
+
+13. Wireless debugging keeps its mDNS instance name and changes its port on
+    every toggle; a browse does not report that. Resolve the instance again
+    before every `adb connect`.
+14. One UI switches `adb_wifi_enabled` straight back off when the current
+    Wi-Fi network was not allowed for Wireless debugging by the user. Try
+    the automatic re-arm once per session, never in a loop.
+15. `adb pair` and `adb connect` exit with 0 on failure; parse the output.
+16. adb's own mDNS is unusable in distro builds; use Avahi.
+17. `uiautomator dump --display-id` ignores the display on One UI 8.5 and
+    dumps the main screen. Do not use it in tests.
+18. The helper's token goes over stdin, never argv.
+19. All ten helper abilities work on Android 16 / One UI 8.5 without a
+    fallback; typing into virtual displays was reliable (scrcpy issue 6909
+    did not reproduce).
+20. The first GStreamer pipeline start with `nvh264dec` takes 2 to 9 s
+    under load; later starts are fast.
+
+## Dev loop
 
 ```sh
-# Desktop
+# Desktop (needs libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev)
 cd desktop
-cargo build --workspace                       # debug binaries in target/
+cargo build --workspace
 cargo test --workspace --features tether-gtk/mock
-cargo clippy --workspace --all-targets -- -D warnings && cargo fmt --all --check
-systemctl --user stop tetherd                 # when running a debug daemon instead
-RUST_LOG=info ./target/debug/tetherd          # kill with: pkill -x tetherd   (never pkill -f: it matches your own shell)
-./target/debug/tether-cli devices | watch | qr | notifications <id-prefix>
-busctl --user call org.tether.Daemon /org/tether/Devices/<id> org.tether.Device1 RequestPair|ConfirmPair|Unpair
-RUST_LOG=tether=debug ./target/debug/tether   # GTK app; --mock for the fake backend
-cargo build --release --workspace && cargo deb -p tetherd --no-build   # .deb in target/debian/
-sudo dpkg -i target/debian/tether_0.1.0-1_amd64.deb && systemctl --user restart tetherd
+cargo clippy --workspace --all-targets --features tether-gtk/mock -- -D warnings
+cargo fmt --all --check
+cargo +1.99.1 clippy --workspace --all-targets -- -D warnings   # CI's toolchain
 
-# Android (SDK at ~/Android/Sdk, Gradle 8.11.1 wrapper already seeded)
+# Run a debug stack in place of the installed one
+systemctl --user stop tetherd; pkill -x tether
+RUST_LOG=info,tetherd=debug ./target/debug/tetherd &     # never pkill -f
+./target/debug/tether &                                   # --mock for the fake backend
+./target/debug/tether-cli devices | enhance <id> status | apps <id> | mirror <id>
+# back to the installed build
+pkill -x tether; pkill -x tetherd; systemctl --user start tetherd
+
+# .deb
+cargo build --release --workspace && cargo deb -p tetherd --no-build
+sudo apt install ./target/debian/tether_<x>-1_amd64.deb && systemctl --user restart tetherd
+
+# Android (SDK at ~/Android/Sdk)
 cd android
-./gradlew :app:assembleDebug :app:testDebugUnitTest
-adb install -r app/build/outputs/apk/debug/app-debug.apk       # keeps pairing
-adb logcat -v time | grep -E "Tether\."                        # tags: Tether.Engine/Session/Pairing/Nsd/Beacon/NotifBridge/Service/Identity/Cdm
-adb shell cmd notification post -S bigtext -t "Title" tag "text"   # synthetic notification
-adb shell dumpsys deviceidle force-idle / unforce               # Doze test
+./gradlew :app:assembleDebug :app:testDebugUnitTest :app:assembleRelease
+adb install -r app/build/outputs/apk/debug/app-debug.apk      # keeps pairing
+adb logcat -v time | grep -E "Tether\."
+python3 tools/helper_test.py --help    # drives the shell helper without the daemon
 ```
 
-Gotchas: in Claude Code background shells `cd` is unreliable — pass
-`--manifest-path /home/manas/Desktop/linux-phonelink/desktop/Cargo.toml`. The GTK stream
-used `CARGO_TARGET_DIR=desktop/target-gtk`; the default `desktop/target` is fine now.
-Screenshots of the GTK window: `DISPLAY=:1`, find the window via `xprop WM_CLASS`
-containing `tether`, then `import -window <id> out.png`.
+One-time adb grants on a phone (the enhanced set-up wizard applies them
+too): `READ_LOGS`, `SYSTEM_ALERT_WINDOW`, `MANAGE_EXTERNAL_STORAGE`,
+`MANAGE_ONGOING_CALLS`, `WRITE_SECURE_SETTINGS`; see `README.md`.
 
-## Next: Milestone 2
+Subagents: give each one stack (`android/`, daemon crates, `tether-gtk`),
+write the contract (proto, `docs/protocol.md`, `docs/dbus-api.md`, ADR)
+first, and resume a stopped agent with a message rather than starting a new
+one. Tell them not to run `cargo fmt --all` over each other's crates and
+not to leave separate target directories behind.
 
-`docs/roadmap.md` → "Milestone 2 — Messages & everyday sync" lists the protocol
-additions (messages/contacts/media/files/photos/misc protos), Android work (permissions,
-`SmsRepository`, MMS via Klinker or own PDU, contacts vCards, `MediaSessionManager`, DND,
-ring, connectivity, clipboard tile, share-sheet target, MediaStore thumbnails) and desktop
-work (SQLite cache, Messages view, MPRIS player, Photos grid with drag-out, file
-send/receive, clipboard). Start by adding the new `.proto` files under `proto/tether/v1/`
-and extending `Envelope`; both codegens pick them up automatically (prost via protox,
-Wire via `sourcePath`). Keep the capability list in `Hello` in sync on both sides
-(`tether-core/src/lib.rs::CAPABILITIES`, `android/.../transport/Protocol.kt`).
+## Release process
 
-Parallelisation that worked in this session: one agent per stream (Rust core/daemon,
-Android, GTK, docs/packaging) after the protocol contract is written; integrate on the
-real device at the end.
+1. Bump `desktop/Cargo.toml` and `android/app/build.gradle.kts`
+   (versionCode and versionName); update `CHANGELOG.md`.
+2. Clippy with the CI toolchain, tests, push to `main`, wait for green CI.
+3. Push an annotated `v*` tag. CI builds the `.deb` and a signed APK into a
+   draft release (signing secrets are set in the repository).
+4. The draft's `SHA256SUMS` lists only the APK: download the assets, run
+   `sha256sum tether-android-<x>.apk tether_<x>-1_amd64.deb > SHA256SUMS`
+   and `gh release upload v<x> SHA256SUMS --clobber`.
+5. `gh release edit v<x> --title … --notes-file … --draft=false --latest`.
+
+The release keystore is at `~/.config/tether-signing/` (symlinked as
+`android/keystore.properties`, gitignored); back it up. Signer SHA-256
+`dd87db65274499ba7aab364bce0bf70662dca61de6e2119ba4f97b56288c57cf`.
+
+## State of the author's machine after the session
+
+- A debug daemon and debug app from the build tree may still be running in
+  place of the installed 0.3.0 package (`tetherd.service` stopped); see
+  "back to the installed build" above, or install the 0.4.0 `.deb`.
+- The phone has a debug APK (0.4.0 code) with all grants except
+  `sensitive_notifications` and five runtime permissions.
+- `~/.config/tether/config.toml` has `adb_serial` and the adb keys; a
+  private adb key is under `~/.local/share/tether/adb/`.
+- The per-device `cache.db` is at schema v3 (table `apps`); 0.3.0 opens it
+  without migrating (read from its source, not run).

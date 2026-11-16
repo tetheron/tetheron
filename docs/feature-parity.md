@@ -66,12 +66,12 @@ works on any phone.
 
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
-| Whole-screen mirroring with input | "Phone screen": mirror and control the phone with mouse/keyboard | yes | Shell helper: `SurfaceControl` capture → H.264 → GStreamer in a GTK window; input injection via `InputManager` | enhanced | M4 | planned |
-| Screen off while mirroring ("black screen") | Yes | yes | `SurfaceControl.setDisplayPowerMode` off while streaming | enhanced | M4 | planned |
-| App streaming (apps in separate windows) | "Apps": launch phone apps in individual windows, pin to taskbar | yes | Virtual display per app, one GTK window each; "Pin to desktop" writes a `.desktop` launcher | enhanced | M4 | planned |
-| App list with icons | Yes | yes | `AppList` from shell helper (or `QUERY_ALL_PACKAGES` in normal tier for list only) | enhanced (launch) / normal (list) | M4 | planned |
-| Phone audio on PC | Audio of streamed apps plays on PC | yes | `REMOTE_SUBMIX`/playback capture → Opus → PipeWire | enhanced | M4 | planned |
-| Keyboard and clipboard paste into phone apps | Yes | yes | Key events, text commit, paste-as-text | enhanced | M4 | planned |
+| Whole-screen mirroring with input | "Phone screen": mirror and control the phone with mouse/keyboard | yes | Shell helper: `SurfaceControl` capture → H.264 → GStreamer in a GTK window; input injection via `InputManager` | enhanced | M4 | done (0.4.0) |
+| Screen off while mirroring ("black screen") | Yes | yes | `SurfaceControl.setDisplayPowerMode` off while streaming | enhanced | M4 | done (0.4.0) |
+| App streaming (apps in separate windows) | "Apps": launch phone apps in individual windows, pin to taskbar | yes | Virtual display per app, one GTK window each; "Pin to desktop" writes a `.desktop` launcher | enhanced | M4 | done (0.4.0; not yet tested by hand against a real phone) |
+| App list with icons | Yes | yes | `AppList` from shell helper (or `QUERY_ALL_PACKAGES` in normal tier for list only) | enhanced (launch) / normal (list) | M4 | done (0.4.0) |
+| Phone audio on PC | Audio of streamed apps plays on PC | yes | `REMOTE_SUBMIX`/playback capture → Opus → PipeWire | enhanced | M4 | done (0.4.0; playback on the PC not yet tested by hand) |
+| Keyboard and clipboard paste into phone apps | Yes | yes | Key events, text commit, paste-as-text | enhanced | M4 | done (0.4.0) |
 
 ## Clipboard, hotspot, continuity
 
@@ -116,7 +116,7 @@ works on any phone.
 | Multiple PCs per phone | Yes | no | Phone keeps one session per paired PC | normal | M1 | done (verified 2026-11-08) |
 | Works away from the LAN | Yes, via Microsoft cloud | no | LAN first; VPN/mesh via manual address today; self-hosted relay in M5 ([ADR-0010](adr/0010-reachability.md)) | normal | M1 (LAN) / M5 (relay) | done (verified 2026-11-08) / planned |
 | Account-free, no cloud | No (Microsoft account required) | - | No accounts, pinned certificates, no telemetry (Tether extra) | normal | M1 | done (verified 2026-11-08) |
-| Permission auto-setup | n/a (OEM system app has them) | yes | Shell helper grants notification access, battery allowlist, storage, sensitive notifications | enhanced | M4 | planned |
+| Permission auto-setup | n/a (OEM system app has them) | yes | Shell helper grants notification access, battery allowlist, storage, sensitive notifications | enhanced | M4 | done (0.4.0) |
 | iPhone support | Basic: calls, SMS, notifications over Bluetooth (Windows 11 2023+) | no | Spike: BlueZ ANCS, MAP, PBAP, HFP from the Linux side; no iOS app | normal (Bluetooth) | M5 | planned (spike) |
 | Linux desktops supported | Windows 10/11 only | - | Debian/Ubuntu-family `.deb` (M1), Flatpak (M5); Cinnamon X11 and GNOME Wayland tested | - | M1 / M5 | done (verified 2026-11-08) / planned |
 | Localisation and accessibility | Yes | no | gettext + Android resources; GTK a11y, TalkBack | normal | M6 | planned |

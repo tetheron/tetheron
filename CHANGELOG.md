@@ -5,6 +5,57 @@ All notable changes to Tether are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump marks a
 major feature release and may change the wire protocol additively).
 
+## [0.4.0] - 2026-11-16
+
+Milestone 4, parts 1 and 2: the enhanced tier. With a one-time adb set-up the
+desktop can show and control the phone's screen, open phone apps in their own
+windows and play the phone's audio. Protocol v1, additive (capabilities
+`enhance`, `apps`; a separate protocol for the shell helper).
+
+### Added
+- **Enhanced set-up**: wizard that pairs with the phone's Wireless debugging
+  by scanning a QR code (pairing code and USB as alternatives), links the
+  adb device to the paired phone and applies the optional grants. The
+  daemon uses a private adb server, finds the phone again when its port
+  changes and can switch Wireless debugging back on through the app.
+- **Phone screen**: whole-screen mirroring in a window with mouse, keyboard,
+  scroll and paste, Back/Home/Recents buttons and "screen off while
+  mirroring". Hardware decoding where available.
+- **Apps**: launcher grid of the phone's apps; each app opens in its own
+  resizable window on a virtual display of the phone; pin apps to the
+  desktop menu.
+- **Phone audio on the PC**: switch on the device page; paused during calls.
+- **Clipboard** from the phone without the log-reading workaround while the
+  helper runs.
+- **Grants** from the desktop: notification access, battery allowlist,
+  runtime permissions, all-files access, sensitive notifications, call
+  audio switching, Wireless debugging re-arm.
+- `tether-cli enhance`, `mirror`, `apps`, `app`, `phone-audio`.
+- ADR-0016 (adb integration), ADR-0017 (shell helper), ADR-0018 (media
+  pipeline).
+
+### Changed
+- The `.deb` now depends on GStreamer plugins (base, good, gl) and
+  recommends `gstreamer1.0-plugins-bad` and `gstreamer1.0-libav`.
+- Building needs `libgstreamer1.0-dev` and
+  `libgstreamer-plugins-base1.0-dev`.
+
+### Known limitations
+- Verified on one phone and one PC (Galaxy A55 on Android 16; NVIDIA, X11).
+  Whole-screen mirroring and Wireless debugging set-up were tested by hand.
+  **The Apps tab, pinning and phone audio playback were not yet tested by
+  hand against a real phone**; their parts passed automated and
+  helper-level tests.
+- A desktop with adb access has a full shell on the phone. Set this up only
+  on a PC you trust.
+- Protected (`FLAG_SECURE`) screens show black.
+- Closing an app window closes the app on that display; there is no option
+  to keep it on the phone.
+- Wireless debugging switches off when the phone reboots; Tether can switch
+  it back on only on Wi-Fi networks you allowed for it on the phone.
+- Untested: Wayland, VA-API decoders, Samsung Auto Blocker, measured
+  latency. Phone as webcam is not part of this release.
+
 ## [0.3.0] - 2026-11-15
 
 Milestone 3: calls. Protocol v1, additive (new capabilities `calls`,
@@ -90,6 +141,7 @@ capabilities; 0.1.x peers keep working with the M1 feature set).
 Milestone 1: pairing (SAS and QR), notification mirroring with actions,
 replies and dismiss sync, battery status, `.deb` packaging.
 
+[0.4.0]: https://github.com/Manas-salian/tether/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Manas-salian/tether/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Manas-salian/tether/compare/v0.1.0-m1...v0.2.0
 [0.1.0]: https://github.com/Manas-salian/tether/releases/tag/v0.1.0-m1

@@ -210,6 +210,7 @@ Changes against the plan above: QR pairing first with the 6-digit code as fallba
   Update: Wireless debugging verified by the user on 2026-11-15 (QR pairing, mirroring over Wi-Fi) after the stale-port and re-arm fixes.
 - **M4.2** (started 2026-11-15; contract in `shell.proto`/`enhance.proto`, `docs/protocol.md` "App streaming and phone audio", `docs/dbus-api.md`) app streaming (virtual display per app, launcher grid, pin to desktop), phone audio on the PC.
   Status 2026-11-15: built on all three stacks. Verified on the A55: ten helper abilities, the app list (through the daemon), an app in its own window (Calculator on a virtual display, decoded in the app window), several mirrors at once, resize, `app_closed`, typing into app displays, all three audio sources at the helper level (Opus decodes, real audio). Tests: desktop 234, Android unit tests passing. Not yet verified: phone audio played through the daemon on the PC, the Apps tab and pinning against the real phone, `StartApp` on the main display, an app already open on the phone's own screen, landscape-only apps, Wayland window class. Open contract gaps: no "keep the app on the phone when the window closes" option; `Mirrors[].display_id` is always 0.
+  M4.1 and M4.2 released as 0.4.0 on 2026-11-16, with the unverified M4.2 items listed in the release notes and in `docs/notes/2026-11-15-m4-session-notes.md`.
 - **M4.3** phone as webcam.
 
 ## Milestone 5 — Files, phone-side controls, resume, relay, Flatpak, iOS spike
