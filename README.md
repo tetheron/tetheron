@@ -15,7 +15,7 @@ Two products in one repository:
 - **Tether for Linux** (`desktop/`): Rust daemon `tetherd`, GTK4/libadwaita app
   `tether`, and `tether-cli`, shipped as one `.deb`.
 
-Status: **0.4.0 released** (Milestone 4, parts 1 and 2: phone screen, app windows and phone audio through adb), see the
+Status: **0.4.1 released** (Milestone 4, parts 1 and 2: phone screen, app windows and phone audio through adb), see the
 [releases page](https://github.com/Manas-salian/tether/releases) and
 [`CHANGELOG.md`](CHANGELOG.md). Next up is the rest of Milestone 4 (phone as webcam). See
 [`docs/roadmap.md`](docs/roadmap.md) for the plan and
@@ -24,7 +24,7 @@ feature stands.
 
 ## Features at a glance
 
-| Area | Available now (0.4.0) | Later |
+| Area | Available now (0.4.1) | Later |
 |---|---|---|
 | Notifications | mirror, actions, inline reply, dismiss sync, icons, unread badge | per-app badges, quiet hours |
 | Messages | SMS/MMS threads with full history, live updates, send SMS and MMS with attachments, dual SIM, search, desktop notifications with reply | RCS (no public API) |

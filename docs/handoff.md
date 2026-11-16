@@ -13,6 +13,7 @@ every milestone), `docs/adr/` (decisions), `docs/protocol.md`,
 | 0.2.0 | 2026-11-11 | M2: messages, contacts, media, photos, files, clipboard |
 | 0.3.0 | 2026-11-15 | M3: calls, call log, Bluetooth call audio on the PC |
 | 0.4.0 | 2026-11-16 | M4.1 + M4.2: enhanced tier (adb), phone screen, app windows, phone audio |
+| 0.4.1 | 2026-11-16 | New app logo on desktop and Android |
 
 Next: the open checks of M4.2 (below), then **M4.3 phone as webcam**
 (`CameraStart`, v4l2loopback; ADR-0018), then M5.

@@ -5,6 +5,13 @@ All notable changes to Tether are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump marks a
 major feature release and may change the wire protocol additively).
 
+## [0.4.1] - 2026-11-16
+
+### Changed
+- **New logo**: the desktop app icon, its symbolic variant and the Android
+  launcher icon now show the two-faced bust on an orange background. No
+  functional or protocol changes.
+
 ## [0.4.0] - 2026-11-16
 
 Milestone 4, parts 1 and 2: the enhanced tier. With a one-time adb set-up the
@@ -141,6 +148,7 @@ capabilities; 0.1.x peers keep working with the M1 feature set).
 Milestone 1: pairing (SAS and QR), notification mirroring with actions,
 replies and dismiss sync, battery status, `.deb` packaging.
 
+[0.4.1]: https://github.com/Manas-salian/tether/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/Manas-salian/tether/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/Manas-salian/tether/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Manas-salian/tether/compare/v0.1.0-m1...v0.2.0
