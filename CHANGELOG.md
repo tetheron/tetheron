@@ -5,6 +5,36 @@ All notable changes to Tether are documented here. The format follows
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump marks a
 major feature release and may change the wire protocol additively).
 
+## [Unreleased]
+
+Milestone 4, part 3: phone as webcam. Protocol v1, additive (helper ability
+`camera`, camera messages in the shell helper protocol).
+
+### Added
+- **Phone as webcam**: "Use as webcam" on the Overview tab makes the
+  phone's camera a virtual camera ("Tether Phone Camera") that call apps and
+  browsers list like any webcam. Works over USB and over Wireless debugging.
+  Front or back camera, rotation, mirroring, torch and zoom can be changed
+  while it runs; the picture is 1280 x 720 at 30 fps by default
+  (`webcam_size`, `webcam_fps`). Needs the enhanced tier.
+- **Virtual camera set-up**: a dialog that checks for the `v4l2loopback`
+  kernel module, shows the install command when it is missing, and creates
+  the camera device after one password prompt, optionally at every start.
+  Nothing is loaded without asking.
+- `tether-cli webcam <id> …` and `tether-cli webcam-setup …`.
+
+### Notes
+- Call apps list the camera only while the switch is on, and the phone's
+  camera stays on for as long as it is.
+- Another app that opens the camera on the phone takes it away from the
+  webcam.
+- Install `v4l2loopback-dkms` to use the feature (suggested, not pulled in
+  by the package). With Secure Boot the module must be signed with an
+  enrolled key.
+- Not yet tested: the password prompt from the installed service, the
+  create-at-every-start files, a locked phone, the phone's camera privacy
+  switch, Wayland.
+
 ## [0.4.1] - 2026-11-16
 
 ### Changed

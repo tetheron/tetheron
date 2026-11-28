@@ -1,4 +1,13 @@
-# Tether — session handoff (2026-11-16)
+# Tether — session handoff (2026-11-16, M4.3 addendum 2026-11-28)
+
+> **2026-11-28:** M4.3 (phone as webcam) is built on branch `m4.3-webcam`,
+> status and open checks are in
+> `docs/roadmap.md` "Milestone 4 phasing and status", design in ADR-0019.
+> The A55 now runs Android 17 (sdk 37). Device tests of the camera count
+> frames and statistics only; never save or view camera frames.
+> Checked by the user: webcam in a call app, over USB and over Wireless
+> debugging. Open: the polkit set-up from the installed package, `persist`,
+> locked phone, camera privacy switch. Not released yet (next: 0.5.0).
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/protocol.md`,
