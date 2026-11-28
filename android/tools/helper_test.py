@@ -33,6 +33,20 @@ M4.2 modes (each starts its own helper and replaces the run above):
                     --seconds each, saved as <out>-<source>.opus (Ogg), with packet stats.
   --hold SECONDS    keep the app mirror open that long before ending (manual checks).
 
+M4.3 mode:
+  --camera          starts the helper with `only=camera` (no display, clipboard or audio
+                    probing), prints CameraList, then CameraStart for --seconds: counts
+                    packets and bytes, checks flags and PTS, reads the frame size from the
+                    SPS, asks for a key frame, changes the bitrate, CameraStop. Payloads are
+                    dropped as they are read; nothing is written to disk.
+                    --camera-list-only, --camera-device ID, --camera-facing front|back,
+                    --camera-size WxH, --camera-fps N, --camera-torch, --camera-zoom F,
+                    --camera-close-socket (end by closing the connection),
+                    --camera-preempt (a second helper opens the same camera: the first
+                    must report camera_disconnected), --camera-kill (kill -9 the helper
+                    while capturing), --camera-restart (CameraStop directly followed by a
+                    CameraStart of the other facing).
+
 Usage: helper_test.py [-s SERIAL] [--out mirror.h264] [--seconds 5]
 """
 
@@ -144,8 +158,9 @@ GRANT_REQUEST, GRANT_RESULT = 30, 31
 DISPLAY_POWER = 40
 START_APP = 50
 AUDIO_START, AUDIO_STOP, AUDIO_ENDED = 60, 61, 62
+CAMERA_LIST_REQUEST, CAMERA_LIST, CAMERA_START, CAMERA_CONFIGURE, CAMERA_STOP, CAMERA_ENDED = 70, 71, 72, 73, 74, 75
 NAMES = {1: "connect", 2: "hello", 3: "result", 13: "mirror_ended", 21: "clipboard", 31: "grant_result",
-         62: "audio_ended"}
+         62: "audio_ended", 71: "camera_list", 75: "camera_ended"}
 
 
 def envelope(field, body):
@@ -669,14 +684,434 @@ def run_audio(args, adb, helper, abilities):
         time.sleep(0.5)
 
 
+# ---- camera (M4.3) ---------------------------------------------------------------
+
+FACING = {0: "unspecified", 1: "front", 2: "back", 3: "external"}
+
+
+def packed_varints(values):
+    """A repeated uint32 field: packed (bytes) or one varint per entry."""
+    out = []
+    for v in values:
+        if isinstance(v, int):
+            out.append(v)
+            continue
+        i = 0
+        while i < len(v):
+            n = shift = 0
+            while True:
+                b = v[i]
+                i += 1
+                n |= (b & 0x7F) << shift
+                shift += 7
+                if not b & 0x80:
+                    break
+            out.append(n)
+    return out
+
+
+class BitReader:
+    def __init__(self, data):
+        self.data, self.pos = data, 0
+
+    def bit(self):
+        b = (self.data[self.pos >> 3] >> (7 - (self.pos & 7))) & 1
+        self.pos += 1
+        return b
+
+    def bits(self, n):
+        v = 0
+        for _ in range(n):
+            v = v << 1 | self.bit()
+        return v
+
+    def ue(self):
+        zeros = 0
+        while self.bit() == 0:
+            zeros += 1
+        return (1 << zeros) - 1 + self.bits(zeros)
+
+    def se(self):
+        v = self.ue()
+        return (v + 1) // 2 if v & 1 else -(v // 2)
+
+
+def sps_info(annexb):
+    """(width, height, profile_idc, level_idc) from the first SPS in Annex-B data, or None."""
+    i = 0
+    while True:
+        i = annexb.find(b"\x00\x00\x01", i)
+        if i < 0 or i + 4 > len(annexb):
+            return None
+        i += 3
+        if annexb[i] & 0x1F == 7:
+            break
+    end = annexb.find(b"\x00\x00\x01", i)
+    nal = annexb[i + 1:end if end > 0 else len(annexb)]
+    rbsp = bytearray()
+    zeros = 0
+    for b in nal:  # drop emulation prevention bytes
+        if zeros >= 2 and b == 3:
+            zeros = 0
+            continue
+        rbsp.append(b)
+        zeros = zeros + 1 if b == 0 else 0
+    r = BitReader(bytes(rbsp) + b"\x00" * 8)
+    profile = r.bits(8)
+    r.bits(8)
+    level = r.bits(8)
+    r.ue()
+    chroma = 1
+    if profile in (100, 110, 122, 244, 44, 83, 86, 118, 128, 138, 139, 134, 135):
+        chroma = r.ue()
+        if chroma == 3:
+            r.bit()
+        r.ue()
+        r.ue()
+        r.bit()
+        if r.bit():
+            for k in range(8 if chroma != 3 else 12):
+                if r.bit():
+                    last = nxt = 8
+                    for _ in range(16 if k < 6 else 64):
+                        if nxt:
+                            nxt = (last + r.se()) % 256
+                        last = nxt or last
+    r.ue()
+    poc = r.ue()
+    if poc == 0:
+        r.ue()
+    elif poc == 1:
+        r.bit()
+        r.se()
+        r.se()
+        for _ in range(r.ue()):
+            r.se()
+    r.ue()
+    r.bit()
+    w_mbs = r.ue() + 1
+    h_units = r.ue() + 1
+    frame_mbs_only = r.bit()
+    if not frame_mbs_only:
+        r.bit()
+    r.bit()
+    left = right = top = bottom = 0
+    if r.bit():
+        left, right, top, bottom = r.ue(), r.ue(), r.ue(), r.ue()
+    sub_w = 1 if chroma in (0, 3) else 2
+    sub_h = 2 if chroma == 1 else 1
+    crop_x = sub_w
+    crop_y = sub_h * (2 - frame_mbs_only)
+    if chroma == 0:
+        crop_x, crop_y = 1, 2 - frame_mbs_only
+    width = w_mbs * 16 - crop_x * (left + right)
+    height = (2 - frame_mbs_only) * h_units * 16 - crop_y * (top + bottom)
+    return width, height, profile, level
+
+
+class CameraReader:
+    """Reads a CAMERA connection in a thread. Keeps counters only; every payload is dropped."""
+
+    def __init__(self, sock, t0):
+        self.sock, self.t0 = sock, t0
+        self.meta = None
+        self.meta_first = True
+        self.packets = self.bytes = self.config = self.key = self.other_kinds = 0
+        self.first_packet = self.first_key = self.first_frame = None
+        self.first_flags = []
+        self.sps = None
+        self.pts = []          # of access units, microseconds
+        self.config_pts = []
+        self.key_times = []
+        self.sizes = []
+        self.done = threading.Event()
+        threading.Thread(target=self._run, daemon=True).start()
+
+    def _run(self):
+        try:
+            while True:
+                kind, n = struct.unpack(">BI", read_exact(self.sock, 5))
+                payload = read_exact(self.sock, n)
+                now = time.time() - self.t0
+                if kind == 1:
+                    self.meta_first = self.packets == 0 and self.meta is None
+                    self.meta = decode(payload)
+                elif kind == 2:
+                    pts, flags = struct.unpack(">QB", payload[:9])
+                    if len(self.first_flags) < 4:
+                        self.first_flags.append(flags)
+                    if self.first_packet is None:
+                        self.first_packet = now
+                    self.packets += 1
+                    self.bytes += n - 9
+                    if flags & 1:
+                        self.config += 1
+                        self.config_pts.append(pts)
+                        if self.sps is None:
+                            self.sps = sps_info(payload[9:])
+                    else:
+                        if self.first_frame is None:
+                            self.first_frame = now
+                        self.pts.append(pts)
+                        self.sizes.append(n - 9)
+                    if flags & 2:
+                        self.key += 1
+                        self.key_times.append(now)
+                        if self.first_key is None:
+                            self.first_key = now
+                else:
+                    self.other_kinds += 1
+                del payload
+        except (EOFError, OSError):
+            pass
+        self.done.set()
+
+    def summary(self):
+        m = self.meta or {}
+        print("  CameraMeta%s codec=%d %dx%d fps=%d device_camera=%s facing=%s sensor_orientation=%d" % (
+            "" if self.meta_first else " (NOT first)", one(m, 1), one(m, 2), one(m, 3), one(m, 4), text(m, 5),
+            FACING.get(one(m, 6), one(m, 6)), one(m, 7)))
+        fmt = lambda v: "%.2fs" % v if v is not None else "never"
+        print("  %d packets, %d bytes, %d config, %d key frames; first packet %s, first frame %s, first key frame %s; "
+              "flags of the first packets %s" % (self.packets, self.bytes, self.config, self.key, fmt(self.first_packet),
+                                                 fmt(self.first_frame), fmt(self.first_key), self.first_flags))
+        if self.sps:
+            ok = self.sps[:2] == (one(m, 2), one(m, 3))
+            print("  SPS: %dx%d profile %d level %d -> %s CameraMeta" % (self.sps + ("matches" if ok else "DIFFERS FROM",)))
+        else:
+            print("  SPS: none parsed")
+        print("  config PTS %s (expected 0)" % sorted(set(self.config_pts)))
+        if len(self.pts) > 1:
+            deltas = [b - a for a, b in zip(self.pts, self.pts[1:])]
+            span = (self.pts[-1] - self.pts[0]) / 1e6
+            sd = sorted(deltas)
+            print("  %d frames over %.2fs = %.1f fps; PTS monotonic: %s; frame gap min/med/max %.1f/%.1f/%.1f ms; "
+                  "frame bytes min/med/max %d/%d/%d; %.0f kbit/s" % (
+                      len(self.pts), span, (len(self.pts) - 1) / span if span else 0, all(d > 0 for d in deltas),
+                      sd[0] / 1e3, sd[len(sd) // 2] / 1e3, sd[-1] / 1e3,
+                      min(self.sizes), sorted(self.sizes)[len(self.sizes) // 2], max(self.sizes),
+                      sum(self.sizes) * 8 / span / 1e3 if span else 0))
+        if self.other_kinds:
+            print("  UNEXPECTED record kinds: %d" % self.other_kinds)
+
+
+def open_cameras(adb):
+    """cameraserver's active clients right now: camera id and client package only."""
+    out = subprocess.run(adb + ["shell", "dumpsys media.camera | grep -E '^\\(Camera ID: ' || true"],
+                         capture_output=True, text=True).stdout
+    clients = []
+    for line in out.splitlines():
+        cam = line.split("Camera ID: ", 1)[1].split(",", 1)[0]
+        pkg = line.split("Client Package Name: ", 1)[1].split(",", 1)[0] if "Client Package Name: " in line else "?"
+        clients.append("%s (%s)" % (cam, pkg))
+    return ", ".join(clients) if clients else "none"
+
+
+def camera_list(helper, request_id="cl"):
+    helper.send(CAMERA_LIST_REQUEST, f_bytes(1, request_id))
+    msg = helper.expect(CAMERA_LIST, 15)
+    cameras = []
+    for raw in msg.get(2, []):
+        c = decode(raw)
+        sizes = [(one(s, 1), one(s, 2)) for s in (decode(x) for x in c.get(4, []))]
+        cameras.append({"id": text(c, 1), "facing": one(c, 2), "orientation": one(c, 3), "sizes": sizes,
+                        "fps": packed_varints(c.get(5, [])), "torch": bool(one(c, 6)), "max_zoom": one(c, 7, 0.0)})
+    return cameras
+
+
+def camera_start_body(args, camera_id, request_id, facing=None, device=None):
+    w, h = (int(v) for v in args.camera_size.split("x")) if args.camera_size else (0, 0)
+    facing = facing if facing is not None else {"": 0, "front": 1, "back": 2}[args.camera_facing]
+    device = device if device is not None else args.camera_device
+    return (f_bytes(1, request_id) + f_bytes(2, camera_id) + f_bytes(3, device) + f_varint(4, facing)
+            + f_varint(5, w) + f_varint(6, h) + f_varint(7, args.camera_fps) + f_varint(9, args.bitrate))
+
+
+def camera_start(helper, body, label):
+    """-> (socket, reader) or (None, None). The helper dials CAMERA before it answers."""
+    t0 = time.time()
+    helper.send(CAMERA_START, body)
+    helper.listener.settimeout(3)
+    try:
+        sock, connect = helper.accept()
+    except (socket.timeout, TimeoutError):
+        sock = None
+    finally:
+        helper.listener.settimeout(20)
+    result = helper.expect(RESULT, 15)
+    if sock is None:
+        print("%s: %s (%.2fs), no connection" % (label, show_result(result), time.time() - t0))
+        return None, None
+    print("%s: %s (%.2fs), connection channel=%d ref_id=%s" % (
+        label, show_result(result), time.time() - t0, one(connect, 2), text(connect, 3)))
+    if not one(result, 2):
+        sock.close()
+        return None, None
+    return sock, CameraReader(sock, t0)
+
+
+def run_camera(args, adb, helper, abilities):
+    if "camera" not in abilities:
+        print("camera not offered; nothing to test")
+        return
+    print("cameras open before: %s" % open_cameras(adb))
+    t = time.time()
+    cameras = camera_list(helper)
+    print("CameraList (%.2fs): %d cameras" % (time.time() - t, len(cameras)))
+    for c in cameras:
+        print("  id=%s facing=%s sensor_orientation=%d torch=%s max_zoom=%.1f fps=%s" % (
+            c["id"], FACING.get(c["facing"], c["facing"]), c["orientation"], c["torch"], c["max_zoom"], c["fps"]))
+        print("    %d sizes: %s" % (len(c["sizes"]), " ".join("%dx%d" % s for s in c["sizes"])))
+    if args.camera_list_only:
+        return
+
+    helper.send(CAMERA_START, f_bytes(1, "rbad") + f_bytes(2, "bad") + f_bytes(3, "no-such-camera"))
+    print("CameraStart{unknown device_camera}: %s" % show_result(helper.expect(RESULT)))
+
+    sock, reader = camera_start(helper, camera_start_body(args, "cam1", "rc1"),
+                                "CameraStart{device=%r facing=%s size=%s fps=%d}" % (
+                                    args.camera_device, args.camera_facing or "unspecified", args.camera_size or "0",
+                                    args.camera_fps))
+    if not sock:
+        print("cameras open after the failed start: %s" % open_cameras(adb))
+        return
+    try:
+        helper.send(CAMERA_START, f_bytes(1, "rbusy") + f_bytes(2, "cam-busy"))
+        print("  second CameraStart: %s" % show_result(helper.expect(RESULT)))
+        time.sleep(1.0)
+        print("  cameras open while capturing: %s; %s" % (open_cameras(adb), panel_state(adb)))
+        m = reader.meta or {}
+        used = next((c for c in cameras if c["id"] == text(m, 5)), None)
+
+        if args.camera_kill:
+            subprocess.run(adb + ["shell", "kill -9 $(ps -A -o PID,ARGS | grep '[o]rg.tether.shell.Main tether_test' "
+                                           "| awk '{print $1}')"])
+            time.sleep(1.5)
+            print("  after kill -9 of the helper: cameras open %s, connection closed %s, %d packets" % (
+                open_cameras(adb), reader.done.is_set(), reader.packets))
+            return
+
+        if args.camera_preempt:
+            other = Helper(adb, "tether_test2", verbose=args.verbose_second, classpath=args.classpath, extra="only=camera")
+            other.start()
+            try:
+                t = time.time()
+                sock2, reader2 = camera_start(other, camera_start_body(args, "cam2", "rc2", device=text(m, 5)),
+                                              "  second helper CameraStart{same camera}")
+                try:
+                    ended = helper.expect(CAMERA_ENDED, 8)
+                    print("  first helper: CameraEnded camera_id=%s reason=%s (%.2fs after the second start)" % (
+                        text(ended, 1), text(ended, 2), time.time() - t))
+                except TimeoutError:
+                    print("  first helper: no CameraEnded within 8 s (not pre-empted); packets %d" % reader.packets)
+                    helper.send(CAMERA_STOP, f_bytes(1, "cam1"))
+                    ended = helper.expect(CAMERA_ENDED, 5)
+                    print("  first helper: CameraEnded reason=%s" % text(ended, 2))
+                if sock2:
+                    time.sleep(1.0)
+                    other.send(CAMERA_STOP, f_bytes(1, "cam2"))
+                    ended = other.expect(CAMERA_ENDED, 5)
+                    reader2.done.wait(5)
+                    print("  second helper: CameraEnded reason=%s, %d packets, %d key frames" % (
+                        text(ended, 2), reader2.packets, reader2.key))
+                    sock2.close()
+            finally:
+                print("  second helper exit: %s" % other.stop())
+            reader.done.wait(5)
+            reader.summary()
+            time.sleep(0.5)
+            print("cameras open after: %s" % open_cameras(adb))
+            return
+
+        before = reader.key
+        t = time.time()
+        helper.send(CAMERA_CONFIGURE, f_bytes(1, "cam1") + f_varint(6, 1))
+        while reader.key == before and time.time() - t < 2:
+            time.sleep(0.005)
+        print("  request_keyframe: key frames %d -> %d after %.0f ms" % (before, reader.key, (time.time() - t) * 1e3))
+
+        if args.camera_torch:
+            if used and not used["torch"]:
+                print("  torch: camera %s has no flash; sending it anyway (must be ignored)" % used["id"])
+            p = reader.packets
+            helper.send(CAMERA_CONFIGURE, f_bytes(1, "cam1") + f_varint(3, 1) + f_varint(4, 1))
+            time.sleep(1.0)
+            print("  torch on for 1 s: packets +%d, cameras open %s" % (reader.packets - p, open_cameras(adb)))
+            helper.send(CAMERA_CONFIGURE, f_bytes(1, "cam1") + f_varint(3, 1))
+            time.sleep(0.5)
+            print("  torch off: stream alive %s" % (not reader.done.is_set()))
+        if args.camera_zoom:
+            p = reader.packets
+            helper.send(CAMERA_CONFIGURE, f_bytes(1, "cam1") + f_float(5, args.camera_zoom))
+            time.sleep(1.0)
+            helper.send(CAMERA_CONFIGURE, f_bytes(1, "cam1") + f_float(5, 1.0))
+            time.sleep(0.5)
+            print("  zoom %.1f then 1.0: packets +%d, stream alive %s" % (
+                args.camera_zoom, reader.packets - p, not reader.done.is_set()))
+        if args.camera_bitrate2:
+            n0, b0, t0 = len(reader.sizes), sum(reader.sizes), time.time()
+            time.sleep(1.0)
+            n1, b1, t1 = len(reader.sizes), sum(reader.sizes), time.time()
+            helper.send(CAMERA_CONFIGURE, f_bytes(1, "cam1") + f_varint(2, args.camera_bitrate2))
+            time.sleep(1.0)
+            n2, b2, t2 = len(reader.sizes), sum(reader.sizes), time.time()
+            time.sleep(1.0)
+            n3, b3, t3 = len(reader.sizes), sum(reader.sizes), time.time()
+            print("  bitrate -> %d: %.0f kbit/s before, %.0f kbit/s in the second after the change settled" % (
+                args.camera_bitrate2, (b1 - b0) * 8 / (t1 - t0) / 1e3, (b3 - b2) * 8 / (t3 - t2) / 1e3))
+
+        remaining = args.seconds - (time.time() - reader.t0)
+        if remaining > 0:
+            time.sleep(remaining)
+
+        if args.camera_close_socket:
+            t = time.time()
+            sock.close()
+            ended = helper.expect(CAMERA_ENDED, 5)
+            print("closed the CAMERA connection: CameraEnded camera_id=%s reason=%s (%.0f ms)" % (
+                text(ended, 1), text(ended, 2), (time.time() - t) * 1e3))
+        elif args.camera_restart:
+            other_facing = 1 if one(m, 6) == 2 else 2
+            t = time.time()
+            helper.send(CAMERA_STOP, f_bytes(1, "cam1"))
+            sock3, reader3 = camera_start(helper, camera_start_body(args, "cam3", "rc3", facing=other_facing, device=""),
+                                          "CameraStop + CameraStart{facing=%s} back to back" % FACING[other_facing])
+            ended = helper.expect(CAMERA_ENDED, 5)
+            print("  CameraEnded camera_id=%s reason=%s" % (text(ended, 1), text(ended, 2)))
+            if sock3:
+                time.sleep(2.0)
+                helper.send(CAMERA_STOP, f_bytes(1, "cam3"))
+                ended = helper.expect(CAMERA_ENDED, 5)
+                print("  CameraEnded camera_id=%s reason=%s (%.2fs for stop, switch and 2 s of capture)" % (
+                    text(ended, 1), text(ended, 2), time.time() - t))
+                reader3.done.wait(5)
+                reader3.summary()
+                sock3.close()
+        else:
+            t = time.time()
+            helper.send(CAMERA_STOP, f_bytes(1, "cam1"))
+            ended = helper.expect(CAMERA_ENDED, 5)
+            print("CameraStop: CameraEnded camera_id=%s reason=%s (%.0f ms)" % (
+                text(ended, 1), text(ended, 2), (time.time() - t) * 1e3))
+        reader.done.wait(5)
+        print("  CAMERA connection closed by the helper: %s" % reader.done.is_set())
+        reader.summary()
+        print("cameras open right after CameraEnded: %s" % open_cameras(adb))
+    finally:
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
 # ---- helper process -------------------------------------------------------------
 
 
 class Helper:
     """One helper instance: reverse tunnel, adb shell process, control connection."""
 
-    def __init__(self, adb, name, verbose=True, classpath=CLASSPATH):
-        self.command = "CLASSPATH=%s exec app_process / org.tether.shell.Main %s" % (classpath, name)
+    def __init__(self, adb, name, verbose=True, classpath=CLASSPATH, extra=""):
+        self.command = "CLASSPATH=%s exec app_process / org.tether.shell.Main %s %s" % (classpath, name, extra)
         self.adb = adb
         self.name = name
         self.token = secrets.token_hex(16)
@@ -687,6 +1122,7 @@ class Helper:
         self.listener.settimeout(20)
         self.port = self.listener.getsockname()[1]
         self.inbox = queue.Queue()
+        self.kept = []  # CameraEnded messages passed over while waiting for something else
         self.verbose = verbose
         self.proc = None
         self.control = None
@@ -740,6 +1176,10 @@ class Helper:
 
     def expect(self, field, timeout=20):
         deadline = time.time() + timeout
+        for i, (got, msg) in enumerate(self.kept):
+            if got == field:
+                del self.kept[i]
+                return msg
         while True:
             try:
                 got, msg = self.inbox.get(timeout=max(0.01, deadline - time.time()))
@@ -749,6 +1189,9 @@ class Helper:
                 return msg
             if got == 0:
                 raise EOFError("control connection closed while waiting for %s" % NAMES.get(field, field))
+            if got == CAMERA_ENDED:
+                self.kept.append((got, msg))  # may arrive before the result of the next start
+                continue
             print("    (skipped %s %r)" % (NAMES.get(got, got), msg))
 
     def stop(self, timeout=10):
@@ -847,10 +1290,25 @@ def main():
     ap.add_argument("--audio-source", type=int, default=0)
     ap.add_argument("--audio-kill", action="store_true", help="kill -9 the helper while capturing, check the routing")
     ap.add_argument("--play", default="", help="shell command run on the phone once capture runs")
+    ap.add_argument("--camera", action="store_true", help="camera capture; counts packets, saves nothing")
+    ap.add_argument("--camera-list-only", action="store_true")
+    ap.add_argument("--camera-device", default="", help="CameraInfo.id")
+    ap.add_argument("--camera-facing", default="", choices=["", "front", "back"])
+    ap.add_argument("--camera-size", default="", help="WxH, default 1280x720")
+    ap.add_argument("--camera-fps", type=int, default=0)
+    ap.add_argument("--camera-torch", action="store_true", help="torch on for a second")
+    ap.add_argument("--camera-zoom", type=float, default=0)
+    ap.add_argument("--camera-bitrate2", type=int, default=0, help="CameraConfigure{bitrate} mid-stream")
+    ap.add_argument("--camera-close-socket", action="store_true")
+    ap.add_argument("--camera-preempt", action="store_true")
+    ap.add_argument("--camera-kill", action="store_true")
+    ap.add_argument("--camera-restart", action="store_true")
+    ap.add_argument("--verbose-second", action="store_true", help="show the second helper's stderr")
     args = ap.parse_args()
     adb = ["adb"] + (["-s", args.serial] if args.serial else [])
 
-    helper = Helper(adb, "tether_test", classpath=args.classpath)
+    # The camera run probes nothing else: no display, clipboard or audio is touched.
+    helper = Helper(adb, "tether_test", classpath=args.classpath, extra="only=camera" if args.camera else "")
     second = None
     try:
         hello = helper.start()
@@ -865,6 +1323,9 @@ def main():
             return
         if args.audio:
             run_audio(args, adb, helper, abilities)
+            return
+        if args.camera:
+            run_camera(args, adb, helper, abilities)
             return
 
         # -- grants

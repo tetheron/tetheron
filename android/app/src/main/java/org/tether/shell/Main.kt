@@ -17,6 +17,11 @@ import org.tether.android.BuildConfig
 import org.tether.proto.v1.AudioEnded
 import org.tether.proto.v1.AudioSource
 import org.tether.proto.v1.AudioStart
+import org.tether.proto.v1.CameraConfigure
+import org.tether.proto.v1.CameraEnded
+import org.tether.proto.v1.CameraList
+import org.tether.proto.v1.CameraListRequest
+import org.tether.proto.v1.CameraStart
 import org.tether.proto.v1.DisplayPower
 import org.tether.proto.v1.MirrorConfigure
 import org.tether.proto.v1.MirrorEnded
@@ -47,6 +52,10 @@ import kotlin.system.exitProcess
  * Application, resources or the app's process; speaks proto/tether/v1/shell.proto over
  * the abstract socket named in args[0] (an `adb reverse` tunnel to the daemon).
  * Exits when stdin or the control connection closes.
+ *
+ * An optional second argument `only=<name>[,<name>]` (test tools) limits start-up probing
+ * to the named groups: `mirror`, `clipboard`, `grants`, `display`, `apps`, `audio`,
+ * `panel`, `camera`. Groups that are not probed are not offered.
  */
 object Main {
     private const val EXIT_OK = 0
@@ -94,6 +103,9 @@ object Main {
         private var grants: Grants? = null
 
         private var context: FakeContext? = null
+
+        /** Probe groups to run; null = all (see the class comment of [Main]). */
+        private var probeOnly: Set<String>? = null
         private var canWatchTasks = false
 
         // Guarded by `this`.
@@ -102,6 +114,7 @@ object Main {
         private val awakeWanted = HashSet<String>()
         private val touchesWanted = HashSet<String>()
         private var audio: AudioSession? = null
+        private var camera: CameraSession? = null
         private var panelForcedOff = false
         private var showTouchesSet = false
         private var awakeTicker: ScheduledFuture<*>? = null
@@ -113,6 +126,9 @@ object Main {
                 return EXIT_USAGE
             }
             socketName = args[0]
+            if (args.size > 1 && args[1].startsWith("only=")) {
+                probeOnly = args[1].removePrefix("only=").split(',').filter { it.isNotEmpty() }.toSet()
+            }
             token = readTokenLine()
             if (token.isEmpty()) {
                 ShellLog.e("no token on stdin")
@@ -234,6 +250,8 @@ object Main {
         // ---- probing ---------------------------------------------------------------------------
 
         /** Each ability is listed only when the real call behind it worked on this build. */
+        private fun wanted(group: String): Boolean = probeOnly?.contains(group) ?: true
+
         private fun probe(): ShellHello {
             val context = try {
                 FakeContext.get()
@@ -248,11 +266,11 @@ object Main {
                 ShellLog.w("display info unavailable", t)
                 null
             }
-            if (display != null && probeMirror(display)) abilities += "mirror.main"
+            if (wanted("mirror") && display != null && probeMirror(display)) abilities += "mirror.main"
 
             if (context != null) {
                 // Created on the main-looper thread on purpose (listener delivery).
-                val bridge = try {
+                val bridge = if (!wanted("clipboard")) null else try {
                     ClipboardBridge(context) { text ->
                         send(ShellEnvelope(clipboard = ShellClipboard(text = text, ts_ms = System.currentTimeMillis())))
                     }
@@ -265,7 +283,7 @@ object Main {
                     abilities += "clipboard"
                 }
                 if ("mirror.main" in abilities && InputInjector({ 0 }, null) {}.probe()) abilities += "mirror.input"
-                val g = try {
+                val g = if (!wanted("grants")) null else try {
                     Grants(context)
                 } catch (t: Throwable) {
                     ShellLog.w("package manager unavailable", t)
@@ -277,9 +295,11 @@ object Main {
                 }
             }
             if (context != null && display != null) {
-                if (probeNewDisplay()) abilities += "display.new"
-                if (probeAppStart()) abilities += "apps.start"
-                if (AudioSources.hasOpusEncoder()) {
+                if (wanted("display") && probeNewDisplay()) abilities += "display.new"
+                if (wanted("apps") && probeAppStart()) abilities += "apps.start"
+                if (!wanted("audio")) {
+                    // not probed
+                } else if (AudioSources.hasOpusEncoder()) {
                     for (source in AUDIO_ORDER) {
                         if (AudioSources.probe(context, source)) abilities += AudioSources.ability(source)!!
                     }
@@ -287,7 +307,8 @@ object Main {
                     ShellLog.w("no Opus encoder, audio capture unavailable")
                 }
             }
-            val panel = PanelPower.probe()
+            if (context != null && wanted("camera") && Cameras.supported && Cameras.probe(context)) abilities += "camera"
+            val panel = if (wanted("panel")) PanelPower.probe() else null
             if (panel != null) {
                 abilities += "mirror.screen_off"
                 ShellLog.i("panel power path: $panel")
@@ -295,7 +316,7 @@ object Main {
             // Fixed order, as listed in shell.proto.
             val ordered = listOf(
                 "mirror.main", "mirror.input", "mirror.screen_off", "clipboard", "grants",
-                "display.new", "apps.start", "audio.output", "audio.playback", "audio.playback_dup",
+                "display.new", "apps.start", "audio.output", "audio.playback", "audio.playback_dup", "camera",
             ).filter { it in abilities }
             return ShellHello(
                 protocol = ShellProtocol.VERSION,
@@ -426,6 +447,10 @@ object Main {
                 envelope.start_app != null -> startApp(envelope.start_app)
                 envelope.audio_start != null -> audioStart(envelope.audio_start)
                 envelope.audio_stop != null -> synchronized(this) { audio?.takeIf { it.id == envelope.audio_stop.audio_id } }?.stop()
+                envelope.camera_list_request != null -> cameraList(envelope.camera_list_request)
+                envelope.camera_start != null -> cameraStart(envelope.camera_start)
+                envelope.camera_configure != null -> cameraConfigure(envelope.camera_configure)
+                envelope.camera_stop != null -> synchronized(this) { camera?.takeIf { it.id == envelope.camera_stop.camera_id } }?.stop()
                 else -> {} // unknown messages are ignored
             }
         }
@@ -668,6 +693,100 @@ object Main {
             }
         }
 
+        // ---- camera ------------------------------------------------------------------------------
+
+        private fun cameraList(request: CameraListRequest) {
+            val ctx = context
+            if ("camera" !in abilities || ctx == null) {
+                result(request.request_id, "unsupported")
+                return
+            }
+            val cameras = try {
+                Cameras.list(ctx)
+            } catch (t: Throwable) {
+                ShellLog.w("camera list failed", t)
+                result(request.request_id, "internal: camera list: ${ShellLog.describe(t)}")
+                return
+            }
+            send(ShellEnvelope(camera_list = CameraList(request_id = request.request_id, cameras = cameras.map(Cameras::info))))
+        }
+
+        private fun cameraStart(start: CameraStart) {
+            val ctx = context
+            var error = when {
+                start.camera_id.isEmpty() -> "bad_request: camera_id"
+                "camera" !in abilities || ctx == null -> "unsupported"
+                start.codec != VideoCodec.VIDEO_CODEC_UNSPECIFIED && start.codec != VideoCodec.VIDEO_CODEC_H264 ->
+                    "unsupported: codec"
+                else -> ""
+            }
+            if (error.isEmpty()) {
+                // A capture that was just stopped may still be closing its camera; a stop
+                // followed directly by a start (camera switch) waits for that.
+                val running = synchronized(this) { camera }
+                if (running != null && !(running.ending && running.awaitEnd(3_000))) error = "busy"
+            }
+            var chosen: CameraDescription? = null
+            var size: Size? = null
+            if (error.isEmpty()) {
+                try {
+                    chosen = CameraSelect.camera(Cameras.list(ctx!!), start.device_camera, start.facing)
+                    size = chosen?.let { CameraSelect.size(it.sizes, start.width, start.height) }
+                    if (chosen == null || size == null) error = "not_found: camera"
+                } catch (t: Throwable) {
+                    ShellLog.w("camera list failed", t)
+                    error = "${CameraSelect.REASON_CAMERA_ERROR}: ${ShellLog.describe(t)}"
+                }
+            }
+            if (error.isNotEmpty()) {
+                result(start.request_id, error)
+                return
+            }
+            val socket = try {
+                connect(ShellChannel.SHELL_CHANNEL_CAMERA, start.camera_id)
+            } catch (e: IOException) {
+                result(start.request_id, "internal: camera connection: ${e.message}")
+                return
+            }
+            val session = CameraSession(
+                start.camera_id, socket, Cameras.manager(ctx!!), chosen!!, size!!,
+                CameraSelect.fps(chosen.fps, start.fps), start.bitrate, start.torch, start.zoom, ::onCameraEnded,
+            )
+            synchronized(this) { camera = session }
+            val failure = session.start()
+            if (failure.isNotEmpty()) {
+                result(start.request_id, failure)
+                return
+            }
+            // Under the lock, so a capture that ends right now reports after the result.
+            synchronized(this) {
+                result(start.request_id)
+                session.announced = true
+                if (camera !== session) {
+                    // Ended between the start and here; onCameraEnded did not report it.
+                    send(ShellEnvelope(camera_ended = CameraEnded(camera_id = session.id, reason = session.reason ?: CameraSelect.REASON_STOPPED)))
+                }
+            }
+        }
+
+        private fun cameraConfigure(configure: CameraConfigure) {
+            val session = synchronized(this) { camera?.takeIf { it.id == configure.camera_id } } ?: return
+            session.configure(configure.bitrate, configure.has_torch, configure.torch, configure.zoom, configure.request_keyframe)
+        }
+
+        private fun onCameraEnded(session: CameraSession, reason: String) {
+            val notify: Boolean
+            synchronized(this) {
+                if (camera !== session) return
+                camera = null
+                notify = session.announced
+            }
+            ShellLog.i("camera ${session.id} ended: $reason")
+            if (notify && !exiting.get()) {
+                send(ShellEnvelope(camera_ended = CameraEnded(camera_id = session.id, reason = reason)))
+            }
+        }
+
         private fun displayPower(request: DisplayPower) {
             if ("mirror.screen_off" !in abilities) {
                 result(request.request_id, "unsupported")
@@ -756,9 +875,13 @@ object Main {
             try {
                 synchronized(this) { mirrors.values.toList() }.forEach { it.stop() }
                 synchronized(this) { audio }?.stop()
+                val cam = synchronized(this) { camera }
+                cam?.stop()
                 // Let the capture thread hand the speaker back and the displays go; process
                 // death would do both as well, this is just the tidy order.
                 Thread.sleep(150)
+                // cameraserver closes the camera of a dead client too; this is the tidy order.
+                cam?.awaitEnd(1_500)
                 synchronized(this) {
                     val mask = pendingMask()
                     if (mask != 0) CleanUp.restore(mask)
