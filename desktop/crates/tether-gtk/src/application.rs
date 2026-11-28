@@ -25,7 +25,8 @@ use crate::calls::CallUi;
 use crate::clipboard::ClipboardSync;
 use crate::config::{GtkConfig, APP_ID};
 use crate::dialogs::{
-    image_viewer, AddAddressDialog, AppSettingsDialog, FileOfferDialog, PreferencesDialog, QrDialog,
+    image_viewer, AddAddressDialog, AppSettingsDialog, FileOfferDialog, PreferencesDialog,
+    QrDialog, WebcamSetupDialog,
 };
 use crate::enhance::{EnhanceUi, WizardStart};
 use crate::mirror::{MirrorTarget, MirrorUi};
@@ -50,6 +51,8 @@ mod imp {
         pub config: RefCell<GtkConfig>,
         pub window: RefCell<Option<TetherWindow>>,
         pub qr_dialog: RefCell<Option<WeakRef<QrDialog>>>,
+        /// The "Virtual camera" set-up dialog (one for the machine).
+        pub webcam_dialog: RefCell<Option<WeakRef<WebcamSetupDialog>>>,
         pub preferences: RefCell<Option<WeakRef<PreferencesDialog>>>,
         pub hold_guard: RefCell<Option<gio::ApplicationHoldGuard>>,
         pub clipboard: ClipboardSync,
@@ -554,6 +557,7 @@ impl TetherApplication {
                 self.call_ui().close_all();
                 self.mirror_ui().close_all();
                 self.enhance_ui().close_all();
+                self.close_webcam_dialog();
                 self.replace_devices(devices);
                 self.with_window(|w| w.set_daemon_available(true));
                 self.refresh_preferences();
@@ -566,6 +570,7 @@ impl TetherApplication {
                 self.call_ui().close_all();
                 self.mirror_ui().close_all();
                 self.enhance_ui().close_all();
+                self.close_webcam_dialog();
                 // A `--mirror` launch without the service: say so in the
                 // main window instead of waiting invisibly.
                 let pending_app = imp.pending_app.borrow_mut().take().is_some();
@@ -1365,10 +1370,15 @@ impl TetherApplication {
     fn daemon_info_changed(&self) {
         self.refresh_preferences();
         self.enhance_ui().daemon_changed();
+        if let Some(d) = self.webcam_dialog() {
+            d.refresh();
+        }
         let store = self.devices();
         for dev in (0..store.n_items()).filter_map(|i| store.item(i).and_downcast::<DeviceObject>())
         {
             self.with_window(|w| w.device_changed(&dev));
+            // The webcam rows also show the machine's virtual camera state.
+            dev.emit_webcam_changed();
         }
     }
 
@@ -1477,6 +1487,74 @@ impl TetherApplication {
         glib::spawn_future_local(async move {
             if let Err(e) = backend.set_phone_audio(&id, on).await {
                 app.toast(&format!("Could not switch the phone audio: {e}"));
+            }
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Phone as webcam (M4.3)
+    // ---------------------------------------------------------------------
+
+    fn webcam_dialog(&self) -> Option<WebcamSetupDialog> {
+        self.imp()
+            .webcam_dialog
+            .borrow()
+            .as_ref()
+            .and_then(|w| w.upgrade())
+    }
+
+    fn close_webcam_dialog(&self) {
+        if let Some(d) = self.webcam_dialog() {
+            d.close_now();
+        }
+    }
+
+    /// Open the "Virtual camera" dialog. With `pending`, that phone's
+    /// webcam is switched on once the virtual camera is ready.
+    pub fn show_webcam_setup(&self, pending: Option<&DeviceObject>) {
+        let win = self.present_window();
+        let dialog = match self.webcam_dialog() {
+            Some(d) => d,
+            None => {
+                let d = WebcamSetupDialog::new();
+                *self.imp().webcam_dialog.borrow_mut() = Some(d.downgrade());
+                d
+            }
+        };
+        dialog.set_pending(pending);
+        dialog.present(Some(&win));
+    }
+
+    /// Write the `Webcam` property.
+    pub fn set_webcam(&self, dev: &DeviceObject, on: bool) {
+        let backend = self.backend();
+        let app = self.clone();
+        let dev = dev.clone();
+        glib::spawn_future_local(async move {
+            if let Err(e) = backend.set_webcam(&dev.id(), on).await {
+                app.toast(&if on {
+                    format!("Could not switch the webcam on: {e}")
+                } else {
+                    format!("Could not switch the webcam off: {e}")
+                });
+                // Put the switch back where the daemon has it.
+                dev.emit_webcam_changed();
+            }
+        });
+    }
+
+    /// `ConfigureWebcam`: applies to a running webcam at once.
+    pub fn configure_webcam(&self, dev: &DeviceObject, config: crate::backend::WebcamConfig) {
+        if config.is_empty() {
+            return;
+        }
+        let backend = self.backend();
+        let app = self.clone();
+        let dev = dev.clone();
+        glib::spawn_future_local(async move {
+            if let Err(e) = backend.configure_webcam(&dev.id(), config).await {
+                app.toast(&format!("Could not change the camera: {e}"));
+                dev.emit_webcam_changed();
             }
         });
     }

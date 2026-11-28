@@ -36,6 +36,7 @@ const ABILITIES: &[&str] = &[
     "display.new",
     "apps.start",
     "audio.output",
+    "camera",
 ];
 
 /// The fake phone's launcher: `(package, label, system)`.
@@ -231,6 +232,11 @@ impl MockBackend {
             }
         }
         self.emit_device(PHONE_ID).await;
+        // The webcam stops with the helper and resumes with it.
+        {
+            let me = self.clone();
+            tokio::spawn(async move { me.webcam_helper_changed().await });
+        }
         if state == EnhancedState::Ready {
             // `PhoneAudio` stays requested across helper restarts.
             let wanted = self

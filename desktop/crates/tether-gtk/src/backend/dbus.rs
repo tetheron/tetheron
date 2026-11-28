@@ -33,12 +33,13 @@ use zbus::{Connection, MatchRule, MessageStream};
 use super::{
     AdbPairingStage, AdbState, AdbTransport, AppInfo, Attachment, AudioTarget, Backend,
     BackendError, BackendEvent, BtPairingStage, BtState, Call, CallAudio, CallDirection,
-    CallLogEntry, CallLogType, CallRoute, CallStatus, ClipboardSyncMode, Contact, Conversation,
-    DaemonInfo, DeviceKind, DeviceSnapshot, DndFilter, EnhancedState, EventSender, GrantItem,
-    MediaAction, MediaItem, MediaKind, MediaPage, MediaSession, Message, MessageType, MirrorConfig,
-    MirrorInfo, MirrorOptions, Notification, NotificationAction, NotificationMessage, OfferedFile,
-    PairState, PhoneAudioState, Result, SimInfo, Transfer, TransferDirection, TransferFile,
-    TransferState, Volume,
+    CallLogEntry, CallLogType, CallRoute, CallStatus, CameraInfo, ClipboardSyncMode, Contact,
+    Conversation, DaemonInfo, DeviceKind, DeviceSnapshot, DndFilter, EnhancedState, EventSender,
+    GrantItem, MediaAction, MediaItem, MediaKind, MediaPage, MediaSession, Message, MessageType,
+    MirrorConfig, MirrorInfo, MirrorOptions, Notification, NotificationAction, NotificationMessage,
+    OfferedFile, PairState, PhoneAudioState, Result, SimInfo, Transfer, TransferDirection,
+    TransferFile, TransferState, Volume, WebcamConfig, WebcamInfo, WebcamSettings, WebcamSetup,
+    WebcamSetupAction, WebcamSetupState, WebcamState,
 };
 
 pub const BUS_NAME: &str = "org.tether.Daemon";
@@ -107,6 +108,10 @@ pub trait Daemon1 {
     fn cancel_adb_pairing(&self) -> zbus::Result<()>;
     #[zbus(signal)]
     fn adb_pairing_changed(&self, stage: String, detail: String) -> zbus::Result<()>;
+
+    // Milestone 4.3 (the `Webcam*` properties are read via GetAll).
+    fn set_up_webcam(&self, action: &str) -> zbus::Result<()>;
+    fn refresh_webcam_setup(&self) -> zbus::Result<()>;
 
     fn list_devices(&self) -> zbus::Result<Vec<OwnedObjectPath>>;
     fn start_discovery(&self) -> zbus::Result<()>;
@@ -306,6 +311,11 @@ pub trait Device1 {
     fn start_app(&self, package: &str) -> zbus::Result<()>;
     #[zbus(property)]
     fn set_phone_audio(&self, on: bool) -> zbus::Result<()>;
+
+    // Phone as webcam (M4.3).
+    #[zbus(property)]
+    fn set_webcam(&self, on: bool) -> zbus::Result<()>;
+    fn configure_webcam(&self, settings: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
 }
 
 // ---------------------------------------------------------------------------
@@ -398,6 +408,28 @@ fn value_dicts(v: &Value<'_>) -> Vec<HashMap<String, OwnedValue>> {
                 ),
                 _ => None,
             })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// An `a{sv}` value as a dict (empty for anything else).
+fn value_dict(v: &Value<'_>) -> HashMap<String, OwnedValue> {
+    match unwrap_variant(v) {
+        Value::Dict(d) => d
+            .iter()
+            .filter_map(|(k, v)| Some((value_str(k)?, OwnedValue::try_from(v).ok()?)))
+            .collect(),
+        _ => HashMap::new(),
+    }
+}
+
+/// `au` (or any integer array) → `Vec<u32>`.
+fn value_u32_vec(v: &Value<'_>) -> Vec<u32> {
+    match unwrap_variant(v) {
+        Value::Array(arr) => arr
+            .iter()
+            .filter_map(|n| value_u64(n).and_then(|n| u32::try_from(n).ok()))
             .collect(),
         _ => Vec::new(),
     }
@@ -800,6 +832,104 @@ pub fn app_from_dict(dict: &HashMap<String, OwnedValue>) -> AppInfo {
     }
 }
 
+/// One entry of the `Cameras` property.
+pub fn camera_from_dict(dict: &HashMap<String, OwnedValue>) -> CameraInfo {
+    let side = |v: Option<&Value<'_>>| {
+        v.and_then(value_u64)
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(0)
+    };
+    CameraInfo {
+        id: dict.str("id"),
+        facing: dict.str("facing"),
+        sensor_orientation: dict.u32("sensor_orientation"),
+        sizes: dict
+            .raw("sizes")
+            .map(|v| {
+                value_structs(v)
+                    .into_iter()
+                    .map(|f| (side(f.first()), side(f.get(1))))
+                    .filter(|(w, h)| *w > 0 && *h > 0)
+                    .collect()
+            })
+            .unwrap_or_default(),
+        fps: dict.raw("fps").map(value_u32_vec).unwrap_or_default(),
+        torch: dict.bool("torch"),
+        // Absent or nonsense = cannot zoom.
+        max_zoom: dict
+            .raw("max_zoom")
+            .and_then(value_f64)
+            .filter(|z| z.is_finite() && *z >= 1.0)
+            .unwrap_or(1.0),
+    }
+}
+
+/// `Cameras` property (`aa{sv}`); entries without an id are dropped.
+fn cameras_from_value(v: &Value<'_>) -> Vec<CameraInfo> {
+    value_dicts(v)
+        .iter()
+        .map(camera_from_dict)
+        .filter(|c| !c.id.is_empty())
+        .collect()
+}
+
+/// `WebcamInfo` property.
+pub fn webcam_info_from_dict(dict: &HashMap<String, OwnedValue>) -> WebcamInfo {
+    WebcamInfo {
+        camera: dict.str("camera"),
+        facing: dict.str("facing"),
+        width: dict.u32("width"),
+        height: dict.u32("height"),
+        fps: dict.u32("fps"),
+        out_width: dict.u32("out_width"),
+        out_height: dict.u32("out_height"),
+        out_fps: dict.u32("out_fps"),
+        decoder: dict.str("decoder"),
+    }
+}
+
+/// `WebcamSettings` property; missing keys take the documented defaults.
+pub fn webcam_settings_from_dict(dict: &HashMap<String, OwnedValue>) -> WebcamSettings {
+    let defaults = WebcamSettings::default();
+    let camera = dict.str("camera");
+    WebcamSettings {
+        camera: if camera.is_empty() {
+            defaults.camera
+        } else {
+            camera
+        },
+        rotation: dict.u32("rotation") / 90 % 4 * 90,
+        flip: dict.bool("flip"),
+        torch: dict.bool("torch"),
+        zoom: dict
+            .raw("zoom")
+            .and_then(value_f64)
+            .filter(|z| z.is_finite() && *z >= 1.0)
+            .unwrap_or(defaults.zoom),
+    }
+}
+
+/// `ConfigureWebcam` settings dict: only what the caller set.
+pub fn webcam_config_dict(c: &WebcamConfig) -> HashMap<&'static str, Value<'static>> {
+    let mut d: HashMap<&'static str, Value<'static>> = HashMap::new();
+    if let Some(v) = &c.camera {
+        d.insert("camera", Value::Str(v.clone().into()));
+    }
+    if let Some(v) = c.rotation {
+        d.insert("rotation", Value::U32(v));
+    }
+    if let Some(v) = c.flip {
+        d.insert("flip", Value::Bool(v));
+    }
+    if let Some(v) = c.torch {
+        d.insert("torch", Value::Bool(v));
+    }
+    if let Some(v) = c.zoom {
+        d.insert("zoom", Value::F64(v));
+    }
+    d
+}
+
 fn sims_from_value(v: &Value<'_>) -> Vec<SimInfo> {
     value_structs(v)
         .into_iter()
@@ -884,6 +1014,14 @@ fn apply_device_props(snap: &mut DeviceSnapshot, props: &HashMap<String, OwnedVa
                 snap.phone_audio_state = PhoneAudioState::parse(&value_str(v).unwrap_or_default())
             }
             "PhoneAudioDetail" => snap.phone_audio_detail = value_str(v).unwrap_or_default(),
+            "Webcam" => snap.webcam = value_bool(v).unwrap_or(false),
+            "WebcamState" => {
+                snap.webcam_state = WebcamState::parse(&value_str(v).unwrap_or_default())
+            }
+            "WebcamDetail" => snap.webcam_detail = value_str(v).unwrap_or_default(),
+            "WebcamInfo" => snap.webcam_info = webcam_info_from_dict(&value_dict(v)),
+            "Cameras" => snap.cameras = cameras_from_value(v),
+            "WebcamSettings" => snap.webcam_settings = webcam_settings_from_dict(&value_dict(v)),
             other => debug!(property = other, "ignoring unknown Device1 property"),
         }
     }
@@ -923,6 +1061,14 @@ fn daemon_info_from_props(props: &HashMap<String, OwnedValue>) -> DaemonInfo {
         // Absent on a daemon that predates M4: `Unknown` hides the feature.
         adb_state: AdbState::parse(&props.str("AdbState")),
         adb_version: props.str("AdbVersion"),
+        // Absent on a daemon that predates M4.3: `Unknown` hides the webcam.
+        webcam: WebcamSetup {
+            state: WebcamSetupState::parse(&props.str("WebcamSetupState")),
+            detail: props.str("WebcamSetupDetail"),
+            device: props.str("WebcamDevice"),
+            persistent: props.bool("WebcamPersistent"),
+            owner: props.str("WebcamOwner"),
+        },
     }
 }
 
@@ -1650,6 +1796,30 @@ impl Backend for DbusBackend {
 
     async fn set_phone_audio(&self, device_id: &str, on: bool) -> Result<()> {
         dev_call!(self, device_id, set_phone_audio(on))
+    }
+
+    async fn set_webcam(&self, device_id: &str, on: bool) -> Result<()> {
+        dev_call!(self, device_id, set_webcam(on))
+    }
+
+    async fn configure_webcam(&self, device_id: &str, config: WebcamConfig) -> Result<()> {
+        dev_call!(
+            self,
+            device_id,
+            configure_webcam(webcam_config_dict(&config))
+        )
+    }
+
+    async fn set_up_webcam(&self, action: WebcamSetupAction) -> Result<()> {
+        // No reply timeout: the call waits for the password prompt.
+        self.daemon
+            .set_up_webcam(action.as_str())
+            .await
+            .map_err(map_err)
+    }
+
+    async fn refresh_webcam_setup(&self) -> Result<()> {
+        self.daemon.refresh_webcam_setup().await.map_err(map_err)
     }
 
     // --- lifecycle -----------------------------------------------------------
@@ -2621,5 +2791,160 @@ mod tests {
         assert_eq!(grants[0].name, "read_logs");
         assert!(!grants[0].granted);
         assert_eq!(grants[0].detail, "denied");
+    }
+
+    #[test]
+    fn parses_webcam_properties() {
+        // Daemon1: absent on a daemon without Milestone 4.3.
+        let info = daemon_info_from_props(&HashMap::new());
+        assert_eq!(info.webcam, WebcamSetup::default());
+        assert_eq!(info.webcam.state, WebcamSetupState::Unknown);
+        let mut dprops: HashMap<String, OwnedValue> = HashMap::new();
+        dprops.insert("WebcamSetupState".into(), s("ready"));
+        dprops.insert("WebcamSetupDetail".into(), s(""));
+        dprops.insert("WebcamDevice".into(), s("/dev/video42"));
+        dprops.insert("WebcamPersistent".into(), ov(Value::Bool(true)));
+        dprops.insert("WebcamOwner".into(), s("abc"));
+        let info = daemon_info_from_props(&dprops);
+        assert_eq!(
+            info.webcam,
+            WebcamSetup {
+                state: WebcamSetupState::Ready,
+                detail: String::new(),
+                device: "/dev/video42".into(),
+                persistent: true,
+                owner: "abc".into(),
+            }
+        );
+
+        // Device1.
+        let mut back: HashMap<String, Value<'static>> = HashMap::new();
+        back.insert("id".into(), Value::from("0"));
+        back.insert("facing".into(), Value::from("back"));
+        back.insert("sensor_orientation".into(), Value::U32(90));
+        back.insert(
+            "sizes".into(),
+            Value::from(vec![(1920u32, 1080u32), (1280u32, 720u32)]),
+        );
+        back.insert("fps".into(), Value::from(vec![15u32, 30u32]));
+        back.insert("torch".into(), Value::Bool(true));
+        back.insert("max_zoom".into(), Value::F64(8.0));
+        let mut front: HashMap<String, Value<'static>> = HashMap::new();
+        front.insert("id".into(), Value::from("1"));
+        front.insert("facing".into(), Value::from("front"));
+        // No id: dropped.
+        let mut nameless: HashMap<String, Value<'static>> = HashMap::new();
+        nameless.insert("facing".into(), Value::from("back"));
+
+        let mut winfo: HashMap<String, Value<'static>> = HashMap::new();
+        winfo.insert("camera".into(), Value::from("0"));
+        winfo.insert("facing".into(), Value::from("back"));
+        winfo.insert("width".into(), Value::U32(1920));
+        winfo.insert("height".into(), Value::U32(1080));
+        winfo.insert("fps".into(), Value::U32(30));
+        winfo.insert("out_width".into(), Value::U32(1280));
+        winfo.insert("out_height".into(), Value::U32(720));
+        winfo.insert("out_fps".into(), Value::U32(30));
+        winfo.insert("decoder".into(), Value::from("avdec_h264"));
+
+        let mut settings: HashMap<String, Value<'static>> = HashMap::new();
+        settings.insert("camera".into(), Value::from("front"));
+        settings.insert("rotation".into(), Value::U32(270));
+        settings.insert("flip".into(), Value::Bool(true));
+        settings.insert("torch".into(), Value::Bool(false));
+        settings.insert("zoom".into(), Value::F64(2.5));
+
+        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        props.insert("Webcam".into(), ov(Value::Bool(true)));
+        props.insert("WebcamState".into(), s("streaming"));
+        props.insert("WebcamDetail".into(), s(""));
+        props.insert("WebcamInfo".into(), ov(Value::from(winfo)));
+        props.insert(
+            "Cameras".into(),
+            ov(Value::from(vec![back, front, nameless])),
+        );
+        props.insert("WebcamSettings".into(), ov(Value::from(settings)));
+        let mut snap = DeviceSnapshot::default();
+        assert_eq!(snap.webcam_settings, WebcamSettings::default());
+        apply_device_props(&mut snap, &props);
+        assert!(snap.webcam);
+        assert_eq!(snap.webcam_state, WebcamState::Streaming);
+        assert_eq!(
+            snap.webcam_info,
+            WebcamInfo {
+                camera: "0".into(),
+                facing: "back".into(),
+                width: 1920,
+                height: 1080,
+                fps: 30,
+                out_width: 1280,
+                out_height: 720,
+                out_fps: 30,
+                decoder: "avdec_h264".into(),
+            }
+        );
+        assert_eq!(
+            snap.cameras,
+            [
+                CameraInfo {
+                    id: "0".into(),
+                    facing: "back".into(),
+                    sensor_orientation: 90,
+                    sizes: vec![(1920, 1080), (1280, 720)],
+                    fps: vec![15, 30],
+                    torch: true,
+                    max_zoom: 8.0,
+                },
+                // Missing keys: no torch, no zoom.
+                CameraInfo {
+                    id: "1".into(),
+                    facing: "front".into(),
+                    max_zoom: 1.0,
+                    ..Default::default()
+                },
+            ]
+        );
+        assert_eq!(
+            snap.webcam_settings,
+            WebcamSettings {
+                camera: "front".into(),
+                rotation: 270,
+                flip: true,
+                torch: false,
+                zoom: 2.5,
+            }
+        );
+
+        // An empty settings dict means the documented defaults.
+        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        props.insert(
+            "WebcamSettings".into(),
+            ov(Value::from(HashMap::<String, Value<'static>>::new())),
+        );
+        props.insert("WebcamState".into(), s("off"));
+        apply_device_props(&mut snap, &props);
+        assert_eq!(snap.webcam_settings, WebcamSettings::default());
+        assert_eq!(snap.webcam_state, WebcamState::Off);
+
+        // ConfigureWebcam: only what was set travels, with the documented types.
+        assert!(webcam_config_dict(&WebcamConfig::default()).is_empty());
+        let d = webcam_config_dict(&WebcamConfig {
+            camera: Some("front".into()),
+            rotation: Some(90),
+            flip: Some(true),
+            torch: Some(false),
+            zoom: Some(1.5),
+        });
+        assert_eq!(d.len(), 5);
+        assert_eq!(d["camera"], Value::from("front"));
+        assert_eq!(d["rotation"], Value::U32(90));
+        assert_eq!(d["flip"], Value::Bool(true));
+        assert_eq!(d["torch"], Value::Bool(false));
+        assert_eq!(d["zoom"], Value::F64(1.5));
+        let d = webcam_config_dict(&WebcamConfig {
+            rotation: Some(180),
+            ..Default::default()
+        });
+        assert_eq!(d.len(), 1);
     }
 }

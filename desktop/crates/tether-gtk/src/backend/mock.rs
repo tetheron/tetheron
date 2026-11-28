@@ -25,6 +25,7 @@ use tokio::sync::Mutex;
 use tracing::info;
 
 mod enhance;
+mod webcam;
 
 use super::mock_data::{self as data, Rng};
 use super::{
@@ -148,6 +149,8 @@ struct State {
     bt_pairing: bool,
     // --- Milestone 4 (phone only; see mock/enhance.rs) ---
     enhance: enhance::EnhanceState,
+    // --- Milestone 4.3 (phone only; see mock/webcam.rs) ---
+    webcam: webcam::WebcamMock,
 }
 
 impl State {
@@ -749,6 +752,7 @@ impl MockBackend {
         });
         state.next_id = 10;
         enhance::init(&mut state);
+        webcam::init(&mut state);
 
         let backend = Arc::new(Self {
             state: Arc::new(Mutex::new(state)),
@@ -2916,6 +2920,22 @@ impl Backend for MockBackend {
 
     async fn set_phone_audio(&self, device_id: &str, on: bool) -> Result<()> {
         self.mock_set_phone_audio(device_id, on).await
+    }
+
+    async fn set_webcam(&self, device_id: &str, on: bool) -> Result<()> {
+        self.mock_set_webcam(device_id, on).await
+    }
+
+    async fn configure_webcam(&self, device_id: &str, config: super::WebcamConfig) -> Result<()> {
+        self.mock_configure_webcam(device_id, config).await
+    }
+
+    async fn set_up_webcam(&self, action: super::WebcamSetupAction) -> Result<()> {
+        self.mock_set_up_webcam(action).await
+    }
+
+    async fn refresh_webcam_setup(&self) -> Result<()> {
+        self.mock_refresh_webcam_setup().await
     }
 
     async fn start_service(&self) -> Result<DaemonInfo> {

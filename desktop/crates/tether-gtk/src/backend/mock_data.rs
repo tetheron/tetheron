@@ -824,16 +824,18 @@ fn rounded_rect(cr: &cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
 /// Stale directories from earlier runs are removed.
 pub fn scratch_dir() -> PathBuf {
     let base = glib::tmp_dir();
+    let own = format!("tether-mock-{}", std::process::id());
     if let Ok(entries) = std::fs::read_dir(&base) {
         for e in entries.flatten() {
             let name = e.file_name();
             let name = name.to_string_lossy();
-            if name.starts_with("tether-mock-") {
+            // Not our own: several backends in one process share it.
+            if name.starts_with("tether-mock-") && name != own {
                 let _ = std::fs::remove_dir_all(e.path());
             }
         }
     }
-    let dir = base.join(format!("tether-mock-{}", std::process::id()));
+    let dir = base.join(own);
     if let Err(e) = std::fs::create_dir_all(&dir) {
         warn!(dir = %dir.display(), "mock: cannot create scratch dir: {e}");
     }

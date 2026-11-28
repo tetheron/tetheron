@@ -211,6 +211,9 @@ mod imp {
                     // Any enhanced-tier property changed (state, detail,
                     // abilities, adb link, mirrors).
                     Signal::builder("enhanced-changed").build(),
+                    // A webcam property of the device, or the machine's
+                    // virtual camera state, changed.
+                    Signal::builder("webcam-changed").build(),
                     // The app list or an icon changed; re-query.
                     Signal::builder("apps-changed").build(),
                 ]
@@ -328,6 +331,15 @@ impl DeviceObject {
             || old.phone_audio_detail != new.phone_audio_detail
         {
             self.emit_by_name::<()>("enhanced-changed", &[]);
+        }
+        if old.webcam != new.webcam
+            || old.webcam_state != new.webcam_state
+            || old.webcam_detail != new.webcam_detail
+            || old.webcam_info != new.webcam_info
+            || old.cameras != new.cameras
+            || old.webcam_settings != new.webcam_settings
+        {
+            self.emit_webcam_changed();
         }
         if old.kind != new.kind {
             self.notify_icon_name();
@@ -933,6 +945,22 @@ impl DeviceObject {
     pub fn connect_apps_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
         self.connect_closure(
             "apps-changed",
+            false,
+            glib::closure_local!(move |obj: Self| f(&obj)),
+        )
+    }
+
+    /// Also emitted by the application when the daemon's `Webcam*`
+    /// properties change.
+    pub fn emit_webcam_changed(&self) {
+        self.emit_by_name::<()>("webcam-changed", &[]);
+    }
+
+    /// A webcam property of this device or the machine's virtual camera
+    /// state changed.
+    pub fn connect_webcam_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "webcam-changed",
             false,
             glib::closure_local!(move |obj: Self| f(&obj)),
         )

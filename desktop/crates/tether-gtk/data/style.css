@@ -456,3 +456,14 @@ menubutton.call-control > button {
   border-radius: 999px;
   padding: 2px;
 }
+
+/* --- Phone as webcam (virtual camera dialog) -------------------------------- */
+.webcam-setup-icon {
+  color: @accent_color;
+}
+.webcam-setup-icon.success {
+  color: @success_color;
+}
+.webcam-command {
+  padding: 8px 8px 8px 12px;
+}

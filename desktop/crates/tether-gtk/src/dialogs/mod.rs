@@ -9,6 +9,7 @@ mod file_offer;
 pub mod image_viewer;
 mod preferences;
 mod qr;
+mod webcam_setup;
 
 pub use add_address::AddAddressDialog;
 pub use app_settings::AppSettingsDialog;
@@ -17,3 +18,4 @@ pub use file_offer::FileOfferDialog;
 pub use image_viewer::ImageViewer;
 pub use preferences::PreferencesDialog;
 pub use qr::QrDialog;
+pub use webcam_setup::WebcamSetupDialog;

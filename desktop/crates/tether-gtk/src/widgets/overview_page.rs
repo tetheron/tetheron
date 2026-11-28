@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Overview tab: header with battery, SIM/Wi-Fi status, pairing controls
 //! (inline SAS), action buttons, the now-playing card, Bluetooth call audio,
-//! phone controls (Do not disturb, Ring phone, clipboard) and the live
+//! the phone screen and webcam sections, phone controls (Do not disturb, Ring phone, clipboard) and the live
 //! notification list.
 
 use std::cell::{OnceCell, RefCell};
@@ -17,7 +17,7 @@ use crate::clipboard::ClipboardSync;
 use crate::enhance::EnhancedStatusRow;
 use crate::models::{DeviceObject, NotificationObject};
 use crate::util;
-use crate::widgets::{BtStatusRow, MediaCard, NotificationRow};
+use crate::widgets::{BtStatusRow, MediaCard, NotificationRow, WebcamGroup};
 
 mod imp {
     use super::*;
@@ -62,6 +62,8 @@ mod imp {
         pub screen_group: adw::PreferencesGroup,
         pub screen_row: OnceCell<EnhancedStatusRow>,
         pub phone_audio_row: adw::SwitchRow,
+        /// Phone as webcam; manages its own visibility and content.
+        pub webcam_group: OnceCell<WebcamGroup>,
 
         pub controls_group: adw::PreferencesGroup,
         pub dnd_row: adw::SwitchRow,
@@ -509,6 +511,12 @@ impl OverviewPage {
         });
         imp.screen_group.add(&imp.phone_audio_row);
         imp.screen_row.set(screen_row).expect("fresh page");
+        // The webcam needs the helper too, and has its own section below.
+        let webcam = WebcamGroup::new(device);
+        if let Some(root) = imp.screen_group.parent().and_downcast::<gtk::Box>() {
+            root.insert_child_after(&webcam, Some(&imp.screen_group));
+        }
+        imp.webcam_group.set(webcam).expect("fresh page");
         let weak = self.downgrade();
         let id = device.connect_notify_local(None, move |_, _| {
             if let Some(page) = weak.upgrade() {
@@ -749,6 +757,9 @@ impl OverviewPage {
         ));
         if imp.phone_audio_row.is_active() != d.phone_audio {
             imp.phone_audio_row.set_active(d.phone_audio);
+        }
+        if let Some(group) = imp.webcam_group.get() {
+            group.refresh();
         }
         imp.missed_row
             .set_subtitle(&format!("{} unseen — open the Calls tab", d.missed_calls));

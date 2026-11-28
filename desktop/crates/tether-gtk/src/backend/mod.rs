@@ -14,7 +14,8 @@
 //! return value or signal from `docs/dbus-api.md`, Milestone 1 and the
 //! "Milestone 2 additions" and "Milestone 3 additions (calls)" sections
 //! (the call types live in [`calls`]) and "Milestone 4 additions (enhanced
-//! tier)" (types in [`enhance`]). Field names follow the dict keys.
+//! tier)" (types in [`enhance`], [`apps`] and [`webcam`]). Field names follow
+//! the dict keys.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -32,6 +33,10 @@ pub use enhance::{
     AdbPairingStage, AdbState, AdbTransport, EnhancedCaps, EnhancedState, GrantItem, MirrorConfig,
     MirrorInfo, MirrorOptions,
 };
+pub use webcam::{
+    CameraInfo, WebcamConfig, WebcamInfo, WebcamSettings, WebcamSetup, WebcamSetupAction,
+    WebcamSetupState, WebcamState,
+};
 
 pub mod apps;
 pub mod calls;
@@ -41,6 +46,7 @@ pub mod enhance;
 pub mod mock;
 #[cfg(feature = "mock")]
 mod mock_data;
+pub mod webcam;
 
 /// Result type used by every backend operation.
 pub type Result<T> = std::result::Result<T, BackendError>;
@@ -326,6 +332,17 @@ pub struct DeviceSnapshot {
     pub phone_audio_state: PhoneAudioState,
     /// Reason for `error`/`unsupported`; the source while `playing`.
     pub phone_audio_detail: String,
+    // --- Milestone 4.3: phone as webcam ---
+    /// The user wants this phone's camera as the PC's webcam.
+    pub webcam: bool,
+    pub webcam_state: WebcamState,
+    /// Reason for `error`/`unsupported`, or why nothing is streaming yet.
+    pub webcam_detail: String,
+    /// What is streaming (while `streaming`).
+    pub webcam_info: WebcamInfo,
+    /// The phone's cameras (cached by the daemon).
+    pub cameras: Vec<CameraInfo>,
+    pub webcam_settings: WebcamSettings,
 }
 
 impl DeviceSnapshot {
@@ -409,6 +426,8 @@ pub struct DaemonInfo {
     pub adb_state: AdbState,
     /// e.g. `34.0.4`, empty when missing.
     pub adb_version: String,
+    /// The machine's virtual camera device (Milestone 4.3).
+    pub webcam: WebcamSetup,
 }
 
 // ---------------------------------------------------------------------------
@@ -1402,6 +1421,19 @@ pub trait Backend: Send + Sync {
     async fn start_app(&self, device_id: &str, package: &str) -> Result<()>;
     /// `PhoneAudio` property: play the phone's audio on this PC.
     async fn set_phone_audio(&self, device_id: &str, on: bool) -> Result<()>;
+
+    // --- phone as webcam (M4.3) ----------------------------------------------------
+
+    /// `Device1.Webcam` property: use this phone's camera as the PC's webcam.
+    async fn set_webcam(&self, device_id: &str, on: bool) -> Result<()>;
+    /// `Device1.ConfigureWebcam`: change any of the `WebcamSettings` keys.
+    async fn configure_webcam(&self, device_id: &str, config: WebcamConfig) -> Result<()>;
+    /// `Daemon1.SetUpWebcam`: returns when the set-up script has finished
+    /// (after the password prompt). A dismissed prompt fails with
+    /// `cancelled` ([`webcam::is_cancelled`]).
+    async fn set_up_webcam(&self, action: WebcamSetupAction) -> Result<()>;
+    /// `Daemon1.RefreshWebcamSetup`: read the machine's state again.
+    async fn refresh_webcam_setup(&self) -> Result<()>;
 
     // --- service lifecycle -------------------------------------------------
 

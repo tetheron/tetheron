@@ -23,6 +23,7 @@ mod photos_view;
 mod qr_paintable;
 mod thread_row;
 mod transfer_row;
+mod webcam_group;
 
 pub use apps_view::AppsView;
 pub use bt_status_row::BtStatusRow;
@@ -45,3 +46,4 @@ pub use photos_view::PhotosView;
 pub use qr_paintable::QrPaintable;
 pub use thread_row::ThreadRow;
 pub use transfer_row::TransferRow;
+pub use webcam_group::WebcamGroup;

@@ -55,6 +55,13 @@ Knobs: `TETHER_MOCK_APPS=empty|error`, `TETHER_MOCK_AUDIO=unsupported|error|play
 Set `XDG_DATA_HOME` and `XDG_CONFIG_HOME` to scratch directories when trying
 "Pin to desktop" so the mock does not write launcher entries into your own.
 
+Phone as webcam (Milestone 4.3): the "Webcam" section on the overview and the "Virtual camera"
+dialog run against a scripted virtual camera; nothing touches `/dev/video*`. Knobs:
+`TETHER_MOCK_WEBCAM_SETUP=not_installed|not_loaded|no_device|ready|unsupported` (default
+`not_loaded`; from `not_installed`, "Check again" moves on to `not_loaded`),
+`TETHER_MOCK_WEBCAM_SETUP_RESULT=fail|cancel`, `TETHER_MOCK_WEBCAM=unsupported|error|busy`,
+`TETHER_MOCK_CAMERAS=1|2|4` (default 2).
+
 Mock environment knobs (handy for screenshots): `TETHER_MOCK_BT=off|unavailable|unpaired|paired|connected`
 (initial `BtState`, default `unpaired`), `TETHER_MOCK_ENHANCED=<EnhancedState>` (initial state of
 the phone screen, default `ready`; `not_set_up` shows the wizard path), `TETHER_MOCK_ADB=missing|too_old`,
