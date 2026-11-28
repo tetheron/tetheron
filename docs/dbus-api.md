@@ -344,6 +344,65 @@ Implementation notes (M4.2, `tetherd`):
   binary next to `tether-cli` if there is one, else the one on `PATH`
   (`TETHER_APP` overrides).
 
+M4.3 members (phone as webcam, ADR-0019).
+
+`org.tether.Daemon1` (the machine's virtual camera device):
+
+| Member | Kind | Signature | Meaning |
+|---|---|---|---|
+| `WebcamSetupState` | property | `s` | `unsupported` (built without the `webcam` feature or no `v4l2sink`), `not_installed` (no `v4l2loopback` module for the running kernel), `not_loaded`, `no_device` (module loaded, no device labelled `Tether Phone Camera` and no usable `webcam_device`), `ready` |
+| `WebcamSetupDetail` | property | `s` | human-readable reason or next step (e.g. the install command, a Secure Boot key rejection, the last set-up error) |
+| `WebcamDevice` | property | `s` | device node in use, e.g. `/dev/video42`; empty unless `ready` |
+| `WebcamPersistent` | property | `b` | the load-at-boot files written by `persist` exist |
+| `WebcamOwner` | property | `s` | device id of the phone whose `Webcam` switch is on, or empty |
+| `SetUpWebcam(s action)` | method | | `load` (create the device now), `persist` (`load` and create it at every boot), `remove` (delete the boot files; the loaded module stays until reboot). Runs `/usr/libexec/tether/tether-webcam-setup <action>` through `pkexec`; returns when it has finished. Errors: `NotSupported`, `InvalidArgs`, `Failed` (detail = the script's last line; `cancelled` when the polkit prompt was dismissed) |
+| `RefreshWebcamSetup()` | method | | read the state again (after the user installed the package) |
+
+`org.tether.Device1`:
+
+| Member | Kind | Signature | Meaning |
+|---|---|---|---|
+| `Webcam` | property | `b`, read/write | use this phone's camera as the PC's webcam. Stays requested across helper restarts; the camera runs while `EnhancedState = ready` and `WebcamSetupState = ready`. Setting it while another phone owns the webcam fails with `Failed` (`busy`) |
+| `WebcamState` | property | `s` | `off`, `starting`, `streaming`, `unsupported`, `error` |
+| `WebcamDetail` | property | `s` | reason for `error`/`unsupported`, or why the switch is on but nothing is streaming (e.g. "Waiting for the enhanced tier…", "Set up the virtual camera first", "The camera is in use on the phone") |
+| `WebcamInfo` | property | `a{sv}` | while `streaming`: `camera` s (Camera2 id), `facing` s (`front`/`back`/`external`), `width` u, `height` u, `fps` u (what the phone sends), `out_width` u, `out_height` u, `out_fps` u (the V4L2 device format), `decoder` s |
+| `Cameras` | property | `aa{sv}` | the phone's cameras while `EnhancedState = ready` (cached afterwards): `id` s, `facing` s, `sensor_orientation` u, `sizes` a(uu), `fps` au, `torch` b, `max_zoom` d |
+| `WebcamSettings` | property | `a{sv}` | `camera` s (`front`, `back` or a Camera2 id; default `back`), `rotation` u (0, 90, 180, 270 clockwise; default 0), `flip` b (mirror horizontally; default false), `torch` b, `zoom` d (1.0 = none). Stored per device, except `torch`, which is off at every start |
+| `ConfigureWebcam(a{sv} settings)` | method | | change any of the `WebcamSettings` keys; applies to a running webcam at once (a camera change restarts the capture, the V4L2 device stays open) |
+
+Config: `webcam_size = "1280x720"` (also `640x480`, `1920x1080`),
+`webcam_fps = 30`, `webcam_device` (empty = the loopback device labelled
+`Tether Phone Camera`); per-device `webcam`, `webcam_camera`,
+`webcam_rotation`, `webcam_flip`, `webcam_zoom`.
+
+`tether-cli`: `webcam <id> [status|on|off|cameras|camera <front|back|id>|rotate <0|90|180|270>|flip <on|off>|torch <on|off>|zoom <x>]`,
+`webcam-setup [status|load|persist|remove]`.
+
+Daemon behaviour: the capture is asked for at the listed camera size closest
+to the output size. The output format never changes while the daemon holds
+the device; the picture is letterboxed into it. After a failure the daemon
+retries three times, 3 s apart, then shows `error` until the switch is
+toggled or the helper becomes ready again; `camera_disabled` is not retried.
+The webcam keeps running during calls.
+
+Implementation notes (M4.3, `tetherd`):
+
+- A dismissed polkit prompt fails with the message `cancelled`. `persist` is
+  safe to repeat and refuses when another modprobe.d file already sets
+  options for `v4l2loopback`. Under `NoNewPrivileges` the daemon runs
+  `pkexec` through `systemd-run --user`.
+- `webcam_device` is accepted only for a virtual video device.
+- `Webcam = true` is accepted before the set-up is `ready` and triggers a
+  new detection. `WebcamOwner` is the first paired device with the switch on.
+- Three retries (four attempts); the budget resets after 30 s of streaming,
+  on a toggle, on a camera change and on a new helper. `camera_disabled` and
+  `not_found` are not retried.
+- `torch` is reset when the switch is written, not at every capture start.
+  `rotation` is applied as given; the sensor orientation is not added.
+- `Cameras` is cached per device (`cameras.json`) and refreshed from every
+  new helper.
+- `TETHER_WEBCAM_SETUP` overrides the script path (build tree).
+
 The daemon starts the helper whenever a linked device is authorised and the
 phone is connected over Tether, restarts it with back-off when it exits, and
 turns `ClipboardWatch` on while clipboard sync from the phone is enabled.

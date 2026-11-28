@@ -482,6 +482,52 @@ sleeping while mirroring.
   capture at a time. Sources and their abilities: `OUTPUT` (`audio.output`),
   `PLAYBACK` (`audio.playback`), `PLAYBACK_DUP` (`audio.playback_dup`).
 
+### Phone as webcam (M4.3, ADR-0019)
+
+- Ability `camera`: the helper could read the camera list at start.
+- `CameraListRequest` → `CameraList`: per camera its Camera2 id, facing,
+  sensor orientation, the sizes it delivers straight to a video encoder, its
+  fixed frame rates, whether it has a torch, and its maximum zoom.
+- `CameraStart{camera_id, device_camera | facing, width, height, fps,
+  bitrate, torch, zoom}` → the helper opens the camera, opens a CAMERA
+  connection (`connect{token, CAMERA, ref_id = camera_id}`), sends
+  `CameraMeta` (kind 1) and then video packets (kind 2, as on a MIRROR
+  connection: codec config first, then access units starting with a key
+  frame), and answers `ShellResult`. The helper takes the listed size and
+  rate closest to the request; `CameraMeta` says what is in use. Frames are
+  as the sensor delivers them; the desktop rotates and flips.
+- `CameraConfigure{bitrate, torch, zoom, request_keyframe}` changes a running
+  capture. A different camera or size is a `CameraStop` and a new
+  `CameraStart`.
+- `CameraStop`, or closing the connection, ends it. `CameraEnded{reason}` is
+  sent for every started capture: `stopped`, `camera_disconnected` (another
+  app took the camera), `camera_disabled` (privacy switch or device policy),
+  `camera_error`, `encoder_error`, `socket_closed`.
+- One capture at a time (`busy`). Nothing travels desktop → helper on the
+  CAMERA connection.
+
+Helper behaviour for M4.3 (verified on a Galaxy A55, Android 17):
+
+- A failed `CameraStart` answers only `ShellResult` (no `CameraEnded`), with
+  `bad_request`, `unsupported`, `busy`, `not_found: camera`,
+  `camera_disabled`, `camera_disconnected` (camera in use), `camera_error`
+  or `encoder_error`.
+- `CameraEnded` is sent once the camera is released, about 0.3 s after
+  `CameraStop`. A `CameraStart` that arrives while a stopped capture is
+  still closing waits up to 3 s. On a switch the old capture's `CameraEnded`
+  arrives before the new `ShellResult`; match by `camera_id`.
+- Size choice: the same aspect ratio is preferred when that size has at
+  least half the pixels of the largest fitting one. Portrait requests are
+  not swapped; ask in landscape. `CameraMeta.fps` is 0 when the camera has
+  no fixed rates.
+- H.264 High profile, key frame every 2 s, PTS is the sensor timestamp.
+  Start to first key frame 0.84 to 1.47 s.
+- Shell has a low camera priority: any app that opens the camera takes it
+  (`camera_disconnected`).
+- Test tools may pass `only=<group,…>` after the socket name to limit the
+  start-up probes (`mirror`, `clipboard`, `grants`, `display`, `apps`,
+  `audio`, `panel`, `camera`).
+
 Helper behaviour for M4.2 (verified on a Galaxy A55, Android 16):
 
 - An app display is created without system decorations and with IME policy

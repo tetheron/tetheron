@@ -32,3 +32,4 @@ typo fixes and cross-links. See [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)
 | [0016](0016-adb-integration.md) | adb integration: private adb server, QR pairing, Avahi discovery, reverse tunnel | accepted |
 | [0017](0017-shell-helper.md) | Shell helper: app_process entry point in the APK, probed abilities, own protocol | accepted |
 | [0018](0018-mirror-media-pipeline.md) | Mirror media pipeline on the desktop: GStreamer with a statically linked GTK4 sink | accepted |
+| [0019](0019-phone-as-webcam.md) | Phone as webcam: shell-helper camera into a v4l2loopback device owned by the daemon | accepted |

@@ -306,6 +306,106 @@ message AudioMeta {
   AudioSource source = 4;     // the source actually in use
 }
 
+// --- Camera (M4.3, ADR-0019) ----------------------------------------------------
+//
+// Phone as webcam. Ability `camera`. One capture at a time.
+
+enum CameraFacing {
+  CAMERA_FACING_UNSPECIFIED = 0;
+  CAMERA_FACING_FRONT = 1;
+  CAMERA_FACING_BACK = 2;
+  CAMERA_FACING_EXTERNAL = 3;
+}
+
+message CameraSize {
+  uint32 width = 1;
+  uint32 height = 2;
+}
+
+message CameraInfo {
+  string id = 1;                  // Camera2 camera id
+  CameraFacing facing = 2;
+  uint32 sensor_orientation = 3;  // 0, 90, 180, 270 (SENSOR_ORIENTATION)
+  // Sizes the camera delivers straight to a video encoder, largest first.
+  // CameraStart only ever uses one of these.
+  repeated CameraSize sizes = 4;
+  repeated uint32 fps = 5;        // fixed frame rates the camera offers, ascending
+  bool torch = 6;                 // has a flash unit
+  float max_zoom = 7;             // 1.0 = no zoom control
+}
+
+// Daemon -> helper.
+message CameraListRequest {
+  string request_id = 1;
+}
+
+// Helper -> daemon. An empty list with ok = true means no camera is usable.
+message CameraList {
+  string request_id = 1;
+  repeated CameraInfo cameras = 2;
+}
+
+// Daemon -> helper. The helper opens a CAMERA connection with
+// ref_id = camera_id, then answers ShellResult. A second CameraStart while
+// one capture runs answers `busy`.
+message CameraStart {
+  string request_id = 1;
+  string camera_id = 2;       // id of this capture, chosen by the daemon
+  string device_camera = 3;   // CameraInfo.id; empty = first camera with `facing`
+  CameraFacing facing = 4;    // used when device_camera is empty; unspecified = back
+  // Wanted size and rate. The helper takes the supported size closest to it
+  // (same aspect ratio preferred, never larger than asked when a smaller or
+  // equal one exists) and the closest supported rate; CameraMeta carries
+  // what is in use. 0 = 1280 x 720, 30 fps.
+  uint32 width = 5;
+  uint32 height = 6;
+  uint32 fps = 7;
+  VideoCodec codec = 8;       // default H264
+  uint32 bitrate = 9;         // bit/s, 0 = helper default (4 Mbit/s)
+  bool torch = 10;
+  float zoom = 11;            // 0 or 1.0 = none; clamped to max_zoom
+}
+
+// Daemon -> helper: change a running capture. Unset/zero fields are
+// unchanged, except torch, which is applied when has_torch is set.
+message CameraConfigure {
+  string camera_id = 1;
+  uint32 bitrate = 2;
+  bool has_torch = 3;
+  bool torch = 4;
+  float zoom = 5;
+  bool request_keyframe = 6;
+}
+
+// Daemon -> helper.
+message CameraStop {
+  string camera_id = 1;
+}
+
+// Helper -> daemon, for every started capture, also after CameraStop.
+message CameraEnded {
+  string camera_id = 1;
+  // "stopped", "camera_disconnected" (another app took the camera),
+  // "camera_disabled" (privacy switch or device policy), "camera_error",
+  // "encoder_error", "socket_closed"
+  string reason = 2;
+}
+
+// CAMERA connection framing, helper -> daemon only, same records as MIRROR:
+//   kind 1: CameraMeta (protobuf), once, first.
+//   kind 2: video packet, as on a MIRROR connection.
+// Frames are sent as the sensor delivers them (no rotation on the phone);
+// the desktop rotates and flips.
+message CameraMeta {
+  VideoCodec codec = 1;
+  uint32 width = 2;               // encoded frame size
+  uint32 height = 3;
+  uint32 fps = 4;
+  string device_camera = 5;       // the camera actually opened
+  CameraFacing facing = 6;
+  uint32 sensor_orientation = 7;
+}
+
 // --- Envelope -----------------------------------------------------------------
 
 message ShellEnvelope {
@@ -332,6 +432,12 @@ message ShellEnvelope {
     AudioStart audio_start = 60;
     AudioStop audio_stop = 61;
     AudioEnded audio_ended = 62;
-    // 70-79 camera (M4.3)
+
+    CameraListRequest camera_list_request = 70;
+    CameraList camera_list = 71;
+    CameraStart camera_start = 72;
+    CameraConfigure camera_configure = 73;
+    CameraStop camera_stop = 74;
+    CameraEnded camera_ended = 75;
   }
 }
