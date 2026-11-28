@@ -18,6 +18,7 @@ pub mod misc;
 pub mod phone_audio;
 pub mod photos;
 pub mod vcard;
+pub mod webcam;
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -87,6 +88,10 @@ pub struct DeviceState {
     pub phone_audio: Mutex<phone_audio::PhoneAudioState>,
     /// Serialises capture start/stop decisions.
     pub phone_audio_lock: tokio::sync::Mutex<()>,
+    /// Phone as webcam.
+    pub webcam: Mutex<webcam::WebcamState>,
+    /// Serialises camera start/stop decisions.
+    pub webcam_lock: tokio::sync::Mutex<()>,
 }
 
 impl DeviceState {
@@ -120,6 +125,8 @@ pub struct Features {
     pub call_ui: tokio::sync::Mutex<calls::CallUi>,
     /// adb servers, Wireless debugging pairing and linking (enhanced tier).
     pub enhance: enhance::Enhance,
+    /// The machine's virtual camera (phone as webcam).
+    pub webcam: webcam::Machine,
     me: Weak<Features>,
 }
 
@@ -159,6 +166,7 @@ impl Features {
             mpris: MprisManager::default(),
             call_ui: tokio::sync::Mutex::new(calls::CallUi::default()),
             enhance: enhance::Enhance::default(),
+            webcam: webcam::Machine::default(),
             me: me.clone(),
         })
     }
@@ -189,6 +197,7 @@ impl Features {
         let db = Db::open(&db_path)?;
         let cache_dir = self.ctx.paths.cache_dir.join("devices").join(id);
         std::fs::create_dir_all(&cache_dir)?;
+        let webcam = webcam::WebcamState::load(&cache_dir);
         let files = files::FilesState::load(&db);
         let contacts = contacts::ContactsIndex::build(&db);
         info!("opened cache for {} at {}", &id[..8], db_path.display());
@@ -209,6 +218,8 @@ impl Features {
             apps: Mutex::new(apps::AppsState::default()),
             phone_audio: Mutex::new(phone_audio::PhoneAudioState::default()),
             phone_audio_lock: tokio::sync::Mutex::new(()),
+            webcam: Mutex::new(webcam),
+            webcam_lock: tokio::sync::Mutex::new(()),
         });
         map.insert(id.to_string(), dev.clone());
         Ok(dev)

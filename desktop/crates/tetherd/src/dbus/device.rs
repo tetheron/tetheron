@@ -947,6 +947,61 @@ impl DeviceIface {
         self.features.phone_audio_published(&self.id).1
     }
 
+    // ----- phone as webcam (M4.3) -------------------------------------------
+
+    /// Use this phone's camera as the PC's webcam.
+    #[zbus(property)]
+    fn webcam(&self) -> bool {
+        self.features.webcam_enabled(&self.id)
+    }
+
+    #[zbus(property)]
+    async fn set_webcam(&self, on: bool) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        // `busy` while another phone owns the webcam; the capture itself
+        // starts in the background.
+        self.features.set_webcam(&st, on).map_err(failed)
+    }
+
+    /// `off` / `starting` / `streaming` / `unsupported` / `error`.
+    #[zbus(property)]
+    fn webcam_state(&self) -> String {
+        self.features.webcam_published(&self.id).0.to_string()
+    }
+
+    /// Reason for `error`/`unsupported`, or why nothing is streaming.
+    #[zbus(property)]
+    fn webcam_detail(&self) -> String {
+        self.features.webcam_published(&self.id).1
+    }
+
+    /// While `streaming`: what the phone sends and what the device shows.
+    #[zbus(property)]
+    fn webcam_info(&self) -> Dict {
+        self.features.webcam_info(&self.id)
+    }
+
+    /// The phone's cameras (cached while the helper is away).
+    #[zbus(property)]
+    fn cameras(&self) -> Vec<Dict> {
+        self.features.webcam_cameras(&self.id)
+    }
+
+    /// `camera`, `rotation`, `flip`, `torch`, `zoom`.
+    #[zbus(property)]
+    fn webcam_settings(&self) -> Dict {
+        self.features.webcam_settings(&self.id)
+    }
+
+    /// Change any of the `WebcamSettings` keys.
+    async fn configure_webcam(
+        &self,
+        settings: HashMap<String, OwnedValue>,
+    ) -> Result<(), TetherError> {
+        let st = self.enhance_state()?;
+        Ok(self.features.configure_webcam(&st, &settings).await?)
+    }
+
     // ----- signals ---------------------------------------------------------
 
     /// The app list or an icon path changed; call `GetApps()` again.

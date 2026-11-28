@@ -11,6 +11,8 @@ are the non-Rust assets and maintainer scripts it references.
 | `systemd/tetherd.service` | `/usr/lib/systemd/user/` | user unit, `Type=dbus`, restarts on failure, stops with the graphical session |
 | `dbus/org.tether.Daemon.service` | `/usr/share/dbus-1/services/` | session-bus activation, delegates to the unit via `SystemdService=` |
 | `ufw/tether` | `/etc/ufw/applications.d/tether` | `ufw` application profile `Tether` (7360/tcp, 7360/udp); conffile |
+| `webcam/tether-webcam-setup` | `/usr/libexec/tether/` | creates the v4l2loopback device for "phone as webcam" (`load`, `persist`, `remove`; no other arguments); run as root by `tetherd` through `pkexec`, never at install time ([ADR-0019](../../docs/adr/0019-phone-as-webcam.md)) |
+| `webcam/org.tether.webcam-setup.policy` | `/usr/share/polkit-1/actions/` | polkit action `org.tether.webcam-setup` for that script (administrator password every time) |
 | `debian/postinst`, `prerm`, `postrm` | package control | enable/disable the user unit globally, `ufw app update`, cache refresh; never fail the install |
 | `wireplumber/51-tether.lua`, `51-tether.conf`, `README.md` | `/usr/share/doc/tether/wireplumber/` | optional WirePlumber 0.4/0.5 drop-ins pinning the `hfp_hf` role and mSBC for call audio; documentation only, never copied into a config directory |
 | `build-deb.sh` | - | `cargo build --release --workspace && cargo deb -p tetherd --no-build` |

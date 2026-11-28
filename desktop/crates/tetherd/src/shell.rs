@@ -88,6 +88,14 @@ pub enum HelperEvent {
         /// `helper_exited`.
         reason: String,
     },
+    /// The camera capture ended on the phone side (or with the helper).
+    CameraEnded {
+        /// Camera id.
+        id: String,
+        /// `stopped`, `camera_disconnected`, `camera_disabled`,
+        /// `camera_error`, `encoder_error`, `socket_closed`, `helper_exited`.
+        reason: String,
+    },
 }
 
 /// A running mirror (`Mirrors` on D-Bus).
@@ -132,6 +140,7 @@ impl std::error::Error for HelperError {}
 enum Reply {
     Result(pb::ShellResult),
     Grants(pb::GrantResult),
+    Cameras(pb::CameraList),
 }
 
 #[derive(Default)]
@@ -144,6 +153,9 @@ struct Live {
     audio_waiters: HashMap<String, oneshot::Sender<TcpStream>>,
     /// The running capture (one at a time).
     audio: Option<String>,
+    camera_waiters: HashMap<String, oneshot::Sender<TcpStream>>,
+    /// The running camera capture (one at a time).
+    camera: Option<String>,
 }
 
 struct Shared {
@@ -303,7 +315,7 @@ impl Helper {
             match self.await_reply(&request_id, rx).await? {
                 Reply::Result(r) if r.ok => {}
                 Reply::Result(r) => return Err(HelperError::Refused(error_text(&r.error))),
-                Reply::Grants(_) => return Err(HelperError::Refused("internal".into())),
+                _ => return Err(HelperError::Refused("internal".into())),
             }
             // The helper connects before it answers; allow for reordering
             // between the two sockets.
@@ -383,7 +395,7 @@ impl Helper {
         match self.await_reply(&request_id, rx).await? {
             Reply::Result(r) if r.ok => Ok(()),
             Reply::Result(r) => Err(HelperError::Refused(error_text(&r.error))),
-            Reply::Grants(_) => Err(HelperError::Refused("internal".into())),
+            _ => Err(HelperError::Refused("internal".into())),
         }
     }
 
@@ -414,7 +426,7 @@ impl Helper {
             match self.await_reply(&request_id, rx).await? {
                 Reply::Result(r) if r.ok => {}
                 Reply::Result(r) => return Err(HelperError::Refused(error_text(&r.error))),
-                Reply::Grants(_) => return Err(HelperError::Refused("internal".into())),
+                _ => return Err(HelperError::Refused("internal".into())),
             }
             match tokio::time::timeout(self.shared.opts.request_timeout, stream_rx).await {
                 Ok(Ok(s)) => Ok(s),
@@ -474,7 +486,94 @@ impl Helper {
             Reply::Grants(g) => Ok(g.items),
             Reply::Result(r) if !r.ok => Err(HelperError::Refused(error_text(&r.error))),
             Reply::Result(_) => Ok(Vec::new()),
+            Reply::Cameras(_) => Err(HelperError::Refused("internal".into())),
         }
+    }
+
+    /// `CameraListRequest`: the phone's cameras (ability `camera`).
+    pub async fn list_cameras(&self) -> Result<Vec<pb::CameraInfo>, HelperError> {
+        let request_id = short_id();
+        let rx = self.send_request(
+            &request_id,
+            Msg::CameraListRequest(pb::CameraListRequest {
+                request_id: request_id.clone(),
+            }),
+        )?;
+        match self.await_reply(&request_id, rx).await? {
+            Reply::Cameras(c) => Ok(c.cameras),
+            Reply::Result(r) if !r.ok => Err(HelperError::Refused(error_text(&r.error))),
+            _ => Err(HelperError::Refused("internal".into())),
+        }
+    }
+
+    /// `CameraStart`: the camera id and the helper's CAMERA connection
+    /// (`CameraMeta`, then video packets), untouched after `ShellConnect`.
+    /// `start.request_id` and `start.camera_id` are filled in here.
+    pub async fn start_camera(
+        &self,
+        mut start: pb::CameraStart,
+    ) -> Result<(String, TcpStream), HelperError> {
+        let camera_id = short_id();
+        let request_id = short_id();
+        start.camera_id = camera_id.clone();
+        start.request_id = request_id.clone();
+        let (stream_tx, stream_rx) = oneshot::channel();
+        self.shared
+            .live()
+            .camera_waiters
+            .insert(camera_id.clone(), stream_tx);
+        let outcome = async {
+            let rx = self.send_request(&request_id, Msg::CameraStart(start))?;
+            match self.await_reply(&request_id, rx).await? {
+                Reply::Result(r) if r.ok => {}
+                Reply::Result(r) => return Err(HelperError::Refused(error_text(&r.error))),
+                _ => return Err(HelperError::Refused("internal".into())),
+            }
+            match tokio::time::timeout(self.shared.opts.request_timeout, stream_rx).await {
+                Ok(Ok(s)) => Ok(s),
+                Ok(Err(_)) => Err(HelperError::NotReady),
+                Err(_) => Err(HelperError::Timeout),
+            }
+        }
+        .await;
+        match outcome {
+            Ok(stream) => {
+                let mut live = self.shared.live();
+                if live.hello.is_none() {
+                    return Err(HelperError::NotReady);
+                }
+                live.camera = Some(camera_id.clone());
+                Ok((camera_id, stream))
+            }
+            Err(e) => {
+                self.shared.live().camera_waiters.remove(&camera_id);
+                if e == HelperError::Timeout {
+                    let _ = self.send(Msg::CameraStop(pb::CameraStop { camera_id }));
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// `CameraConfigure` for the running capture.
+    pub fn configure_camera(&self, cfg: pb::CameraConfigure) -> Result<(), HelperError> {
+        if self.shared.live().camera.as_deref() != Some(cfg.camera_id.as_str()) {
+            return Err(HelperError::Refused("not_found".into()));
+        }
+        self.send(Msg::CameraConfigure(cfg))
+    }
+
+    /// `CameraStop` (the helper's `CameraEnded` for it is not reported).
+    pub fn stop_camera(&self, id: &str) {
+        {
+            let mut live = self.shared.live();
+            if live.camera.as_deref() == Some(id) {
+                live.camera = None;
+            }
+        }
+        let _ = self.send(Msg::CameraStop(pb::CameraStop {
+            camera_id: id.to_string(),
+        }));
     }
 
     /// `DisplayPower{on}`.
@@ -490,7 +589,7 @@ impl Helper {
         match self.await_reply(&request_id, rx).await? {
             Reply::Result(r) if r.ok => Ok(()),
             Reply::Result(r) => Err(HelperError::Refused(error_text(&r.error))),
-            Reply::Grants(_) => Err(HelperError::Refused("internal".into())),
+            _ => Err(HelperError::Refused("internal".into())),
         }
     }
 
@@ -583,15 +682,26 @@ async fn supervise(adb: Arc<dyn AdbBackend>, shared: Arc<Shared>, cancel: Cancel
         let began = tokio::time::Instant::now();
         let end = run_once(&adb, &shared, &cancel).await;
         // Whatever was in flight is over.
-        let (ended, audio): (Vec<MirrorInfo>, Option<String>) = {
+        let (ended, audio, camera): (Vec<MirrorInfo>, Option<String>, Option<String>) = {
             let mut live = shared.live();
             live.writer = None;
             live.hello = None;
             live.pending.clear();
             live.mirror_waiters.clear();
             live.audio_waiters.clear();
-            (std::mem::take(&mut live.mirrors), live.audio.take())
+            live.camera_waiters.clear();
+            (
+                std::mem::take(&mut live.mirrors),
+                live.audio.take(),
+                live.camera.take(),
+            )
         };
+        if let Some(id) = camera {
+            shared.emit(HelperEvent::CameraEnded {
+                id,
+                reason: "helper_exited".into(),
+            });
+        }
         if let Some(id) = audio {
             shared.emit(HelperEvent::AudioEnded {
                 id,
@@ -631,6 +741,7 @@ enum Accepted {
     Control(TcpStream),
     Mirror(String, TcpStream),
     Audio(String, TcpStream),
+    Camera(String, TcpStream),
 }
 
 /// Read and check `ShellConnect` on a fresh connection.
@@ -658,6 +769,7 @@ async fn handshake(mut stream: TcpStream, token: Arc<String>, tx: mpsc::Sender<A
         Ok(pb::ShellChannel::Control) => Accepted::Control(stream),
         Ok(pb::ShellChannel::Mirror) => Accepted::Mirror(c.ref_id, stream),
         Ok(pb::ShellChannel::Audio) => Accepted::Audio(c.ref_id, stream),
+        Ok(pb::ShellChannel::Camera) => Accepted::Camera(c.ref_id, stream),
         other => {
             debug!("helper connection for unsupported channel {other:?}; closed");
             return;
@@ -853,6 +965,15 @@ async fn run_once(
                         None => warn!("audio connection for unknown capture {ref_id}; closed"),
                     }
                 }
+                Some(Accepted::Camera(ref_id, stream)) => {
+                    let waiter = shared.live().camera_waiters.remove(&ref_id);
+                    match waiter {
+                        Some(w) => {
+                            let _ = w.send(stream);
+                        }
+                        None => warn!("camera connection for unknown capture {ref_id}; closed"),
+                    }
+                }
                 None => break RunEnd::Ended { detail: "listener closed".into(), was_ready },
             },
             msg = ctl_rx.recv() => match msg {
@@ -966,6 +1087,36 @@ fn on_control(shared: &Arc<Shared>, env: pb::ShellEnvelope) -> bool {
                 });
             }
         }
+        Some(Msg::CameraList(c)) => {
+            let waiter = shared.live().pending.remove(&c.request_id);
+            match waiter {
+                Some(w) => {
+                    let _ = w.send(Reply::Cameras(c));
+                }
+                None => debug!("CameraList for unknown request {}", c.request_id),
+            }
+        }
+        Some(Msg::CameraEnded(c)) => {
+            let known = {
+                let mut live = shared.live();
+                if live.camera.as_deref() == Some(c.camera_id.as_str()) {
+                    live.camera = None;
+                    true
+                } else {
+                    false
+                }
+            };
+            if known {
+                shared.emit(HelperEvent::CameraEnded {
+                    id: c.camera_id,
+                    reason: if c.reason.is_empty() {
+                        "stopped".into()
+                    } else {
+                        c.reason
+                    },
+                });
+            }
+        }
         Some(Msg::Clipboard(c)) => shared.emit(HelperEvent::Clipboard(c)),
         // Unknown or daemon-bound messages are ignored (docs/protocol.md).
         _ => {}
@@ -1020,6 +1171,16 @@ pub(crate) mod tests {
         pub audio_starts: Mutex<Vec<i32>>,
         /// `AudioStop` requests seen.
         pub audio_stops: AtomicU32,
+        /// What `CameraListRequest` answers.
+        pub cameras: Mutex<Vec<pb::CameraInfo>>,
+        /// `(flags, data)` of the video packets sent on a CAMERA connection.
+        pub camera_packets: Mutex<Vec<(u8, Vec<u8>)>>,
+        /// `CameraStart` requests the helper accepted.
+        pub camera_starts: Mutex<Vec<pb::CameraStart>>,
+        /// `CameraConfigure` requests seen.
+        pub camera_configs: Mutex<Vec<pb::CameraConfigure>>,
+        /// `CameraStop` requests seen.
+        pub camera_stops: AtomicU32,
     }
 
     pub(crate) struct FakeAdb(pub Arc<FakePhone>);
@@ -1167,6 +1328,7 @@ pub(crate) mod tests {
                 "apps.start",
                 "audio.output",
                 "audio.playback",
+                "camera",
             ]
             .iter()
             .map(|s| s.to_string())
@@ -1204,6 +1366,7 @@ pub(crate) mod tests {
         let mut main_mirror: Option<String> = None;
         let mut resizers: HashMap<String, mpsc::UnboundedSender<(u32, u32)>> = HashMap::new();
         let mut audio: Option<(String, oneshot::Sender<()>)> = None;
+        let mut camera: Option<(String, oneshot::Sender<()>)> = None;
         let (mut rd, mut wr) = ctl.into_split();
         let mut closed = [0u8; 1];
         loop {
@@ -1221,6 +1384,12 @@ pub(crate) mod tests {
                             resizers.remove(&m.mirror_id);
                             if main_mirror.as_deref() == Some(m.mirror_id.as_str()) {
                                 main_mirror = None;
+                            }
+                        }
+                        // The phone ended the capture itself.
+                        if let Some(Msg::CameraEnded(c)) = &e.msg {
+                            if camera.as_ref().is_some_and(|(id, _)| *id == c.camera_id) {
+                                camera = None;
                             }
                         }
                         write_frame(&mut wr, &e).await.unwrap();
@@ -1388,6 +1557,91 @@ pub(crate) mod tests {
                                 }))).await.unwrap();
                             }
                         }
+                        Some(Msg::CameraListRequest(c)) => {
+                            let cameras = phone.cameras.lock().unwrap().clone();
+                            write_frame(&mut wr, &env(Msg::CameraList(pb::CameraList {
+                                request_id: c.request_id,
+                                cameras,
+                            }))).await.unwrap();
+                        }
+                        Some(Msg::CameraStart(c)) => {
+                            let refuse = if camera.is_some() {
+                                Some("busy")
+                            } else if c.device_camera == "disabled" {
+                                Some("camera_disabled: privacy switch")
+                            } else {
+                                None
+                            };
+                            if let Some(error) = refuse {
+                                write_frame(&mut wr, &env(Msg::Result(pb::ShellResult {
+                                    request_id: c.request_id,
+                                    ok: false,
+                                    error: error.into(),
+                                }))).await.unwrap();
+                                continue;
+                            }
+                            phone.camera_starts.lock().unwrap().push(c.clone());
+                            let mut conn = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+                            write_frame(&mut conn, &env(Msg::Connect(pb::ShellConnect {
+                                token: token.clone(),
+                                channel: pb::ShellChannel::Camera as i32,
+                                ref_id: c.camera_id.clone(),
+                            }))).await.unwrap();
+                            // The camera the request names, at the size asked for.
+                            let front = c.facing == pb::CameraFacing::Front as i32;
+                            let meta = pb::CameraMeta {
+                                codec: pb::VideoCodec::H264 as i32,
+                                width: c.width,
+                                height: c.height,
+                                fps: c.fps,
+                                device_camera: if !c.device_camera.is_empty() {
+                                    c.device_camera.clone()
+                                } else if front {
+                                    "1".into()
+                                } else {
+                                    "0".into()
+                                },
+                                facing: if front {
+                                    pb::CameraFacing::Front as i32
+                                } else {
+                                    pb::CameraFacing::Back as i32
+                                },
+                                sensor_orientation: if front { 270 } else { 90 },
+                            };
+                            write_record(&mut conn, 1, &meta.encode_to_vec()).await;
+                            let packets = phone.camera_packets.lock().unwrap().clone();
+                            for (i, (flags, data)) in packets.iter().enumerate() {
+                                let mut rec = (i as u64 * 33_333).to_be_bytes().to_vec();
+                                rec.push(*flags);
+                                rec.extend_from_slice(data);
+                                write_record(&mut conn, 2, &rec).await;
+                            }
+                            write_frame(&mut wr, &env(Msg::Result(pb::ShellResult {
+                                request_id: c.request_id,
+                                ok: true,
+                                error: String::new(),
+                            }))).await.unwrap();
+                            // Hold the connection until CameraStop.
+                            let (stop_tx, stop_rx) = oneshot::channel::<()>();
+                            camera = Some((c.camera_id, stop_tx));
+                            tokio::spawn(async move {
+                                let _ = stop_rx.await;
+                                drop(conn);
+                            });
+                        }
+                        Some(Msg::CameraConfigure(c)) => {
+                            phone.camera_configs.lock().unwrap().push(c);
+                        }
+                        Some(Msg::CameraStop(c)) => {
+                            phone.camera_stops.fetch_add(1, Ordering::SeqCst);
+                            if camera.as_ref().is_some_and(|(id, _)| *id == c.camera_id) {
+                                camera = None;
+                                write_frame(&mut wr, &env(Msg::CameraEnded(pb::CameraEnded {
+                                    camera_id: c.camera_id,
+                                    reason: "stopped".into(),
+                                }))).await.unwrap();
+                            }
+                        }
                         Some(Msg::MirrorStop(m)) => {
                             resizers.remove(&m.mirror_id);
                             if main_mirror.as_deref() == Some(m.mirror_id.as_str()) {
@@ -1515,7 +1769,7 @@ pub(crate) mod tests {
         assert_eq!(hello.model, "SM-A556E");
         assert!(helper.is_ready());
         assert!(helper.has_ability("mirror.main"));
-        assert!(!helper.has_ability("camera"));
+        assert!(!helper.has_ability("hologram"));
         // Launch command and tunnel are as documented.
         let cmd = phone.commands.lock().unwrap()[0].clone();
         assert!(
@@ -2104,5 +2358,263 @@ pub(crate) mod tests {
         assert_eq!(r, b"rest");
         let mut big = &[0x7f, 0xff, 0xff, 0xff][..];
         assert!(read_frame(&mut big).await.is_err());
+    }
+    fn two_cameras() -> Vec<pb::CameraInfo> {
+        let size = |width, height| pb::CameraSize { width, height };
+        vec![
+            pb::CameraInfo {
+                id: "0".into(),
+                facing: pb::CameraFacing::Back as i32,
+                sensor_orientation: 90,
+                sizes: vec![size(1920, 1080), size(1280, 720), size(640, 480)],
+                fps: vec![15, 30, 60],
+                torch: true,
+                max_zoom: 8.0,
+            },
+            pb::CameraInfo {
+                id: "1".into(),
+                facing: pb::CameraFacing::Front as i32,
+                sensor_orientation: 270,
+                sizes: vec![size(1920, 1080), size(960, 720)],
+                fps: vec![24],
+                torch: false,
+                max_zoom: 1.0,
+            },
+        ]
+    }
+
+    #[tokio::test]
+    async fn camera_list_start_configure_stop_and_helper_exit() {
+        let phone = Arc::new(FakePhone::default());
+        *phone.cameras.lock().unwrap() = two_cameras();
+        *phone.camera_packets.lock().unwrap() = vec![
+            (1, b"sps+pps".to_vec()),
+            (2, b"idr".to_vec()),
+            (0, b"p".to_vec()),
+        ];
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let helper = Helper::start(
+            Arc::new(FakeAdb(phone.clone())),
+            "FAKE7".into(),
+            fast_options(),
+            tx,
+        );
+        assert!(matches!(
+            helper.list_cameras().await,
+            Err(HelperError::NotReady)
+        ));
+        wait_ready(&mut rx).await;
+        assert!(helper.has_ability("camera"));
+        assert_eq!(helper.list_cameras().await.unwrap(), two_cameras());
+
+        let start = pb::CameraStart {
+            facing: pb::CameraFacing::Front as i32,
+            width: 960,
+            height: 720,
+            fps: 24,
+            ..Default::default()
+        };
+        let (id, mut stream) = helper.start_camera(start.clone()).await.unwrap();
+        {
+            let seen = phone.camera_starts.lock().unwrap();
+            assert_eq!(seen.len(), 1);
+            assert_eq!(seen[0].camera_id, id, "the daemon chose the id");
+            assert!(!seen[0].request_id.is_empty());
+            assert_eq!((seen[0].width, seen[0].height, seen[0].fps), (960, 720, 24));
+        }
+        // CameraMeta, the codec config, then the frames: nothing was consumed.
+        let (kind, payload) = read_record(&mut stream).await;
+        assert_eq!(kind, 1);
+        let meta = pb::CameraMeta::decode(payload.as_slice()).unwrap();
+        assert_eq!((meta.width, meta.height, meta.fps), (960, 720, 24));
+        assert_eq!(meta.device_camera, "1");
+        assert_eq!(meta.facing, pb::CameraFacing::Front as i32);
+        let (kind, payload) = read_record(&mut stream).await;
+        assert_eq!((kind, payload[8], &payload[9..]), (2, 1, &b"sps+pps"[..]));
+        let (_, payload) = read_record(&mut stream).await;
+        assert_eq!((payload[8], &payload[9..]), (2, &b"idr"[..]));
+        let (_, payload) = read_record(&mut stream).await;
+        assert_eq!(&payload[..8], &33_333u64.wrapping_mul(2).to_be_bytes());
+
+        // One capture at a time.
+        assert_eq!(
+            helper.start_camera(start.clone()).await.unwrap_err(),
+            HelperError::Refused("busy".into())
+        );
+        // Configure reaches the helper; an unknown capture does not.
+        helper
+            .configure_camera(pb::CameraConfigure {
+                camera_id: id.clone(),
+                has_torch: true,
+                torch: true,
+                zoom: 2.0,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(
+            helper.configure_camera(pb::CameraConfigure {
+                camera_id: "nope".into(),
+                request_keyframe: true,
+                ..Default::default()
+            }),
+            Err(HelperError::Refused("not_found".into()))
+        );
+        // Stop: the helper closes the connection; its CameraEnded is not reported.
+        helper.stop_camera(&id);
+        let mut rest = Vec::new();
+        tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut rest))
+            .await
+            .expect("camera connection closes")
+            .unwrap();
+        assert!(rest.is_empty());
+        assert_eq!(phone.camera_stops.load(Ordering::SeqCst), 1);
+        {
+            let configs = phone.camera_configs.lock().unwrap();
+            assert_eq!(configs.len(), 1);
+            assert!(configs[0].has_torch && configs[0].torch);
+            assert_eq!(configs[0].zoom, 2.0);
+        }
+
+        // A refusal carries the helper's reason.
+        let disabled = pb::CameraStart {
+            device_camera: "disabled".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            helper.start_camera(disabled).await.unwrap_err(),
+            HelperError::Refused("camera_disabled: privacy switch".into())
+        );
+
+        // A capture that the phone ends is reported.
+        let (id2, _s2) = helper.start_camera(start.clone()).await.unwrap();
+        phone
+            .inject_tx
+            .lock()
+            .unwrap()
+            .as_ref()
+            .unwrap()
+            .send(env(Msg::CameraEnded(pb::CameraEnded {
+                camera_id: id2.clone(),
+                reason: "camera_disconnected".into(),
+            })))
+            .unwrap();
+        match next(&mut rx).await {
+            HelperEvent::CameraEnded { id, reason } => {
+                assert_eq!(id, id2);
+                assert_eq!(reason, "camera_disconnected");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+
+        // A capture that dies with the helper is reported as such.
+        let (id3, _s3) = helper.start_camera(start).await.unwrap();
+        helper.stop();
+        loop {
+            if let HelperEvent::CameraEnded { id, reason } = next(&mut rx).await {
+                assert_eq!(id, id3);
+                assert_eq!(reason, "helper_exited");
+                break;
+            }
+        }
+    }
+
+    /// Counts what the camera reader hands to the decoder.
+    type Units = Vec<(Vec<u8>, bool)>;
+    struct CameraSink(Arc<Mutex<Units>>);
+    impl crate::webcam::Sink for CameraSink {
+        fn start(&mut self, meta: &pb::CameraMeta) -> Result<String, String> {
+            assert_eq!(meta.codec, pb::VideoCodec::H264 as i32);
+            Ok("fakedec".into())
+        }
+        fn push(&mut self, unit: Vec<u8>, key: bool) -> Result<crate::webcam::Pushed, String> {
+            self.0.lock().unwrap().push((unit, key));
+            Ok(crate::webcam::Pushed::Ok)
+        }
+    }
+
+    #[tokio::test]
+    async fn camera_is_read_until_stopped_and_again_after_a_helper_restart() {
+        let phone = Arc::new(FakePhone::default());
+        *phone.cameras.lock().unwrap() = two_cameras();
+        let mut packets = vec![(1u8, b"cfg".to_vec()), (2, b"key".to_vec())];
+        packets.extend((0..28u8).map(|i| (0, vec![b'p', i])));
+        *phone.camera_packets.lock().unwrap() = packets;
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let helper = Arc::new(Helper::start(
+            Arc::new(FakeAdb(phone.clone())),
+            "FAKE8".into(),
+            fast_options(),
+            tx,
+        ));
+        wait_ready(&mut rx).await;
+        for round in 0..2 {
+            // What the feature layer asks for with the back camera's list.
+            let cameras = helper.list_cameras().await.unwrap();
+            let back = crate::webcam::pick_camera(&cameras, "back").unwrap();
+            let (width, height) = crate::webcam::choose_size(&back.sizes, 1280, 720).unwrap();
+            let (id, stream) = helper
+                .start_camera(pb::CameraStart {
+                    facing: pb::CameraFacing::Back as i32,
+                    width,
+                    height,
+                    fps: crate::webcam::choose_fps(&back.fps, 30),
+                    ..Default::default()
+                })
+                .await
+                .unwrap();
+            let seen = Arc::new(Mutex::new(Vec::new()));
+            let (streaming_tx, mut streaming_rx) = mpsc::unbounded_channel();
+            let reader = tokio::spawn(crate::webcam::run(
+                stream,
+                CameraSink(seen.clone()),
+                move |ev| {
+                    if let crate::webcam::Event::Streaming { meta, decoder } = ev {
+                        let _ = streaming_tx.send((meta.clone(), decoder.to_string()));
+                    }
+                },
+            ));
+            let (meta, decoder) = streaming_rx.recv().await.unwrap();
+            assert_eq!(
+                (meta.width, meta.height, meta.fps),
+                (1280, 720, 30),
+                "round {round}"
+            );
+            assert_eq!(meta.device_camera, "0");
+            assert_eq!(decoder, "fakedec");
+            for _ in 0..200 {
+                if seen.lock().unwrap().len() == 29 {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            {
+                // The parameter sets travel in front of the key frame.
+                let seen = seen.lock().unwrap();
+                assert_eq!(seen.len(), 29);
+                assert_eq!(seen[0], (b"cfgkey".to_vec(), true));
+                assert_eq!(seen[28], (vec![b'p', 27], false));
+            }
+            if round == 0 {
+                // The helper dies: the stream ends, the supervisor says so
+                // and starts a new helper that serves the next capture.
+                *phone.kill_tx.lock().unwrap() = None;
+                loop {
+                    if let HelperEvent::CameraEnded { id: ended, reason } = next(&mut rx).await {
+                        assert_eq!(ended, id);
+                        assert_eq!(reason, "helper_exited");
+                        break;
+                    }
+                }
+                assert_eq!(reader.await.unwrap(), Ok(()));
+                wait_ready(&mut rx).await;
+                assert_eq!(phone.launches.load(Ordering::SeqCst), 2);
+            } else {
+                // Stop from the desktop: the stream ends without an event.
+                helper.stop_camera(&id);
+                assert_eq!(reader.await.unwrap(), Ok(()));
+                assert_eq!(phone.camera_stops.load(Ordering::SeqCst), 1);
+            }
+        }
+        assert_eq!(phone.camera_starts.lock().unwrap().len(), 2);
     }
 }

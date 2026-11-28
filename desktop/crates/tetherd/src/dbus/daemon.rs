@@ -285,6 +285,49 @@ impl DaemonIface {
         self.features.cancel_adb_pairing().await;
     }
 
+    // ----- phone as webcam (M4.3) -------------------------------------------
+
+    /// `unsupported` / `not_installed` / `not_loaded` / `no_device` / `ready`.
+    #[zbus(property)]
+    fn webcam_setup_state(&self) -> String {
+        self.features.webcam.status().state.to_string()
+    }
+
+    /// Reason or next step (install command, Secure Boot, last set-up error).
+    #[zbus(property)]
+    fn webcam_setup_detail(&self) -> String {
+        self.features.webcam.status().detail
+    }
+
+    /// Device node in use, e.g. `/dev/video42`; empty unless `ready`.
+    #[zbus(property)]
+    fn webcam_device(&self) -> String {
+        self.features.webcam.status().device
+    }
+
+    /// The load-at-boot files written by `persist` exist.
+    #[zbus(property)]
+    fn webcam_persistent(&self) -> bool {
+        self.features.webcam.status().persistent
+    }
+
+    /// Device id of the phone whose `Webcam` switch is on, or empty.
+    #[zbus(property)]
+    fn webcam_owner(&self) -> String {
+        self.features.webcam_owner()
+    }
+
+    /// `load`, `persist` or `remove`: run the set-up script through
+    /// `pkexec`; returns when it has finished.
+    async fn set_up_webcam(&self, action: String) -> Result<(), TetherError> {
+        Ok(self.features.set_up_webcam(&action).await?)
+    }
+
+    /// Read the state of the virtual camera again.
+    async fn refresh_webcam_setup(&self) {
+        self.features.webcam_refresh_setup().await;
+    }
+
     /// `stage` ∈ `waiting|pairing|connecting|linking|done|failed`.
     #[zbus(signal)]
     pub async fn adb_pairing_changed(

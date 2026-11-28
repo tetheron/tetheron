@@ -14,7 +14,7 @@ fn yes() -> bool {
 }
 
 /// Per-device settings.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct DeviceConfig {
     /// Android package names whose notifications are not mirrored.
@@ -36,6 +36,16 @@ pub struct DeviceConfig {
     pub adb_serial: String,
     /// Play the phone's audio on this PC (the `PhoneAudio` switch).
     pub phone_audio: bool,
+    /// Use this phone's camera as the PC's webcam (the `Webcam` switch).
+    pub webcam: bool,
+    /// `front`, `back` or a Camera2 id.
+    pub webcam_camera: String,
+    /// Clockwise rotation of the picture: 0, 90, 180 or 270.
+    pub webcam_rotation: u32,
+    /// Mirror the picture horizontally.
+    pub webcam_flip: bool,
+    /// Zoom factor (1.0 = none).
+    pub webcam_zoom: f64,
 }
 
 impl Default for DeviceConfig {
@@ -48,6 +58,11 @@ impl Default for DeviceConfig {
             bt_address: String::new(),
             adb_serial: String::new(),
             phone_audio: false,
+            webcam: false,
+            webcam_camera: "back".into(),
+            webcam_rotation: 0,
+            webcam_flip: false,
+            webcam_zoom: 1.0,
         }
     }
 }
@@ -56,7 +71,7 @@ impl Default for DeviceConfig {
 pub const CLIPBOARD_MODES: &[&str] = &["off", "to_phone", "from_phone", "both"];
 
 /// Daemon configuration.
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Config {
     /// Advertised name (defaults to the hostname).
@@ -95,6 +110,12 @@ pub struct Config {
     pub adb_path: String,
     /// Phone audio capture: `auto`, `output`, `playback` or `playback_dup`.
     pub phone_audio_source: String,
+    /// Format of the virtual camera: `1280x720`, `640x480` or `1920x1080`.
+    pub webcam_size: String,
+    /// Frame rate of the virtual camera.
+    pub webcam_fps: u32,
+    /// Loopback device to feed; empty = the one labelled `Tether Phone Camera`.
+    pub webcam_device: String,
     /// Per-device settings keyed by device id.
     pub devices: BTreeMap<String, DeviceConfig>,
 }
@@ -119,6 +140,9 @@ impl Default for Config {
             adb_server_port: crate::adb::PRIVATE_SERVER_PORT,
             adb_path: String::new(),
             phone_audio_source: "auto".into(),
+            webcam_size: "1280x720".into(),
+            webcam_fps: 30,
+            webcam_device: String::new(),
             devices: BTreeMap::new(),
         }
     }
@@ -260,7 +284,12 @@ mod tests {
                 .or_default()
                 .blocked_packages
                 .push("com.spam".into());
-            c.devices.get_mut(&"ab".repeat(32)).unwrap().sync_photos = false;
+            let d = c.devices.get_mut(&"ab".repeat(32)).unwrap();
+            d.sync_photos = false;
+            d.webcam = true;
+            d.webcam_camera = "front".into();
+            d.webcam_rotation = 270;
+            d.webcam_zoom = 2.5;
         });
         let again = ConfigStore::load(&path).unwrap().get();
         assert_eq!(again.name, "Desk");
@@ -269,6 +298,9 @@ mod tests {
         assert_eq!(again.port, 7360);
         let dc = again.device(&"ab".repeat(32));
         assert!(dc.sync_messages && dc.sync_contacts && !dc.sync_photos);
+        assert!(dc.webcam && !dc.webcam_flip);
+        assert_eq!(dc.webcam_camera, "front");
+        assert_eq!((dc.webcam_rotation, dc.webcam_zoom), (270, 2.5));
         assert!(again.device("other").sync_photos);
         assert!(again.auto_accept_files && again.message_notifications);
         assert!(again.clipboard_to_phone() && again.clipboard_from_phone());
@@ -298,6 +330,13 @@ mod tests {
         assert!(cfg.device("abc").adb_serial.is_empty());
         assert_eq!(cfg.phone_audio_source, "auto");
         assert!(!cfg.device("abc").phone_audio);
+        // Milestone 4.3 keys.
+        assert_eq!((cfg.webcam_size.as_str(), cfg.webcam_fps), ("1280x720", 30));
+        assert!(cfg.webcam_device.is_empty());
+        let dc = cfg.device("abc");
+        assert!(!dc.webcam && !dc.webcam_flip);
+        assert_eq!(dc.webcam_camera, "back");
+        assert_eq!((dc.webcam_rotation, dc.webcam_zoom), (0, 1.0));
     }
 
     #[test]

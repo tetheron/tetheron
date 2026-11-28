@@ -413,7 +413,7 @@ fn code_service<'a>(
     services.iter().rev().find(|(name, _, _)| name != qr_name)
 }
 
-fn opt_bool(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<bool>> {
+pub(crate) fn opt_bool(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<bool>> {
     match options.get(key) {
         None => Ok(None),
         Some(v) => bool::try_from(v)
@@ -435,7 +435,7 @@ fn opt_u32(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<u
         .ok_or_else(|| EnhanceError::InvalidArgs(format!("option {key} must be a uint32")))
 }
 
-fn opt_str(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<String>> {
+pub(crate) fn opt_str(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<String>> {
     match options.get(key) {
         None => Ok(None),
         Some(v) => <&str>::try_from(v)
@@ -1636,8 +1636,9 @@ impl Features {
             device_props_changed!(self, &dev.id, can_rearm_adb_changed);
         }
         drop(_g);
-        // Phone audio follows the helper.
+        // Phone audio and the webcam follow the helper.
         self.phone_audio_refresh(dev).await;
+        self.webcam_refresh(dev).await;
     }
 
     /// Replace the device's helper with a new one on `serial`.
@@ -1700,6 +1701,11 @@ impl Features {
             self.phone_audio_on_ended(dev, id, reason).await;
             return;
         }
+        // And the camera capture.
+        if let HelperEvent::CameraEnded { id, reason } = &ev {
+            self.webcam_on_ended(dev, id, reason).await;
+            return;
+        }
         {
             let mut st = lock(&dev.enhance);
             if st.helper_gen != gen || st.helper.is_none() {
@@ -1732,7 +1738,8 @@ impl Features {
                 }
                 HelperEvent::Clipboard(_)
                 | HelperEvent::MirrorEnded { .. }
-                | HelperEvent::AudioEnded { .. } => {}
+                | HelperEvent::AudioEnded { .. }
+                | HelperEvent::CameraEnded { .. } => {}
             }
         }
         match ev {
@@ -1740,6 +1747,7 @@ impl Features {
             HelperEvent::Ready(_) => {
                 // A new helper gets a fresh set of attempts.
                 self.phone_audio_reset(dev);
+                self.webcam_reset(dev);
                 self.enhance_refresh(dev).await;
                 self.enhance_clipboard_refresh(dev);
             }

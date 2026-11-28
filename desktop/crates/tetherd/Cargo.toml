@@ -27,16 +27,21 @@ async-trait.workspace = true
 rand.workspace = true
 prost.workspace = true
 
-# Phone audio (Milestone 4.2, ADR-0018) is decoded and played with GStreamer.
+# Phone audio (Milestone 4.2, ADR-0018) and the webcam (Milestone 4.3,
+# ADR-0019) are decoded with GStreamer.
 gst = { package = "gstreamer", version = "0.23", optional = true }
 gst-app = { package = "gstreamer-app", version = "0.23", optional = true }
 
 [features]
-default = ["audio"]
+default = ["audio", "webcam"]
 # Phone audio playback. Needs libgstreamer1.0-dev and
 # libgstreamer-plugins-base1.0-dev at build time; without it the daemon builds
 # and reports PhoneAudioState = "unsupported".
 audio = ["dep:gst", "dep:gst-app"]
+# Phone as webcam: decodes the phone's camera into a v4l2loopback device.
+# Same build dependencies as `audio`; without it the daemon builds and
+# reports WebcamSetupState = "unsupported".
+webcam = ["dep:gst", "dep:gst-app"]
 
 [dev-dependencies]
 tempfile.workspace = true
@@ -58,6 +63,9 @@ section = "net"
 priority = "optional"
 depends = "$auto, libgtk-4-1, libadwaita-1-0, avahi-daemon, adb, libspa-0.2-bluetooth, pipewire-bin, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-gl"
 recommends = "ufw, bluez, wireplumber, gstreamer1.0-plugins-bad, gstreamer1.0-libav"
+# The virtual camera driver is not pulled in by default: it installs DKMS,
+# kernel headers and a compiler (ADR-0019).
+suggests = "v4l2loopback-dkms, v4l2loopback-utils"
 maintainer-scripts = "../../packaging/debian"
 extended-description = """\
 Tether links an Android phone to a Linux desktop over the local network, in the
@@ -79,6 +87,9 @@ assets = [
     ["../../packaging/systemd/tetherd.service", "usr/lib/systemd/user/", "644"],
     ["../../packaging/dbus/org.tether.Daemon.service", "usr/share/dbus-1/services/", "644"],
     ["../../packaging/ufw/tether", "etc/ufw/applications.d/", "644"],
+    # webcam set-up (ADR-0019): run through pkexec, see the polkit action
+    ["../../packaging/webcam/tether-webcam-setup", "usr/libexec/tether/", "755"],
+    ["../../packaging/webcam/org.tether.webcam-setup.policy", "usr/share/polkit-1/actions/", "644"],
     # desktop entry, icon and AppStream metainfo from the GTK crate
     ["../tether-gtk/data/org.tether.Tether.desktop", "usr/share/applications/", "644"],
     ["../tether-gtk/data/icons/hicolor/scalable/apps/org.tether.Tether.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],

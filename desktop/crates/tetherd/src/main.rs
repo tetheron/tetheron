@@ -19,6 +19,8 @@ mod phone_audio;
 mod pipewire;
 mod ringtone;
 mod shell;
+mod webcam;
+mod webcam_setup;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -121,6 +123,8 @@ async fn main() -> anyhow::Result<()> {
     // adb for the enhanced tier (ADR-0016); AdbState is known before the
     // D-Bus objects appear.
     features.enhance_init().await;
+    // Likewise the state of the virtual camera (ADR-0019).
+    features.webcam_init().await;
 
     conn.object_server()
         .at(
@@ -158,6 +162,7 @@ async fn main() -> anyhow::Result<()> {
     }
 
     info!("shutting down");
+    features.webcam_shutdown();
     features.enhance_shutdown().await;
     core.shutdown();
     tokio::time::sleep(Duration::from_millis(300)).await;

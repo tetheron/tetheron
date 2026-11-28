@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
+use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 /// Bus name of the daemon (override with `TETHER_BUS_NAME` for debug instances).
 pub const BUS_NAME: &str = "org.tether.Daemon";
@@ -75,6 +75,18 @@ pub trait Daemon {
     fn start_adb_pairing(&self) -> zbus::Result<(String, String)>;
     fn pair_adb_with_code(&self, code: &str) -> zbus::Result<()>;
     fn cancel_adb_pairing(&self) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn webcam_setup_state(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn webcam_setup_detail(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn webcam_device(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn webcam_persistent(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn webcam_owner(&self) -> zbus::Result<String>;
+    fn set_up_webcam(&self, action: &str) -> zbus::Result<()>;
+    fn refresh_webcam_setup(&self) -> zbus::Result<()>;
     #[zbus(signal)]
     fn adb_pairing_changed(&self, stage: String, detail: String) -> zbus::Result<()>;
     fn generate_pairing_qr(&self) -> zbus::Result<String>;
@@ -268,6 +280,21 @@ pub trait Device {
     fn phone_audio_state(&self) -> zbus::Result<String>;
     #[zbus(property)]
     fn phone_audio_detail(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn webcam(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_webcam(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn webcam_state(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn webcam_detail(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn webcam_info(&self) -> zbus::Result<Dict>;
+    #[zbus(property)]
+    fn cameras(&self) -> zbus::Result<Vec<Dict>>;
+    #[zbus(property)]
+    fn webcam_settings(&self) -> zbus::Result<Dict>;
+    fn configure_webcam(&self, settings: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
     fn get_grants(&self) -> zbus::Result<Vec<(String, bool, String)>>;
     fn apply_grants(&self, items: &[&str]) -> zbus::Result<Vec<(String, bool, String)>>;
 

@@ -1,0 +1,146 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# tether-webcam-setup load|persist|remove
+#
+# Creates the v4l2loopback device Tether feeds with the phone's camera
+# (docs/adr/0019-phone-as-webcam.md). Run as root by tetherd through pkexec
+# (polkit action org.tether.webcam-setup); installed as
+# /usr/libexec/tether/tether-webcam-setup.
+#
+#   load     create the device now
+#   persist  load, and create it at every boot
+#   remove   delete the boot files (a loaded module stays until reboot)
+#
+# Takes exactly one of these words and nothing else. Running an action twice
+# is harmless. The last line of output says what happened ("ok: ..." or
+# "error: ..."); tetherd shows it to the user.
+
+set -u
+PATH=/usr/sbin:/usr/bin:/sbin:/bin
+export PATH
+LC_ALL=C
+export LC_ALL
+umask 022
+
+LABEL="Tether Phone Camera"
+MODPROBE_CONF=/etc/modprobe.d/tether-webcam.conf
+MODULES_CONF=/etc/modules-load.d/tether-webcam.conf
+SYSFS=/sys/devices/virtual/video4linux
+# First device number tried: high enough to stay clear of real cameras.
+FIRST_NR=42
+LAST_NR=63
+
+fail() {
+    echo "error: $*"
+    exit 1
+}
+
+[ $# -eq 1 ] || fail "usage: tether-webcam-setup load|persist|remove"
+case "$1" in
+    load|persist|remove) ACTION=$1 ;;
+    *) fail "usage: tether-webcam-setup load|persist|remove" ;;
+esac
+[ "$(id -u)" -eq 0 ] || fail "must run as root (through pkexec)"
+
+# Number of the loopback device with our label, if there is one.
+find_device() {
+    for dir in "$SYSFS"/video*; do
+        [ -r "$dir/name" ] || continue
+        if [ "$(cat "$dir/name")" = "$LABEL" ]; then
+            echo "${dir##*/video}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# The device may take a moment to show up after the module is in.
+wait_device() {
+    tries=0
+    while [ "$tries" -lt 20 ]; do
+        if find_device; then
+            return 0
+        fi
+        sleep 0.1
+        tries=$((tries + 1))
+    done
+    return 1
+}
+
+free_nr() {
+    nr=$FIRST_NR
+    while [ "$nr" -le "$LAST_NR" ]; do
+        if [ ! -e "/dev/video$nr" ] && [ ! -e "/sys/class/video4linux/video$nr" ]; then
+            echo "$nr"
+            return 0
+        fi
+        nr=$((nr + 1))
+    done
+    return 1
+}
+
+do_load() {
+    if nr=$(find_device); then
+        echo "ok: /dev/video$nr is already there"
+        return 0
+    fi
+    free=$(free_nr) || fail "no free video device number between $FIRST_NR and $LAST_NR"
+    if [ -d /sys/module/v4l2loopback ]; then
+        # Loaded by someone else (OBS, the user) without a device for us.
+        # v4l2loopback 0.13 and later can add one; 0.12 cannot.
+        if [ -e /dev/v4l2loopback ] && command -v v4l2loopback-ctl >/dev/null 2>&1; then
+            out=$(v4l2loopback-ctl add -n "$LABEL" -x 1 "/dev/video$free" 2>&1) ||
+                fail "$(printf '%s\n' "$out" | tail -n 1)"
+        else
+            fail "v4l2loopback is already loaded without a \"$LABEL\" device and this version cannot add one. Close the programs that use it, run \"sudo modprobe -r v4l2loopback\" and try again"
+        fi
+    else
+        out=$(modprobe v4l2loopback devices=1 "video_nr=$free" "card_label=$LABEL" exclusive_caps=1 2>&1) ||
+            fail "$(printf '%s\n' "$out" | tail -n 1)"
+    fi
+    nr=$(wait_device) || fail "v4l2loopback is loaded but the \"$LABEL\" device did not appear"
+    echo "ok: created /dev/video$nr"
+}
+
+# Write a file through a temporary one, so a half-written file never exists.
+write_file() {
+    target=$1
+    content=$2
+    tmp=$(mktemp "$target.XXXXXX" 2>/dev/null) || fail "cannot write $target"
+    printf '%s\n' "$content" >"$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$target" || {
+        rm -f "$tmp"
+        fail "cannot write $target"
+    }
+}
+
+do_persist() {
+    do_load
+    nr=$(find_device) || fail "the \"$LABEL\" device is missing"
+    # Options from another file would be merged with ours at boot, with a
+    # result nobody asked for. Leave that to whoever wrote them.
+    for file in /etc/modprobe.d/*.conf /run/modprobe.d/*.conf /usr/lib/modprobe.d/*.conf /lib/modprobe.d/*.conf; do
+        [ -f "$file" ] || continue
+        [ "$file" = "$MODPROBE_CONF" ] && continue
+        if grep -Eq '^[[:space:]]*options[[:space:]]+v4l2loopback([[:space:]]|$)' "$file"; then
+            fail "$file already sets options for v4l2loopback; add a device with card_label=\"$LABEL\" there instead"
+        fi
+    done
+    write_file "$MODPROBE_CONF" "# Written by tether-webcam-setup (Tether, phone as webcam). Remove with:
+#   tether-cli webcam-setup remove
+options v4l2loopback devices=1 video_nr=$nr card_label=\"$LABEL\" exclusive_caps=1"
+    write_file "$MODULES_CONF" "# Written by tether-webcam-setup (Tether, phone as webcam).
+v4l2loopback"
+    echo "ok: /dev/video$nr is created at every boot"
+}
+
+do_remove() {
+    rm -f "$MODPROBE_CONF" "$MODULES_CONF" || fail "cannot delete the boot files"
+    echo "ok: the virtual camera is no longer created at boot"
+}
+
+case "$ACTION" in
+    load) do_load ;;
+    persist) do_persist ;;
+    remove) do_remove ;;
+esac

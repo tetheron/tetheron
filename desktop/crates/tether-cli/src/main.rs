@@ -440,6 +440,24 @@ enum Cmd {
         /// `on` or `off` (omit to show the state).
         state: Option<String>,
     },
+    /// Phone as webcam: status | on | off | cameras | camera <front|back|id> |
+    /// rotate <0|90|180|270> | flip <on|off> | torch <on|off> | zoom <x>.
+    Webcam {
+        /// Device id or unique prefix.
+        id: String,
+        /// Action (default: status).
+        #[arg(default_value = "status")]
+        action: String,
+        /// Value for camera, rotate, flip, torch and zoom.
+        arg: Option<String>,
+    },
+    /// The PC's virtual camera: status | load | persist | remove (asks for an
+    /// administrator password).
+    WebcamSetup {
+        /// Action (default: status).
+        #[arg(default_value = "status")]
+        action: String,
+    },
     /// Open the phone's screen in a window (starts the Tether app).
     Mirror {
         /// Device id or unique prefix.
@@ -691,6 +709,10 @@ async fn main() -> anyhow::Result<()> {
         Cmd::Apps { id, system } => apps(&conn, &daemon, &id, system).await,
         Cmd::App { id, package } => app(&conn, &daemon, &id, &package).await,
         Cmd::PhoneAudio { id, state } => phone_audio(&conn, &daemon, &id, state.as_deref()).await,
+        Cmd::Webcam { id, action, arg } => {
+            webcam(&conn, &daemon, &id, &action, arg.as_deref()).await
+        }
+        Cmd::WebcamSetup { action } => webcam_setup(&daemon, &action).await,
     }
 }
 
@@ -2699,4 +2721,281 @@ async fn phone_audio(
         }
     );
     Ok(())
+}
+
+fn get_f64(n: &Dict, key: &str) -> f64 {
+    n.get(key)
+        .and_then(|v| f64::try_from(v).ok())
+        .unwrap_or(0.0)
+}
+
+/// The `ConfigureWebcam` entry for a `webcam <id> <action> <value>` command;
+/// `None` for an action that is not a setting.
+fn webcam_setting(
+    action: &str,
+    arg: Option<&str>,
+) -> anyhow::Result<Option<(&'static str, Value<'static>)>> {
+    let value = || arg.ok_or_else(|| anyhow!("`webcam <id> {action}` needs a value"));
+    Ok(Some(match action {
+        "camera" => {
+            let camera = value()?.trim().to_string();
+            if camera.is_empty() {
+                bail!("expected front, back or a camera id (see `webcam <id> cameras`)");
+            }
+            ("camera", Value::from(camera))
+        }
+        "rotate" | "rotation" => {
+            let v = value()?;
+            match v.trim().parse::<u32>() {
+                Ok(r) if [0, 90, 180, 270].contains(&r) => ("rotation", Value::from(r)),
+                _ => bail!("expected 0, 90, 180 or 270, got {v:?}"),
+            }
+        }
+        "flip" => ("flip", Value::from(parse_bool(value()?)?)),
+        "torch" => ("torch", Value::from(parse_bool(value()?)?)),
+        "zoom" => {
+            let v = value()?;
+            match v.trim().trim_end_matches(['x', 'X']).parse::<f64>() {
+                Ok(z) if z.is_finite() && z >= 1.0 => ("zoom", Value::from(z)),
+                _ => bail!("expected a zoom factor of 1.0 or more, got {v:?}"),
+            }
+        }
+        _ => return Ok(None),
+    }))
+}
+
+fn fmt_camera(c: &Dict) -> String {
+    let sizes = c
+        .get("sizes")
+        .and_then(|v| <Vec<(u32, u32)>>::try_from(v.clone()).ok())
+        .unwrap_or_default();
+    let fps = c
+        .get("fps")
+        .and_then(|v| <Vec<u32>>::try_from(v.clone()).ok())
+        .unwrap_or_default();
+    let max_zoom = get_f64(c, "max_zoom");
+    format!(
+        "{:<4} {:<9} sensor {:>3}°  {}  {} fps{}{}",
+        get_str(c, "id"),
+        get_str(c, "facing"),
+        get_u64(c, "sensor_orientation"),
+        if sizes.is_empty() {
+            "no sizes".to_string()
+        } else {
+            sizes
+                .iter()
+                .map(|(w, h)| format!("{w}x{h}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        },
+        fps.iter().map(u32::to_string).collect::<Vec<_>>().join("/"),
+        if max_zoom > 1.0 {
+            format!("  zoom up to {max_zoom}x")
+        } else {
+            String::new()
+        },
+        if get_bool(c, "torch") { "  torch" } else { "" }
+    )
+}
+
+async fn webcam_status(d: &DeviceProxy<'_>) -> anyhow::Result<()> {
+    let detail = d.webcam_detail().await?;
+    out!(
+        "webcam: {} ({}{})",
+        if d.webcam().await? { "on" } else { "off" },
+        d.webcam_state().await?,
+        if detail.is_empty() {
+            String::new()
+        } else {
+            format!(": {detail}")
+        }
+    );
+    let info = d.webcam_info().await?;
+    if !info.is_empty() {
+        out!(
+            "  streaming: camera {} ({}) {}x{} at {} fps -> {}x{} at {} fps, decoder {}",
+            get_str(&info, "camera"),
+            get_str(&info, "facing"),
+            get_u64(&info, "width"),
+            get_u64(&info, "height"),
+            get_u64(&info, "fps"),
+            get_u64(&info, "out_width"),
+            get_u64(&info, "out_height"),
+            get_u64(&info, "out_fps"),
+            get_str(&info, "decoder")
+        );
+    }
+    let s = d.webcam_settings().await?;
+    out!(
+        "  settings: camera {}, rotation {}, flip {}, torch {}, zoom {}",
+        get_str(&s, "camera"),
+        get_u64(&s, "rotation"),
+        if get_bool(&s, "flip") { "on" } else { "off" },
+        if get_bool(&s, "torch") { "on" } else { "off" },
+        get_f64(&s, "zoom")
+    );
+    Ok(())
+}
+
+async fn webcam(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    action: &str,
+    arg: Option<&str>,
+) -> anyhow::Result<()> {
+    let d = device(conn, daemon, id).await?;
+    match action {
+        "status" => {}
+        "on" | "off" => {
+            let on = action == "on";
+            d.set_webcam(on).await.map_err(|e| match e {
+                zbus::Error::FDO(f) if f.to_string().contains("busy") => {
+                    anyhow!("another phone is the webcam; switch it off there first")
+                }
+                other => into_anyhow(other),
+            })?;
+            // Starting the camera takes a moment; wait for a settled state.
+            for _ in 0..20 {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+                if d.webcam_state().await? != "starting" {
+                    break;
+                }
+            }
+            if on && daemon.webcam_setup_state().await? != "ready" {
+                out!("the virtual camera is not set up; see `tether-cli webcam-setup`");
+            }
+        }
+        "cameras" => {
+            let cameras = d.cameras().await?;
+            if cameras.is_empty() {
+                out!("no cameras known yet (the list is read when the enhanced tier is ready)");
+            }
+            for c in &cameras {
+                out!("{}", fmt_camera(c));
+            }
+            return Ok(());
+        }
+        other => match webcam_setting(other, arg)? {
+            Some((key, value)) => {
+                d.configure_webcam(HashMap::from([(key, value)]))
+                    .await
+                    .map_err(into_anyhow)?;
+                // A camera change restarts the capture.
+                tokio::time::sleep(Duration::from_millis(300)).await;
+            }
+            None => bail!(
+                "unknown webcam action {other:?} (status, on, off, cameras, camera, rotate, flip, torch, zoom)"
+            ),
+        },
+    }
+    webcam_status(&d).await
+}
+
+async fn webcam_setup(daemon: &DaemonProxy<'_>, action: &str) -> anyhow::Result<()> {
+    match action {
+        // Look again: the package may have been installed since the daemon started.
+        "status" => daemon.refresh_webcam_setup().await.map_err(into_anyhow)?,
+        "load" | "persist" | "remove" => {
+            out!("asking for permission to set up the virtual camera…");
+            daemon.set_up_webcam(action).await.map_err(into_anyhow)?;
+        }
+        other => bail!("unknown action {other:?} (status, load, persist, remove)"),
+    }
+    let state = daemon.webcam_setup_state().await?;
+    let detail = daemon.webcam_setup_detail().await?;
+    let device = daemon.webcam_device().await?;
+    out!(
+        "virtual camera: {state}{}{}",
+        if device.is_empty() {
+            String::new()
+        } else {
+            format!(" ({device})")
+        },
+        if detail.is_empty() {
+            String::new()
+        } else {
+            format!(": {detail}")
+        }
+    );
+    out!(
+        "  created at every boot: {}",
+        if daemon.webcam_persistent().await? {
+            "yes"
+        } else {
+            "no"
+        }
+    );
+    let owner = daemon.webcam_owner().await?;
+    if !owner.is_empty() {
+        out!("  used by: {}", &owner[..owner.len().min(12)]);
+    }
+    match state.as_str() {
+        "not_loaded" | "no_device" => {
+            out!("  next: `tether-cli webcam-setup load` (or `persist` to keep it across reboots)")
+        }
+        "ready" if owner.is_empty() => out!("  next: `tether-cli webcam <id> on`"),
+        _ => {}
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn webcam_settings_from_the_command_line() {
+        let key = |action: &str, arg: &str| webcam_setting(action, Some(arg)).unwrap().unwrap();
+        assert_eq!(
+            key("camera", "front"),
+            ("camera", Value::from("front".to_string()))
+        );
+        assert_eq!(
+            key("camera", " 2 "),
+            ("camera", Value::from("2".to_string()))
+        );
+        assert_eq!(key("rotate", "270"), ("rotation", Value::from(270u32)));
+        assert_eq!(key("rotation", "0"), ("rotation", Value::from(0u32)));
+        assert_eq!(key("flip", "on"), ("flip", Value::from(true)));
+        assert_eq!(key("torch", "off"), ("torch", Value::from(false)));
+        assert_eq!(key("zoom", "2.5"), ("zoom", Value::from(2.5f64)));
+        assert_eq!(key("zoom", "2x"), ("zoom", Value::from(2.0f64)));
+        // Actions that are not settings.
+        assert!(webcam_setting("status", None).unwrap().is_none());
+        assert!(webcam_setting("explode", Some("now")).unwrap().is_none());
+        // Missing or bad values.
+        assert!(webcam_setting("camera", None).is_err());
+        assert!(webcam_setting("camera", Some(" ")).is_err());
+        assert!(webcam_setting("rotate", Some("45")).is_err());
+        assert!(webcam_setting("rotate", Some("left")).is_err());
+        assert!(webcam_setting("flip", Some("maybe")).is_err());
+        assert!(webcam_setting("zoom", Some("0.5")).is_err());
+        assert!(webcam_setting("zoom", Some("inf")).is_err());
+        assert!(webcam_setting("zoom", None).is_err());
+    }
+
+    #[test]
+    fn camera_lines() {
+        let mut c = Dict::new();
+        let mut put = |k: &str, v: Value<'_>| {
+            c.insert(k.to_string(), v.try_into().unwrap());
+        };
+        put("id", Value::from("0"));
+        put("facing", Value::from("back"));
+        put("sensor_orientation", Value::from(90u32));
+        put("sizes", Value::from(vec![(1920u32, 1080u32), (1280, 720)]));
+        put("fps", Value::from(vec![15u32, 30]));
+        put("torch", Value::from(true));
+        put("max_zoom", Value::from(8.0f64));
+        let line = fmt_camera(&c);
+        assert!(line.starts_with("0    back"), "{line}");
+        assert!(line.contains("1920x1080 1280x720"), "{line}");
+        assert!(
+            line.contains("15/30 fps") && line.contains("zoom up to 8x"),
+            "{line}"
+        );
+        assert!(line.ends_with("torch"), "{line}");
+        assert!(fmt_camera(&Dict::new()).contains("no sizes"));
+    }
 }
