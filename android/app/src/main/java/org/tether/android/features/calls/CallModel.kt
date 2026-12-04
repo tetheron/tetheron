@@ -93,7 +93,7 @@ object CallMapping {
 
 /**
  * Assigns stable ids to calls across source updates and emits each ended call exactly once
- * (docs/protocol.md "Call state": an ENDED call appears once, then vanishes).
+ * (docs/reference/protocol.md "Call state": an ENDED call appears once, then vanishes).
  *
  * Usage per push: [update] with the source's current calls, read [snapshot], send it, then
  * [commit] so the ENDED entries that were just sent are dropped. Thread-safe; the push path
@@ -166,7 +166,7 @@ object CallStatePolicy {
  * Fallback call model for one subscription, driven by `TelephonyCallback.CallStateListener`
  * (aggregate IDLE / RINGING / OFFHOOK) plus numbers from `ACTION_PHONE_STATE_CHANGED`.
  *
- * Limits (documented in docs/protocol.md): an outgoing call is reported ACTIVE from OFFHOOK
+ * Limits (documented in docs/reference/protocol.md): an outgoing call is reported ACTIVE from OFFHOOK
  * because the radio's "answered" moment is not visible to normal apps; a waiting call that
  * leaves RINGING while another call is up is assumed answered (the other one is put on HOLD).
  */

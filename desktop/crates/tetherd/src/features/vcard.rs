@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Minimal vCard 3.0 parser for the fields the phone exports
-//! (docs/protocol.md "Contacts"): `FN`, `N`, `TEL;TYPE=…`, `EMAIL`,
+//! (docs/reference/protocol.md "Contacts"): `FN`, `N`, `TEL;TYPE=…`, `EMAIL`,
 //! `PHOTO;ENCODING=b;TYPE=JPEG`, `X-TETHER-STARRED`.
 
 use base64::Engine;

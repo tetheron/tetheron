@@ -38,7 +38,7 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Messages sync (docs/protocol.md "Messages", ADR-0011). The desktop drives the sync;
+ * Messages sync (docs/reference/protocol.md "Messages", ADR-0011). The desktop drives the sync;
  * the phone answers requests, pushes `MessageEvent` from a provider observer, sends SMS
  * (one recipient, no attachments) or MMS (anything else), and serves attachment streams.
  */

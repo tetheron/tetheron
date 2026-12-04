@@ -55,7 +55,7 @@ findings that constrain the design:
   separate connections for control and each media stream. Every connection
   authenticates with a one-time token that the daemon writes to the helper's
   **stdin** (never argv, which `ps` shows).
-- **State**: `EnhancedState` per device (`docs/dbus-api.md`). When Wireless
+- **State**: `EnhancedState` per device (`docs/reference/dbus-api.md`). When Wireless
   debugging is off and the app holds `WRITE_SECURE_SETTINGS` (one of the
   grants), the daemon asks the app to switch it back on (`AdbWifiRequest`).
 
@@ -65,7 +65,7 @@ The private server carries Wi-Fi connections only. A USB-attached phone is
 reached through the user's default adb server and key, which the daemon
 starts only when a phone is linked or `SetUpEnhanced()` is called. The stored
 serial is the hardware serial, because Wi-Fi transport serials change with
-the port. Details: `docs/dbus-api.md` "Implementation notes and deviations
+the port. Details: `docs/reference/dbus-api.md` "Implementation notes and deviations
 (M4.1)".
 
 ## Consequences

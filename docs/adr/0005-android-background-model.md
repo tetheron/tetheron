@@ -56,7 +56,7 @@ ships as a system app.
 ## Decision
 
 - **`TetherService`** is a foreground service of type **`connectedDevice`** with a
-  persistent, low-importance notification ("Connected to <PC>"). `START_STICKY`,
+  persistent, low-importance notification (`Connected to <PC>`). `START_STICKY`,
   restarted on `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`; reconnect driven by
   `ConnectivityManager.NetworkCallback` and the session's backoff.
 - **CDM self-managed association** is created right after the first successful
@@ -93,7 +93,7 @@ ships as a system app.
 
 - Onboarding is long: notifications permission, notification access (+ restricted
   settings), battery exemption, CDM dialog, OEM step. Mitigation: a step-by-step
-  wizard with status checks, and `docs/onboarding-android.md`.
+  wizard with status checks, and `docs/how-to/set-up-android-permissions.md`.
 - The persistent notification is visible forever. Mitigation: minimal importance,
   no sound, user can hide the channel (Android then shows a generic "running in
   background" summary).

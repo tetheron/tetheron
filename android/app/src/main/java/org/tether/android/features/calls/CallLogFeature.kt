@@ -28,7 +28,7 @@ import org.tether.proto.v1.Envelope
 import java.io.IOException
 
 /**
- * Call history (docs/protocol.md "Call log"): answers `CallLogRequest` with one `CallLog`
+ * Call history (docs/reference/protocol.md "Call log"): answers `CallLogRequest` with one `CallLog`
  * page and pushes `CallLogChanged{added}` from a provider observer, at most once per 2 s.
  */
 class CallLogFeature(

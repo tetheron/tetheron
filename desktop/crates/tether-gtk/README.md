@@ -11,7 +11,7 @@ enhanced tier: a set-up wizard for the developer connection and a window that
 shows and controls the phone's screen, and (Milestone 4.2) an Apps tab that
 opens phone apps in their own resizable windows, "Pin to desktop" launcher
 entries and a switch that plays the phone's audio on the PC. It talks **only** to the daemon over the
-session D-Bus API in [`docs/dbus-api.md`](../../../docs/dbus-api.md); it has no
+session D-Bus API in [`docs/reference/dbus-api.md`](../../../docs/reference/dbus-api.md); it has no
 dependency on `tether-core` (it uses `tether-proto` for the mirror connection's
 `MirrorMeta` and `InputEvent` messages).
 
@@ -155,7 +155,7 @@ crates/tether-gtk/
 ## Architecture notes
 
 * **Backend trait.** Everything the UI needs is the `Backend` trait in
-  `backend/mod.rs`, mirroring `docs/dbus-api.md` method-for-method. State
+  `backend/mod.rs`, mirroring `docs/reference/dbus-api.md` method-for-method. State
   changes arrive as `BackendEvent`s over an `async_channel`; the application
   consumes them on the GLib main context and updates GObject models that the
   widgets bind to. `DbusBackend` and `MockBackend` are the two implementations.

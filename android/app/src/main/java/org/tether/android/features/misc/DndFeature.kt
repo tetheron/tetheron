@@ -18,7 +18,7 @@ import org.tether.proto.v1.Envelope
 import java.io.IOException
 
 /**
- * Do-not-disturb mirror (docs/protocol.md "DND, ring, connectivity"): `DndState` on
+ * Do-not-disturb mirror (docs/reference/protocol.md "DND, ring, connectivity"): `DndState` on
  * connect/change; `SetDnd` applied only with notification-policy access, otherwise the
  * current state is re-pushed.
  */

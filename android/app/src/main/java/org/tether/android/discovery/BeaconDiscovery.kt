@@ -23,7 +23,7 @@ import java.net.NetworkInterface
 import java.net.SocketException
 
 /**
- * UDP beacon per docs/protocol.md "Discovery": listen on 0.0.0.0:7360 for `Beacon`
+ * UDP beacon per docs/reference/protocol.md "Discovery": listen on 0.0.0.0:7360 for `Beacon`
  * datagrams (holding a multicast lock so the Wi-Fi driver delivers broadcasts) and,
  * while the app is in the foreground, broadcast our own beacon every 5 s.
  */

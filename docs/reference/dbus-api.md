@@ -19,7 +19,7 @@ Methods
 - `ListDevices() -> (ao paths)` — all known devices (paired, connected or merely discovered).
 - `StartDiscovery()`, `StopDiscovery()` — browsing is always on while the daemon runs; these are hints to burst beacons.
 - `AddManualAddress(s address)` — `host` or `host:port`; dials immediately and remembers the address.
-- `GeneratePairingQr() -> (s uri)` — returns `tether://pair?...` valid 5 minutes (see docs/protocol.md). Calling again invalidates the previous one.
+- `GeneratePairingQr() -> (s uri)` — returns `tether://pair?...` valid 5 minutes (see docs/reference/protocol.md). Calling again invalidates the previous one.
 - `CancelPairingQr()`
 
 Signals
@@ -255,7 +255,7 @@ Media item dict: `id s`, `name s`, `mime s`, `date_ms t`, `size t`, `width u`, `
 ## Milestone 4 additions (enhanced tier)
 
 Design: ADR-0016 (adb), ADR-0017 (helper), ADR-0018 (media). Wire protocol:
-`docs/protocol.md` "Enhanced tier".
+`docs/reference/protocol.md` "Enhanced tier".
 
 ### `org.tether.Daemon1`
 
@@ -339,7 +339,7 @@ Implementation notes (M4.2, `tetherd`):
   the helper becomes ready again. With `auto` the daemon picks the source
   from the abilities. Pipeline: `appsrc ! opusdec ! audioconvert !
   audioresample ! pulsesink` (40 ms buffer; `pipewiresink`, then
-  `autoaudiosink` as fallbacks), stream named "Tether: <phone name>".
+  `autoaudiosink` as fallbacks), stream named `Tether: <phone name>`.
 - **CLI.** `apps <id> [--system]`; `app` and `mirror` start the `tether`
   binary next to `tether-cli` if there is one, else the one on `PATH`
   (`TETHER_APP` overrides).
@@ -572,7 +572,7 @@ differ from the text above, this section wins.
   connected`; with `CallAudioOnPc` the daemon sends `ROUTE bluetooth` once per
   call by itself when the phone did not pick the PC. If the phone refuses
   (`route_unsupported`: its in-call service is not bound, see
-  docs/testing-m3.md), `phone` is still carried out from the PC by closing the
+  docs/contributing/checklists/milestone-3.md), `phone` is still carried out from the PC by closing the
   SCO link (the phone card is switched off for a moment, then back), while
   `speaker` and `pc` fail with `CallCommandFailed` and a readable reason: the
   PC cannot open the SCO link itself.

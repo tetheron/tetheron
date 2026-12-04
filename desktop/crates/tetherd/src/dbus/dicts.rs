@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `a{sv}` builders for the Milestone 2 D-Bus shapes (docs/dbus-api.md).
+//! `a{sv}` builders for the Milestone 2 D-Bus shapes (docs/reference/dbus-api.md).
 
 use std::collections::HashMap;
 
@@ -201,7 +201,7 @@ pub fn call_log_type_str(v: i32) -> &'static str {
     }
 }
 
-/// Call dict (docs/dbus-api.md "Milestone 3 additions"); name and photo
+/// Call dict (docs/reference/dbus-api.md "Milestone 3 additions"); name and photo
 /// resolved by the caller.
 pub fn call_dict(c: &pb::Call, display_name: &str, photo_path: &str, audio_on_pc: bool) -> Dict {
     let mut m = Dict::new();

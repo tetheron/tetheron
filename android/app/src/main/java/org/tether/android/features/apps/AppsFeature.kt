@@ -27,7 +27,7 @@ import org.tether.proto.v1.Envelope
 import java.io.IOException
 
 /**
- * App list for app streaming (docs/protocol.md "App streaming and phone audio", capability
+ * App list for app streaming (docs/reference/protocol.md "App streaming and phone audio", capability
  * `apps`): `AppListRequest` → `AppList` with every app that has a launcher activity, its
  * label and its icon as a PNG blob; `AppListChanged` when a package is added, removed or
  * replaced. Lives in the normal app because labels and icons need a real context;

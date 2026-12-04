@@ -27,7 +27,7 @@ import org.tether.proto.v1.Envelope
 import java.io.IOException
 
 /**
- * Contacts sync (docs/protocol.md "Contacts"): `ContactsRequest{known}` → one or more
+ * Contacts sync (docs/reference/protocol.md "Contacts"): `ContactsRequest{known}` → one or more
  * `ContactsDelta` frames ≤ 2 MiB, `complete = true` and `deleted` on the last;
  * `ContactsChanged` pushed on provider change, throttled to one per 5 s.
  */

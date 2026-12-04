@@ -26,7 +26,7 @@ const MAX_IN_FLIGHT: usize = 3;
 const PAGE_LIMIT: u32 = 200;
 /// A page request that gets no answer is dropped after this long.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// `SendMessage` without a result fails after this long (docs/protocol.md).
+/// `SendMessage` without a result fails after this long (docs/reference/protocol.md).
 const SEND_TIMEOUT: Duration = Duration::from_secs(60);
 /// `kv` key holding the time of the last `ConversationList`.
 const LAST_SYNC_KEY: &str = "messages.last_sync_ms";

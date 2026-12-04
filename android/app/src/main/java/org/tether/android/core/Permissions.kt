@@ -24,7 +24,7 @@ object Permissions {
     val PHONE_STATE = arrayOf(Manifest.permission.READ_PHONE_STATE)
     val PHOTOS = arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)
 
-    /** Milestone 3 calls (docs/protocol.md "Calls"): state + control, numbers/history, dialling. */
+    /** Milestone 3 calls (docs/reference/protocol.md "Calls"): state + control, numbers/history, dialling. */
     val CALLS = arrayOf(
         Manifest.permission.READ_PHONE_STATE,
         Manifest.permission.ANSWER_PHONE_CALLS,

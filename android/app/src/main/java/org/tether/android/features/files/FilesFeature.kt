@@ -39,7 +39,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * File transfer in both directions (docs/protocol.md "Files"). Incoming offers are
+ * File transfer in both directions (docs/reference/protocol.md "Files"). Incoming offers are
  * auto-accepted (setting) or asked about via a notification; files land in
  * `Downloads/Tether/` through MediaStore. Outgoing transfers come from the share sheet
  * or the SAF picker and run on the app scope with a progress notification.

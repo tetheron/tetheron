@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Secondary streams (ADR-0014, docs/protocol.md "Secondary streams").
+//! Secondary streams (ADR-0014, docs/reference/protocol.md "Secondary streams").
 //!
 //! Bulk bytes travel on their own TLS connection: the side that has the bytes
 //! dials, sends one `StreamOpen` frame (no `Hello`), writes exactly `size`
@@ -935,7 +935,7 @@ mod tests {
 
     #[test]
     fn stream_open_test_vector() {
-        // docs/protocol.md "Test vectors (M2)".
+        // docs/reference/protocol.md "Test vectors (M2)".
         use prost::Message;
         let env = envelope(
             1,

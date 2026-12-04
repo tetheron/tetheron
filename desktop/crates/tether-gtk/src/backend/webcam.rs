@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Typed forms of the Milestone 4.3 D-Bus surface ("M4.3 members" in
-//! `docs/dbus-api.md`, ADR-0019): the machine's virtual camera device
+//! `docs/reference/dbus-api.md`, ADR-0019): the machine's virtual camera device
 //! (`Daemon1.WebcamSetup*`), the per-phone webcam switch, its cameras and
 //! settings, plus the pure helpers around them (wording, camera choice,
 //! what the set-up dialog offers). GTK-free so it can be unit tested.

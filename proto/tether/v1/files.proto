@@ -5,7 +5,7 @@ package tether.v1;
 option java_package = "org.tether.proto.v1";
 option java_multiple_files = true;
 
-// File transfer in both directions (Milestone 2). See docs/protocol.md
+// File transfer in both directions (Milestone 2). See docs/reference/protocol.md
 // "Secondary streams" for how bytes move after the offer is accepted.
 
 message FileMeta {

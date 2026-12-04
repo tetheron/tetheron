@@ -396,7 +396,7 @@ returns `02:00:00:00:00:00` to apps, so the phone instead reports the empty
 string and the desktop matches the phone by **name** among BlueZ devices and,
 once bonded, by `bonded_to_peer` (the phone checks its bonded devices for the
 desktop's `mac`, which it can see). The desktop drives pairing: it sends
-`BtRequest{PAIR}` (the phone shows "Pair with <PC> over Bluetooth" guidance and
+`BtRequest{PAIR}` (the phone shows "Pair with &lt;PC&gt; over Bluetooth" guidance and
 makes itself discoverable via `ACTION_REQUEST_DISCOVERABLE` if needed), then
 discovers and pairs through BlueZ with numeric comparison shown on both sides.
 After bonding the desktop sends `BtRequest{CONNECT}` or connects HFP itself.

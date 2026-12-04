@@ -111,7 +111,7 @@ class FramingTest {
         assertEquals(true, Protocol.isAllowedUnpaired(Envelope(seq = 1, pair_request = org.tether.proto.v1.PairRequest())))
         assertEquals(true, Protocol.isAllowedUnpaired(Envelope(seq = 1, pair_reject = org.tether.proto.v1.PairReject(reason = "user"))))
         assertEquals(false, Protocol.isAllowedUnpaired(Envelope(seq = 1, battery = Battery())))
-        // Unpair is allowed on unpaired sessions (docs/protocol.md verification rule 3, "Stale trust").
+        // Unpair is allowed on unpaired sessions (docs/reference/protocol.md verification rule 3, "Stale trust").
         assertEquals(true, Protocol.isAllowedUnpaired(Envelope(seq = 1, unpair = org.tether.proto.v1.Unpair())))
         assertEquals(false, Protocol.isAllowedUnpaired(Envelope(seq = 1, disconnect = org.tether.proto.v1.Disconnect(reason = "user"))))
         assertEquals(false, Protocol.isAllowedUnpaired(Envelope(seq = 1, blob_request = org.tether.proto.v1.BlobRequest(hash = "a"))))

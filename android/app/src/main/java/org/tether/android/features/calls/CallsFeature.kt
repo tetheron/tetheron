@@ -51,7 +51,7 @@ import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 
 /**
- * Calls (docs/protocol.md "Calls", ADR-0015): pushes `CallState` (full list, ≤ 1 per 200 ms,
+ * Calls (docs/reference/protocol.md "Calls", ADR-0015): pushes `CallState` (full list, ≤ 1 per 200 ms,
  * ENDED once) and executes `CallCommand`s, always answering `CallCommandResult`.
  *
  * Source of truth: the companion [TetherInCallService] when Telecom binds it, otherwise

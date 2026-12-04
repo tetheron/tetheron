@@ -7,7 +7,7 @@ import org.tether.android.core.Settings
 import org.tether.proto.v1.DeviceKind
 import org.tether.proto.v1.Envelope
 
-/** Constants from docs/protocol.md shared across the transport. */
+/** Constants from docs/reference/protocol.md shared across the transport. */
 object Protocol {
     const val PORT = 7360
     const val VERSION = 1
@@ -22,7 +22,7 @@ object Protocol {
     const val RECONNECT_MIN_MS = 1_000L
     const val RECONNECT_MAX_MS = 60_000L
 
-    // Secondary streams (docs/protocol.md "Secondary streams", ADR-0014).
+    // Secondary streams (docs/reference/protocol.md "Secondary streams", ADR-0014).
     const val STREAM_ORPHAN_HOLD_MS = 10_000L
     const val STREAMS_PER_PEER = 4
     const val PROGRESS_INTERVAL_MS = 500L
@@ -36,7 +36,7 @@ object Protocol {
     )
 
     /**
-     * Capabilities announced in `Hello`, computed per connection (docs/protocol.md
+     * Capabilities announced in `Hello`, computed per connection (docs/reference/protocol.md
      * "Capabilities": a capability is advertised only while the permission behind it is
      * held and the user has the feature switched on).
      */
@@ -57,20 +57,20 @@ object Protocol {
         if (settings?.clipboardEnabled != false) add("clipboard")
         add("files")
         if (settings?.syncPhotos != false && Permissions.photos(context)) add("photos")
-        // Milestone 3 (docs/protocol.md "Calls", ADR-0015).
+        // Milestone 3 (docs/reference/protocol.md "Calls", ADR-0015).
         if (settings?.syncCalls != false && Permissions.calls(context)) {
             add("calls")
             if (Permissions.callPhone(context)) add("calls.dial")
         }
         if (settings?.syncCallLog != false && Permissions.callLog(context)) add("calllog")
         if (settings?.bluetoothEnabled != false && Permissions.bluetooth(context)) add("bluetooth")
-        // Milestone 4 (docs/protocol.md "Enhanced tier"): AdbLink, AdbWifiState, AdbWifiRequest.
+        // Milestone 4 (docs/reference/protocol.md "Enhanced tier"): AdbLink, AdbWifiState, AdbWifiRequest.
         add("enhance")
         // Milestone 4.2: launchable apps for app streaming (icons travel as blobs).
         add("apps")
     }
 
-    /** Throttles from docs/protocol.md "Calls". */
+    /** Throttles from docs/reference/protocol.md "Calls". */
     const val CALL_STATE_MIN_INTERVAL_MS = 200L
     const val CALL_LOG_PUSH_INTERVAL_MS = 2_000L
     const val CALL_LOG_MAX_PAGE = 500
@@ -80,7 +80,7 @@ object Protocol {
     /** Peer-supplied request/transfer ids that end up in file names must be plain tokens. */
     fun isValidRefId(id: String): Boolean = REF_ID.matches(id)
 
-    /** Messages an unpaired session may carry (docs/protocol.md, verification rule 3). */
+    /** Messages an unpaired session may carry (docs/reference/protocol.md, verification rule 3). */
     fun isAllowedUnpaired(env: Envelope): Boolean =
         env.hello != null || env.ping != null || env.pong != null ||
             env.pair_request != null || env.pair_response != null ||

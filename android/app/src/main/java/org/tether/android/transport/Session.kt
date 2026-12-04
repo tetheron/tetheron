@@ -55,7 +55,7 @@ interface SessionHandler {
 }
 
 /**
- * State machine for one connection (docs/protocol.md "Transport" + "Session flow").
+ * State machine for one connection (docs/reference/protocol.md "Transport" + "Session flow").
  * Hello both ways, `device_id == fingerprint`, `protocol_version == 1`, unpaired
  * restrictions, Ping every 15 s when idle, drop after 45 s of silence (implemented as
  * the socket read timeout).

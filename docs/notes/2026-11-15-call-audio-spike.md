@@ -4,7 +4,7 @@ Field notes from getting Milestone 3 call audio working end to end on the
 author's hardware. Read this before touching `tetherd`'s `features/audio.rs`,
 `pipewire.rs` or the phone's `TetherInCallService`. Decisions are in
 ADR-0015 (with its 2026-11-15 amendment); the D-Bus behaviour is in
-`docs/dbus-api.md` ("Call audio", "Echo cancellation", "`SetCallAudio`").
+`docs/reference/dbus-api.md` ("Call audio", "Echo cancellation", "`SetCallAudio`").
 
 ## Setup this was learned on
 

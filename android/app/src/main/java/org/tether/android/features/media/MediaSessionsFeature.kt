@@ -35,7 +35,7 @@ import org.tether.proto.v1.MediaSessions
 import java.io.IOException
 
 /**
- * Mirrors active media sessions (docs/protocol.md "Media sessions and volume") via
+ * Mirrors active media sessions (docs/reference/protocol.md "Media sessions and volume") via
  * [MediaSessionManager] with the notification listener's component as the key. Pushes
  * `MediaSessions` on connect and on change (throttled to 2/s); album art goes through
  * the [BlobStore] and is fetched with `BlobRequest`.

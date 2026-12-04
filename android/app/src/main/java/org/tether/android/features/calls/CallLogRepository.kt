@@ -8,7 +8,7 @@ import org.tether.proto.v1.CallLogEntry
 import org.tether.proto.v1.CallLogType
 
 /**
- * Reads `CallLog.Calls` (docs/protocol.md "Call log"). Newest first; `before_ms` inclusive.
+ * Reads `CallLog.Calls` (docs/reference/protocol.md "Call log"). Newest first; `before_ms` inclusive.
  * Names come from the provider's cached name, else a contact lookup. Blocking; call on
  * Dispatchers.IO. A revoked READ_CALL_LOG yields an empty page, never an exception.
  */

@@ -22,7 +22,7 @@ originals (phone → desktop), from a few KiB to several GiB. Options:
 
 ## Decision
 
-Option 2, as specified in `docs/protocol.md` "Secondary streams": the side that
+Option 2, as specified in `docs/reference/protocol.md` "Secondary streams": the side that
 has the bytes dials, sends one `Envelope{StreamOpen}` (no `Hello`), then exactly
 `size` raw bytes and half-closes. The receiver verifies the peer is paired, maps
 `(peer, ref_id, index)` to a pending request (waiting up to 10 s for the control

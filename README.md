@@ -2,25 +2,43 @@
 
 **A clean-room Phone Link for Linux.** Tether connects an Android phone to a
 Debian/Ubuntu-family desktop over your own network: notifications with actions
-and replies, SMS/MMS messages, contacts, photos, files both ways, media controls
-with desktop media keys, two-way clipboard sync, Do Not Disturb, find my phone
-and battery in the tray. Calls over Bluetooth and, with `adb`, the Samsung-tier
-features of screen mirroring and app streaming on any phone are next. No
+and replies, SMS/MMS messages, contacts, calls with audio on the PC, photos,
+files both ways, media controls with desktop media keys, two-way clipboard
+sync, Do Not Disturb, find my phone and battery in the tray. With a one-time
+`adb` set-up it also shows the phone screen in a window, opens phone apps in
+their own windows and plays the phone's audio on the PC, on any phone. No
 account, no cloud, pinned certificates, GPL.
+
+![The Tether desktop app showing a connected phone: status, now playing, calls and phone screen](docs/images/desktop/overview.png)
 
 Two products in one repository:
 
 - **Tether for Android** (`android/`): Kotlin + Jetpack Compose, Android 14+
-  (`minSdk 34`), sideloaded or via our F-Droid repository.
+  (`minSdk 34`), installed from the releases page. It is not on Google Play
+  and will not be.
 - **Tether for Linux** (`desktop/`): Rust daemon `tetherd`, GTK4/libadwaita app
   `tether`, and `tether-cli`, shipped as one `.deb`.
 
-Status: **0.4.1 released** (Milestone 4, parts 1 and 2: phone screen, app windows and phone audio through adb), see the
+Status: **0.4.1 released**, see the
 [releases page](https://github.com/Manas-salian/tether/releases) and
-[`CHANGELOG.md`](CHANGELOG.md). Phone as webcam (Milestone 4.3) is built and ships with the next release. See
-[`docs/roadmap.md`](docs/roadmap.md) for the plan and
-[`docs/feature-parity.md`](docs/feature-parity.md) for where every Phone Link
-feature stands.
+[`CHANGELOG.md`](CHANGELOG.md). Phone as webcam is built and ships with the
+next release. The [roadmap](docs/roadmap.md) has the plan, and
+[Features and Phone Link parity](docs/reference/feature-parity.md) shows where
+every Phone Link feature stands.
+
+## Documentation
+
+The documentation lives in [`docs/`](docs/SUMMARY.md) and is published as a
+website at <https://manas-salian.github.io/tether/>. It is organised by what
+you need:
+
+| You want to | Start here |
+|---|---|
+| Get Tether working for the first time | [Tutorial: connect your phone for the first time](docs/tutorials/first-connection.md) |
+| Do one particular thing | [How-to guides](docs/how-to/index.md): install, pair, messages, files, calls, screen mirroring, webcam, troubleshooting |
+| Look something up | [Reference](docs/reference/index.md): command line, configuration, permissions, D-Bus API, wire protocol |
+| Understand how and why it works | [Explanation](docs/explanation/index.md): architecture, security model, privilege tiers, and the [decision records](docs/adr/README.md) |
+| Work on Tether | [Contributor guide](docs/contributing/index.md) |
 
 ## Features at a glance
 
@@ -38,123 +56,79 @@ feature stands.
 | Reach | same LAN (or VPN/mesh via manual address) | self-hosted relay (M5) |
 
 Every feature declares a **tier**: *normal* works on any phone; *enhanced* needs
-one-time adb set-up (see [ADR-0007](docs/adr/0007-privilege-tiers.md)).
-
-## Architecture
-
-```
-  Android phone                                     Linux desktop
- +------------------------------+                  +-----------------------------------------+
- | Tether app (Kotlin/Compose)  |                  |  tetherd  (Rust, systemd --user service) |
- |  NotificationListenerService |   TLS 1.3 / TCP  |   identity + pinning   discovery (Avahi) |
- |  TetherService (FGS          |<================>|   sessions + features: notifications,    |
- |   connectedDevice)           |   port 7360      |   messages, contacts, media, files,      |
- |  SMS/MMS, contacts, media,   |   protobuf       |   photos, clipboard   pairing (SAS/QR)   |
- |  MediaStore, clipboard       |   Envelope +     |   SQLite cache per device, MPRIS player  |
- |  NsdManager + UDP beacon     |   bulk streams   |         |  D-Bus org.tether.Daemon       |
- |                              |                  |         v                                |
- |  AndroidKeyStore P-256 key   |                  |  +------------+  +-----------+           |
- +------------------------------+                  |  | tether     |  | tether-cli|           |
-            ^                                      |  | GTK4/adw   |  +-----------+           |
-            | adb (enhanced tier, M4)              |  | tray (SNI) |  org.freedesktop.        |
-            v                                      |  +------------+  Notifications           |
- +------------------------------+                  +-----------------------------------------+
- | org.tether.shell.Main        |  one-time token
- | (same APK, runs as `shell`)  |<------------------- launched by tetherd over adb
- +------------------------------+
-```
-
-The wire protocol is `proto/tether/v1/*.proto` (single source of truth for both
-sides) framed as length-prefixed protobuf over mutually authenticated TLS 1.3,
-with bulk data (files, photos, MMS attachments) on secondary TLS connections;
-see [`docs/protocol.md`](docs/protocol.md). The daemon keeps a SQLite cache per
-phone (messages, contacts, photo index) under `~/.local/share/tether/devices/`. The daemon's D-Bus contract is in
-[`docs/dbus-api.md`](docs/dbus-api.md). Design decisions are recorded as ADRs in
-[`docs/adr/`](docs/adr/README.md).
+one-time adb set-up (see [ADR-0007](docs/adr/0007-privilege-tiers.md) and
+[About privilege tiers and adb](docs/explanation/privilege-tiers.md)).
 
 ## Install
 
-### Linux (Ubuntu 24.04+, Linux Mint 22+, Debian 13+)
+The short version; the guides have the detail and the troubleshooting.
 
-Download `tether_<version>_amd64.deb` from the
-[releases page](https://github.com/Manas-salian/tether/releases) (an apt
-repository will follow; see `desktop/packaging/README.md`), then:
+**Linux** (Ubuntu 24.04+, Linux Mint 22+, Debian 13+). Download
+`tether_<version>-1_amd64.deb` from the
+[releases page](https://github.com/Manas-salian/tether/releases), then:
 
 ```sh
-sudo apt install ./tether_<version>_amd64.deb
+sudo apt install ./tether_<version>-1_amd64.deb
 systemctl --user daemon-reload && systemctl --user enable --now tetherd.service
-sudo ufw allow Tether        # only if ufw is enabled; mDNS: sudo ufw allow mdns
+sudo ufw allow Tether        # only if ufw is enabled
 tether                       # opens the app; or: tether-cli devices
 ```
 
-The package depends on `avahi-daemon` (discovery) and `adb` (enhanced tier). The
-daemon runs as a systemd user service and is also started on demand over D-Bus.
-GNOME users need an AppIndicator extension for the tray icon; notifications work
-regardless. Enable "Start Tether in background at login" in the app's preferences so the tray and
-clipboard sync run in the background; on X11 the daemon also keeps clipboard sync
-going when the app is closed (it uses `xclip`, or `wl-copy` on Wayland).
-Received files land in `~/Downloads/Tether`.
+See [Install Tether on Linux](docs/how-to/install-desktop.md).
 
-### Android (14 or newer)
+**Android** (14 or newer). Download `tether-android-<version>.apk` from the
+releases page and install it, then follow the set-up wizard. The release APK is
+signed with the project key (signer SHA-256
+`dd87db65274499ba7aab364bce0bf70662dca61de6e2119ba4f97b56288c57cf`). See
+[Install Tether on Android](docs/how-to/install-android.md) and
+[Grant Android permissions](docs/how-to/set-up-android-permissions.md).
 
-Download `tether-android-<version>.apk` from the releases page and install it
-("Install unknown apps" must be allowed for your browser), or add Tether's
-F-Droid repository. Then follow
-[`docs/onboarding-android.md`](docs/onboarding-android.md): notification access
-(including "Allow restricted settings" on Android 13+), battery optimisation,
-Samsung "never sleeping apps", messages and contacts, photos and files, and
-pairing by QR or six-digit code. Tether is not and will not be on Google Play.
+Then [pair the two](docs/how-to/pair-devices.md) by QR code or six-digit code.
+Screen mirroring, app windows, phone audio and the webcam need the
+[enhanced tier set-up](docs/how-to/set-up-enhanced-tier.md).
 
-Three optional features need a one-time grant over `adb` (USB debugging on, phone
-connected), because Android does not offer them to normal apps:
+## How it works
 
-```sh
-# phone -> desktop clipboard sync while Tether is in the background
-adb shell pm grant org.tether.android android.permission.READ_LOGS
-adb shell appops set org.tether.android SYSTEM_ALERT_WINDOW allow
-# delete photos from the desktop without a confirmation prompt on the phone
-adb shell appops set org.tether.android MANAGE_EXTERNAL_STORAGE allow
-# switch call audio (this PC / phone / speaker) from the desktop
-adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow
+```text
+  Android phone                                     Linux desktop
+ +------------------------------+                  +-----------------------------------------+
+ | Tether app (Kotlin/Compose)  |   TLS 1.3 / TCP  |  tetherd  (Rust, systemd --user service) |
+ |  notifications, SMS/MMS,     |<================>|   identity + pinning, discovery,         |
+ |  contacts, calls, media,     |   port 7360      |   sessions + features, SQLite cache,     |
+ |  photos, files, clipboard    |   protobuf       |   MPRIS, D-Bus org.tether.Daemon         |
+ +------------------------------+                  |         |                                |
+            ^                                      |  +------------+  +------------+          |
+            | adb (enhanced tier)                  |  | tether     |  | tether-cli |          |
+            v                                      |  | GTK4 + tray|  +------------+          |
+ +------------------------------+                  |  +------------+                          |
+ | shell helper (same APK,      |                  +-----------------------------------------+
+ | started by tetherd over adb) |
+ +------------------------------+
 ```
 
-The release APK is signed with the project key (signer SHA-256
-`dd87db65274499ba7aab364bce0bf70662dca61de6e2119ba4f97b56288c57cf`); a debug
-build must be uninstalled before installing it, which means pairing again.
+The phone and the desktop authenticate each other with certificates pinned at
+pairing and talk over your own network; nothing goes to a server. Read
+[About the architecture](docs/explanation/architecture.md) and
+[About the security model](docs/explanation/security-model.md) for the rest.
 
 ## Development
 
-Prerequisites on the Linux side: Rust 1.85+, `libgtk-4-dev libadwaita-1-dev
-libdbus-1-dev pkg-config build-essential`. No `protoc` is needed (codegen uses
-`protox`). Optional: `cargo install cargo-deb`.
-
 ```sh
 cd desktop
-cargo build --workspace
-cargo test --workspace
-cargo run -p tetherd                 # daemon on the session bus (RUST_LOG=debug for more)
-cargo run -p tether-gtk              # the app
-cargo run -p tether-cli -- devices   # every feature has a command: tether-cli --help
-cargo run -p tether-gtk --features mock -- --mock         # the app against a fake daemon
-cargo run -p tether-core --example fake_phone -- --help   # a fake phone for the real daemon
-packaging/build-deb.sh               # .deb into target/debian/
-```
+cargo build --workspace && cargo test --workspace
+cargo run -p tether-gtk --features mock -- --mock   # the app against a fake daemon, no phone needed
 
-Android side: JDK 21 and an Android SDK with `platforms;android-35` and
-`build-tools;35.0.0` (set `ANDROID_HOME` or `android/local.properties`).
-
-```sh
-cd android
+cd ../android
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
-adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Both builds run in CI (`.github/workflows/`) on the latest stable Rust; pushing
-a `v*` tag builds the `.deb` and a signed APK into a draft GitHub release. Protocol changes touch `proto/`,
-the Rust and the Kotlin side in one pull request; shared test vectors live in
-`docs/protocol.md`. Read [`CONTRIBUTING.md`](CONTRIBUTING.md) for code style,
-DCO sign-off and the ADR process, and [`SECURITY.md`](SECURITY.md) for reporting
-vulnerabilities.
+The [contributor guide](docs/contributing/index.md) starts with a
+[tutorial that builds and runs Tether without a phone](docs/contributing/first-build.md)
+and covers the [development environment](docs/contributing/development-environment.md),
+testing, debugging and the release process. Read
+[`CONTRIBUTING.md`](CONTRIBUTING.md) before you open a pull request, the
+[code of conduct](CODE_OF_CONDUCT.md), [`SECURITY.md`](SECURITY.md) for
+reporting vulnerabilities, and [`SUPPORT.md`](SUPPORT.md) for where to ask.
 
 ## Clean-room statement
 

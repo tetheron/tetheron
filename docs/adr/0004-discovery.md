@@ -72,7 +72,7 @@ to one session deterministically.
 
 - At least one mechanism works on nearly every network we have seen; the user is
   guided to the manual path only when all automatic ones fail (see
-  `docs/onboarding-android.md`).
+  `docs/how-to/troubleshoot.md`).
 - Using Avahi makes Tether visible to `avahi-browse`, which doubles as a support
   tool, and avoids fighting the system responder for port 5353.
 - The beacon shares port 7360 with TCP, so the firewall profile is still one entry

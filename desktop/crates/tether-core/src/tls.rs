@@ -72,7 +72,7 @@ pub fn peer_fingerprint(conn: &rustls::CommonState) -> Result<(String, Vec<u8>)>
     Ok((fingerprint_of(leaf)?, leaf.to_vec()))
 }
 
-/// Verifier implementing the rules of docs/protocol.md.
+/// Verifier implementing the rules of docs/reference/protocol.md.
 #[derive(Debug)]
 struct TofuVerifier {
     algs: WebPkiSupportedAlgorithms,

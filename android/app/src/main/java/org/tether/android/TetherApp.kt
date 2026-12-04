@@ -13,7 +13,7 @@ class TetherApp : Application() {
         super.onCreate()
         AppGraph.init(this)
         NotificationChannels.create(this)
-        // UDP beacons are only sent while the app is visible (docs/protocol.md "Discovery").
+        // UDP beacons are only sent while the app is visible (docs/reference/protocol.md "Discovery").
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 AppGraph.beacon.startSending()

@@ -9,13 +9,13 @@ import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedTrustManager
 
 /**
- * Verification per docs/protocol.md: the peer must present exactly one self-signed
+ * Verification per docs/reference/protocol.md: the peer must present exactly one self-signed
  * certificate with an EC key. Dates, names and chains are never checked. Whether the
  * key is *trusted* (paired) is decided after the handshake from the fingerprint, by
  * the session layer; this class only makes sure the handshake can complete so the
  * TOFU "unpaired" state is reachable.
  */
-// Intentional: Tether pins raw public keys (docs/protocol.md). Chains, names and dates are
+// Intentional: Tether pins raw public keys (docs/reference/protocol.md). Chains, names and dates are
 // meaningless for self-signed device certificates; trust is decided by fingerprint after the handshake.
 @SuppressLint("CustomX509TrustManager")
 class TetherTrustManager : X509ExtendedTrustManager() {

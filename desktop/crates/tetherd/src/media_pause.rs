@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Pause the desktop's MPRIS players while a call rings or is in progress
-//! and resume the ones that were playing when it ends (docs/dbus-api.md
+//! and resume the ones that were playing when it ends (docs/reference/dbus-api.md
 //! "Daemon behaviour during calls"). Tether's own players
 //! (`org.mpris.MediaPlayer2.tether_*`) are never touched.
 

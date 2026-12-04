@@ -6,8 +6,8 @@ notification mirror, the per-phone SQLite cache (messages, contacts, photo
 index, transfers, call log), bulk transfers, the MPRIS player per phone,
 clipboard sync, calls (control, ringtone, Bluetooth hands-free setup and call
 audio routing through PipeWire) and the D-Bus API (`org.tether.Daemon` on the session
-bus) that the GTK app and `tether-cli` talk to. See `docs/dbus-api.md` for the
-API and `docs/protocol.md` for the wire protocol.
+bus) that the GTK app and `tether-cli` talk to. See `docs/reference/dbus-api.md` for the
+API and `docs/reference/protocol.md` for the wire protocol.
 
 ## Run from the source tree
 
@@ -191,7 +191,7 @@ daemon follows the graph once a second during a call (`CallAudio`), adds
 missing links, runs a WebRTC echo canceller (`pipewire -c` child process)
 when no headset is used, and can hand the audio back to the phone. It needs
 `pw-dump`, `pw-link`, `pw-metadata`, `wpctl` and `pipewire` on `PATH`
-(`pipewire-bin`, `wireplumber`). Behaviour: `docs/dbus-api.md` "Call audio";
+(`pipewire-bin`, `wireplumber`). Behaviour: `docs/reference/dbus-api.md` "Call audio";
 background and debugging: `docs/notes/2026-11-15-call-audio-spike.md`.
 
 ## Clipboard

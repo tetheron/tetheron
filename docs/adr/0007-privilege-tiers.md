@@ -61,7 +61,7 @@ full shell on the phone.
 
 ## Decision
 
-Tether defines **two tiers** and every feature in `docs/feature-parity.md`
+Tether defines **two tiers** and every feature in `docs/reference/feature-parity.md`
 declares which one it needs.
 
 - **Normal tier** (default, no adb): everything a normal app with runtime

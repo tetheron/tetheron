@@ -21,7 +21,7 @@ import org.tether.proto.v1.Envelope
 import java.io.IOException
 
 /**
- * App side of the enhanced tier (docs/protocol.md "Enhanced tier", ADR-0016), capability
+ * App side of the enhanced tier (docs/reference/protocol.md "Enhanced tier", ADR-0016), capability
  * `enhance`:
  *
  * - `AdbWifiState` on connect and whenever developer options, USB debugging or Wireless

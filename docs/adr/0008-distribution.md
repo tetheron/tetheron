@@ -76,7 +76,7 @@ maintenance for no user-visible gain over a self-hosted apt repository of binary
 
 - Sideloading means users must allow "Install unknown apps" and, on Android 13+,
   "Allow restricted settings" for notification access. Mitigation:
-  `docs/onboarding-android.md` and in-app detection of those states.
+  `docs/how-to/set-up-android-permissions.md` and in-app detection of those states.
 - We hold the APK signing key and the apt/F-Droid repo keys; losing them means a
   new app identity. Mitigation: offline backup, documented in the release runbook
   (M6).

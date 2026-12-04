@@ -6,7 +6,7 @@ import org.tether.android.core.sha256
 import java.security.SecureRandom
 
 /**
- * Short authentication string and QR proof, exactly per docs/protocol.md "Pairing".
+ * Short authentication string and QR proof, exactly per docs/reference/protocol.md "Pairing".
  * Pure JVM; covered by unit tests with the spec's vectors.
  */
 object Sas {

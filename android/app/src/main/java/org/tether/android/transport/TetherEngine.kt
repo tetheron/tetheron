@@ -346,7 +346,7 @@ class TetherEngine(
 
     /**
      * Opens a verified TLS connection to [peerId] for a secondary stream: the control
-     * connection's remote address on the desktop's fixed port (docs/protocol.md
+     * connection's remote address on the desktop's fixed port (docs/reference/protocol.md
      * "Secondary streams"). Throws if the peer is not connected or the identity mismatches.
      */
     suspend fun dialStream(peerId: String): Connection {
@@ -545,7 +545,7 @@ class TetherEngine(
                 }
             }
             // A successful dial does not reset the backoff: the stable-connection branch above
-            // does, once the session has lived STABLE_CONNECTION_MS (docs/protocol.md "Stale trust").
+            // does, once the session has lived STABLE_CONNECTION_MS (docs/reference/protocol.md "Stale trust").
             if (connected) continue
             withTimeoutOrNull(backoff) { kick.first() }
             backoff = (backoff * 2).coerceAtMost(Protocol.RECONNECT_MAX_MS)

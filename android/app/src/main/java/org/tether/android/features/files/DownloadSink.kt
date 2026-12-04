@@ -56,7 +56,7 @@ class DownloadSink(
     }
 
     companion object {
-        /** Base name only: no separators, no leading dot, no control characters (docs/protocol.md). */
+        /** Base name only: no separators, no leading dot, no control characters (docs/reference/protocol.md). */
         fun sanitise(raw: String): String {
             var n = raw.substringAfterLast('/').substringAfterLast('\\')
             n = n.filter { it.code >= 0x20 && it != '\u007f' }.trim()

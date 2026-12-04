@@ -1,0 +1,26 @@
+# Tether documentation site. Build with `mdbook build`, preview with
+# `mdbook serve --open`. See docs/contributing/writing-documentation.md.
+[book]
+title = "Tether"
+description = "A clean-room Phone Link for Linux: documentation for users and contributors."
+authors = ["The Tether contributors"]
+language = "en"
+src = "docs"
+
+[build]
+build-dir = "target/book"
+# Every page listed in docs/SUMMARY.md must exist; a typo fails the build
+# instead of creating an empty file.
+create-missing = false
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/Manas-salian/tether"
+edit-url-template = "https://github.com/Manas-salian/tether/edit/main/{path}"
+site-url = "/tether/"
+no-section-label = true
+
+[output.html.fold]
+enable = true
+level = 1

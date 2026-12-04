@@ -667,7 +667,7 @@ impl TetherApplication {
             BackendEvent::ReplyRequested { device_id, key } => {
                 if let Some(dev) = self.device_by_id(&device_id) {
                     if let Some(thread_id) = key.strip_prefix("thread:") {
-                        // The daemon's own message notification (docs/dbus-api.md):
+                        // The daemon's own message notification (docs/reference/dbus-api.md):
                         // open that conversation's composer.
                         self.open_thread(&dev, thread_id);
                     } else if dev.find_notification(&key).is_none()

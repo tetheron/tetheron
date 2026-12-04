@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! `/org/tether/Devices/<id>` — `org.tether.Device1` (docs/dbus-api.md).
+//! `/org/tether/Devices/<id>` — `org.tether.Device1` (docs/reference/dbus-api.md).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -79,7 +79,7 @@ fn path_string(p: &Option<std::path::PathBuf>) -> String {
         .unwrap_or_default()
 }
 
-/// Convert a notification to the `a{sv}` dict described in docs/dbus-api.md.
+/// Convert a notification to the `a{sv}` dict described in docs/reference/dbus-api.md.
 pub fn notification_dict(n: &Notification) -> HashMap<String, OwnedValue> {
     let p = &n.posted;
     let mut m = HashMap::new();

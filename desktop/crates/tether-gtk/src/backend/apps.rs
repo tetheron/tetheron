@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Typed forms of the Milestone 4.2 D-Bus surface ("M4.2 members of
-//! `org.tether.Device1`" in `docs/dbus-api.md`): the app list, app-window
+//! `org.tether.Device1`" in `docs/reference/dbus-api.md`): the app list, app-window
 //! sizes and phone audio, plus the pure helpers around them (launcher
 //! ordering and search, virtual-display sizes, phone-audio wording).
 //! GTK-free so it can be unit tested.

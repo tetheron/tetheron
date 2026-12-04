@@ -934,7 +934,7 @@ impl FrameHandler for Arc<Inner> {
         if !session.is_paired() && !crate::session::is_allowed_unpaired(&msg) {
             // The peer still believes we are paired (typically we unpaired while it
             // was offline). Tell it once and ignore the frame; closing would only make
-            // it redial in a tight loop (docs/protocol.md, "Stale trust").
+            // it redial in a tight loop (docs/reference/protocol.md, "Stale trust").
             if session.notify_unpaired_once() {
                 info!(
                     "unpaired peer {} sent {}; replying Unpair",

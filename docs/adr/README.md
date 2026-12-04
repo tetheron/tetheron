@@ -10,7 +10,7 @@ Process: copy the template to `NNNN-short-title.md` (next free number), open a
 pull request with status `proposed`, discuss in the PR, merge as `accepted`.
 Superseding an ADR means writing a new one and changing the old one's status to
 `superseded by ADR-NNNN`; never edit an accepted decision in place beyond
-typo fixes and cross-links. See [`../../CONTRIBUTING.md`](../../CONTRIBUTING.md).
+typo fixes and cross-links. See [Submit a pull request](../contributing/pull-requests.md).
 
 | ADR | Title | Status |
 |---|---|---|

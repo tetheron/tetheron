@@ -60,7 +60,7 @@ Platform facts that shaped the Linux stack:
   `rustls` 0.23 (ring), `prost`, `zbus` 5 (tokio), `gtk4-rs` 0.9 + `libadwaita`
   0.7, `rcgen`, `tracing`.
 - Both sides share **test vectors** (SAS, QR proof) checked into
-  `docs/protocol.md` and asserted by unit tests in both languages.
+  `docs/reference/protocol.md` and asserted by unit tests in both languages.
 
 ## Consequences
 

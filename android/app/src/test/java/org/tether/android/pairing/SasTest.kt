@@ -7,7 +7,7 @@ import org.junit.Test
 import org.tether.android.core.hexToBytes
 import org.tether.android.core.toHex
 
-/** Test vectors from docs/protocol.md, "Pairing > Test vectors". */
+/** Test vectors from docs/reference/protocol.md, "Pairing > Test vectors". */
 class SasTest {
     private val fp1 = "5b7ad2d123b4cbc97dddc13b75f67df2f68a9150930c9476d059ea53e9b0c915"
     private val fp2 = "ad75ecdda3a53bf1323b6f6ab6c3ba3c74acf0effb7fc6402e521ab36868a837"

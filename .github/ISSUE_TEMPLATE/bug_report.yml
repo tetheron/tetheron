@@ -1,0 +1,79 @@
+name: Bug report
+description: Something in Tether does not work as documented
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please look at the
+        [troubleshooting guide](https://manas-salian.github.io/tether/how-to/troubleshoot.html)
+        first, and remove anything personal (names, numbers, message text,
+        device identifiers) from logs before you paste them.
+        Security problems do not belong here: see `SECURITY.md`.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. …
+        2. …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Pairing and connection
+        - Notifications
+        - Messages and contacts
+        - Calls and call audio
+        - Photos and files
+        - Clipboard
+        - Media and phone controls
+        - Phone screen, app windows, phone audio (enhanced tier)
+        - Phone as webcam
+        - Installation and packaging
+        - Documentation
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Tether versions
+      description: Desktop (`tether-cli --version`) and Android app (Settings > Apps > Tether).
+      placeholder: desktop 0.4.1, Android 0.4.1
+    validations:
+      required: true
+  - type: input
+    id: desktop
+    attributes:
+      label: Desktop
+      description: Distribution and version, desktop environment, X11 or Wayland (`echo $XDG_SESSION_TYPE`).
+      placeholder: Linux Mint 22.2, Cinnamon, X11
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone
+      description: Model, Android version and manufacturer skin.
+      placeholder: Galaxy A55, Android 16, One UI 8.5
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: >
+        Daemon log and, if you can, the phone's log. How to collect them:
+        https://manas-salian.github.io/tether/how-to/report-a-bug.html
+      render: text

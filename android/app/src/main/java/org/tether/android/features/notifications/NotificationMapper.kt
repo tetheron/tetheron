@@ -19,7 +19,7 @@ import org.tether.proto.v1.NotificationPosted
 
 /**
  * Converts a [StatusBarNotification] to the wire [NotificationPosted] and applies the
- * filtering rules from docs/protocol.md "Notification filtering on the phone".
+ * filtering rules from docs/reference/protocol.md "Notification filtering on the phone".
  */
 class NotificationMapper(private val context: Context, private val icons: BlobStore) {
     private val pm: PackageManager = context.packageManager

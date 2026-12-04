@@ -7,7 +7,7 @@ option java_multiple_files = true;
 
 // Milestone 4, enhanced tier: protocol between the desktop daemon and the
 // shell helper (`org.tether.shell.Main`, started through adb with app_process,
-// uid 2000). See ADR-0017 and docs/protocol.md "Enhanced tier".
+// uid 2000). See ADR-0017 and docs/reference/protocol.md "Enhanced tier".
 //
 // The helper dials the daemon through an `adb reverse` tunnel. Every
 // connection starts with one length-prefixed ShellEnvelope{connect}; frames

@@ -41,7 +41,7 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Bluetooth identity and guided pairing (docs/protocol.md "Bluetooth identity and
+ * Bluetooth identity and guided pairing (docs/reference/protocol.md "Bluetooth identity and
  * pairing", ADR-0015). Sends `BtIdentity` on connect and whenever adapter, bond or HFP
  * state changes; answers `BtRequest` with user guidance (nothing privileged is available
  * to a normal app: it cannot pair or connect HFP itself).

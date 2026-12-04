@@ -88,7 +88,7 @@ frame = one message".
   can be added as a second transport (streams map to secondary connections) when
   a maintainable Android implementation exists.
 
-Normative details live in [`docs/protocol.md`](../protocol.md).
+Normative details live in [`docs/reference/protocol.md`](../reference/protocol.md).
 
 ## Consequences
 

@@ -45,7 +45,7 @@ extension-only designs lock out non-GNOME desktops.
 - **D-Bus API** at `/org/tether/Daemon` (`org.tether.Daemon1`) and
   `/org/tether/Devices/<id>` (`org.tether.Device1`) is the only interface between
   the daemon and any UI; it is a documented contract
-  ([`docs/dbus-api.md`](../dbus-api.md)) with properties, methods and signals.
+  ([`docs/reference/dbus-api.md`](../reference/dbus-api.md)) with properties, methods and signals.
 - **Desktop notifications** are emitted by the daemon through
   `org.freedesktop.Notifications` so they work with no Tether window open:
   phone notification → desktop notification with `replaces_id`, actions mapped to

@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.update
 enum class HoldSource { LOCAL, PEER }
 
 /**
- * One held desktop (docs/protocol.md "Intentional disconnect and hold", ADR-0012).
+ * One held desktop (docs/reference/protocol.md "Intentional disconnect and hold", ADR-0012).
  *
  * @property untilMs epoch ms when the hold expires on its own, or 0 for "until a user acts".
  * @property liftOnDiscovery a `reason = "shutdown"` hold: discovery seeing the peer again lifts it.

@@ -129,7 +129,7 @@ class TetherService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         // Android 10+ only lets a focused window read the clipboard, so this opens a translucent
-        // activity that reads it and sends it (docs/protocol.md "Clipboard and share").
+        // activity that reads it and sends it (docs/reference/protocol.md "Clipboard and share").
         val sendClipboard = PendingIntent.getActivity(
             this, 3, Intent(this, ClipboardSendActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,

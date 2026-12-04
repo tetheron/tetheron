@@ -3,7 +3,7 @@
 //!
 //! The UI only ever talks to a [`Backend`] trait object. The real
 //! implementation ([`dbus::DbusBackend`]) speaks the session D-Bus API
-//! documented in `docs/dbus-api.md`; the optional [`mock::MockBackend`]
+//! documented in `docs/reference/dbus-api.md`; the optional [`mock::MockBackend`]
 //! (cargo feature `mock`) fakes the same surface in-process so the UI can be
 //! developed without a running daemon.
 //!
@@ -11,7 +11,7 @@
 //! `async_channel`; the UI consumes them on the GTK main context.
 //!
 //! Every type below is the typed form of a D-Bus property, method argument,
-//! return value or signal from `docs/dbus-api.md`, Milestone 1 and the
+//! return value or signal from `docs/reference/dbus-api.md`, Milestone 1 and the
 //! "Milestone 2 additions" and "Milestone 3 additions (calls)" sections
 //! (the call types live in [`calls`]) and "Milestone 4 additions (enhanced
 //! tier)" (types in [`enhance`], [`apps`] and [`webcam`]). Field names follow
@@ -370,7 +370,7 @@ pub struct NotificationMessage {
     pub from_self: bool,
 }
 
-/// Typed form of the `a{sv}` notification dict from `docs/dbus-api.md`.
+/// Typed form of the `a{sv}` notification dict from `docs/reference/dbus-api.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Notification {
     pub key: String,
@@ -1194,7 +1194,7 @@ pub type EventSender = async_channel::Sender<BackendEvent>;
 /// Receiver half owned by the UI.
 pub type EventReceiver = async_channel::Receiver<BackendEvent>;
 
-/// The daemon surface the UI needs. Mirrors `docs/dbus-api.md` one to one.
+/// The daemon surface the UI needs. Mirrors `docs/reference/dbus-api.md` one to one.
 #[async_trait]
 pub trait Backend: Send + Sync {
     /// Human readable name for logs ("D-Bus" / "mock").

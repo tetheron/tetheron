@@ -141,7 +141,7 @@ pub(crate) struct Established {
 }
 
 /// An inbound secondary stream: the peer sent `StreamOpen` instead of `Hello`
-/// (docs/protocol.md "Secondary streams"). Raw bytes follow on `stream`.
+/// (docs/reference/protocol.md "Secondary streams"). Raw bytes follow on `stream`.
 pub(crate) struct InboundStream {
     /// Fingerprint of the dialler's certificate.
     pub peer_id: String,

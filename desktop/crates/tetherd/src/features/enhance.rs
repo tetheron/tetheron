@@ -299,7 +299,7 @@ struct Situation<'a> {
     auth_failed: bool,
 }
 
-/// The `EnhancedState` decision (docs/dbus-api.md), without the helper's own phase.
+/// The `EnhancedState` decision (docs/reference/dbus-api.md), without the helper's own phase.
 fn desired(s: &Situation<'_>) -> Desired {
     let idle = |state: &'static str, detail: &str, transport: &'static str| Desired::Idle {
         state,
@@ -444,7 +444,7 @@ pub(crate) fn opt_str(options: &HashMap<String, OwnedValue>, key: &str) -> EResu
     }
 }
 
-/// Default size of an app's virtual display (docs/dbus-api.md).
+/// Default size of an app's virtual display (docs/reference/dbus-api.md).
 pub const APP_DISPLAY_WIDTH: u32 = 1080;
 /// See [`APP_DISPLAY_WIDTH`].
 pub const APP_DISPLAY_HEIGHT: u32 = 1920;
@@ -489,7 +489,7 @@ fn mirror_start_from(options: &HashMap<String, OwnedValue>) -> EResult<pb::Mirro
         bitrate: opt_u32(options, "bitrate")?.unwrap_or(0),
         max_fps: opt_u32(options, "max_fps")?.unwrap_or(0),
         max_size: opt_u32(options, "max_size")?.unwrap_or(0),
-        // Ignored for app mirrors (docs/dbus-api.md).
+        // Ignored for app mirrors (docs/reference/dbus-api.md).
         screen_off,
         show_touches: opt_bool(options, "show_touches")?.unwrap_or(false),
         stay_awake: opt_bool(options, "stay_awake")?.unwrap_or(true),

@@ -278,7 +278,7 @@ async fn sas_pairing_and_notification_roundtrip() {
 
 #[tokio::test]
 async fn unpaired_data_frame_is_ignored_and_answered_with_unpair() {
-    // docs/protocol.md "Stale trust": a restricted frame on an unpaired session is
+    // docs/reference/protocol.md "Stale trust": a restricted frame on an unpaired session is
     // ignored, answered with a single Unpair, and the connection stays open.
     let tmp = tempfile::tempdir().unwrap();
     let desk = start_core(tmp.path(), "Desk", DeviceKind::Desktop).await;

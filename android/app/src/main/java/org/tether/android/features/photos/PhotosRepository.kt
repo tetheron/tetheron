@@ -17,7 +17,7 @@ import java.io.InputStream
 
 /**
  * Gallery access over `MediaStore.Files` filtered to images and videos
- * (docs/protocol.md "Photos"). Blocking; call on Dispatchers.IO.
+ * (docs/reference/protocol.md "Photos"). Blocking; call on Dispatchers.IO.
  */
 class PhotosRepository(private val context: Context) {
     private val cr: ContentResolver = context.contentResolver
@@ -28,7 +28,7 @@ class PhotosRepository(private val context: Context) {
     /**
      * Newest first by `COALESCE(NULLIF(datetaken,0), date_added*1000)`; [beforeMs] is
      * *inclusive* (`<=`) so items that share the boundary timestamp are not skipped between
-     * pages — the desktop de-duplicates by id (docs/protocol.md "Photos"). Falls back to
+     * pages — the desktop de-duplicates by id (docs/reference/protocol.md "Photos"). Falls back to
      * `date_added` ordering if the provider rejects the expression.
      */
     fun query(kind: MediaKind, limit: Int, beforeMs: Long, album: String): Pair<List<MediaItem>, Boolean> {

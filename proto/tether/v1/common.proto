@@ -59,7 +59,7 @@ enum StreamPurpose {
 // Sent as the first and only frame on a secondary TLS connection (same
 // certificates, same verification rules; the peer must be paired) to bind it
 // to a logical transfer. Exactly `size` raw bytes follow the frame, then the
-// sender half-closes. See docs/protocol.md "Secondary streams".
+// sender half-closes. See docs/reference/protocol.md "Secondary streams".
 message StreamOpen {
   StreamPurpose purpose = 1;
   string ref_id = 2;   // transfer / request id this stream belongs to

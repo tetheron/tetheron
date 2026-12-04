@@ -2,8 +2,9 @@
 # Tether for Android
 
 Companion app for [Tether](../docs/roadmap.md), the clean-room Phone Link for Linux.
-Milestone 1 scope: discovery, pairing (SAS or QR), notification mirroring with
-actions/replies/dismiss, battery and device info. Protocol: [`docs/protocol.md`](../docs/protocol.md);
+It carries every phone-side feature: pairing, notifications, messages, contacts,
+calls, media, photos, files, clipboard and the enhanced-tier shell helper.
+Protocol: [`docs/reference/protocol.md`](../docs/reference/protocol.md);
 schemas: [`proto/tether/v1`](../proto/tether/v1) (Kotlin generated at build time by Wire).
 
 ## Requirements
@@ -23,12 +24,14 @@ schemas: [`proto/tether/v1`](../proto/tether/v1) (Kotlin generated at build time
 
 ```sh
 cd android
-./gradlew :app:testDebugUnitTest      # JVM tests: framing, SAS/QR vectors from docs/protocol.md
+./gradlew :app:testDebugUnitTest      # JVM tests: framing, SAS/QR vectors from docs/reference/protocol.md
 ./gradlew :app:assembleDebug          # -> app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Release builds (`:app:assembleRelease`) are minified with R8 but unsigned; add a signing
-config before distributing.
+Release builds (`:app:assembleRelease`) are minified with R8. They are signed when
+`android/keystore.properties` or the `TETHER_KEYSTORE_PATH`, `TETHER_KEYSTORE_PASSWORD`,
+`TETHER_KEY_ALIAS` and `TETHER_KEY_PASSWORD` environment variables are present, and
+unsigned otherwise; see `docs/contributing/release-process.md`.
 
 ## Install
 
@@ -151,7 +154,7 @@ from a pushed APK without installing it.
 - Messages and contacts: `READ_SMS`, `SEND_SMS`, `RECEIVE_SMS`, `RECEIVE_MMS`,
   `RECEIVE_WAP_PUSH`, `READ_CONTACTS`, `READ_PHONE_STATE`; photos: `READ_MEDIA_IMAGES`,
   `READ_MEDIA_VIDEO`. Each capability is advertised to the desktop only while its permission
-  is granted (docs/protocol.md "Capabilities").
+  is granted (docs/reference/protocol.md "Capabilities").
 - Calls: `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS`, `CALL_PHONE`, `READ_CALL_LOG`,
   `BLUETOOTH_CONNECT`, `BLUETOOTH_ADVERTISE`, `MODIFY_AUDIO_SETTINGS`. `MANAGE_ONGOING_CALLS`
   (`signature|appop`) is never requested at runtime; allowed once over adb

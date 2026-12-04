@@ -39,7 +39,7 @@ without any account or cloud service.
 - The desktop daemon runs as the logged-in user, never root. It exposes a D-Bus
   API on the **session** bus, so other processes of the same user can control it
   (the same trust level as any user process).
-- The **enhanced tier** (later milestone) uses `adb`, which grants the desktop a
+- The **enhanced tier** uses `adb`, which grants the desktop a
   shell on the phone. This is opt-in, explained in the UI, and revocable from
   the phone's developer settings. The shell helper authenticates to the daemon
   with a one-time token.

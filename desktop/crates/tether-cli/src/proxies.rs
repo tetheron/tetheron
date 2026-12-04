@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! zbus proxies for `org.tether.Daemon1` and `org.tether.Device1`
-//! (see docs/dbus-api.md).
+//! (see docs/reference/dbus-api.md).
 
 use std::collections::HashMap;
 

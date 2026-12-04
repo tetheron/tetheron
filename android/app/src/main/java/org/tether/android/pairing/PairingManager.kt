@@ -47,7 +47,7 @@ sealed interface PairingState {
 }
 
 /**
- * Pairing per docs/protocol.md. One pairing at a time; a second inbound request is
+ * Pairing per docs/reference/protocol.md. One pairing at a time; a second inbound request is
  * answered with `PairReject{reason = "busy"}`. Owns the 60 s timeout.
  */
 class PairingManager(

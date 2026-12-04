@@ -21,7 +21,7 @@ releases, and that Samsung adds its own failures.
   rules. It sets up a fake context for package `com.android.shell` before any
   system service is touched (including the Samsung configuration-controller
   fix), and exits when its control connection or stdin closes.
-- **Own protocol** (`proto/tether/v1/shell.proto`, `docs/protocol.md`
+- **Own protocol** (`proto/tether/v1/shell.proto`, `docs/reference/protocol.md`
   "Enhanced tier"): `ShellEnvelope` frames on a control connection, and one
   connection per mirror carrying video packets one way and input events the
   other. The desktop end of a mirror connection is passed to the GTK app as a

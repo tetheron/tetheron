@@ -18,7 +18,7 @@ use super::{device_signal, lock, mime_for_name, DeviceState, Features};
 use crate::db::Db;
 use crate::dbus::dicts::{transfer_dict, Dict};
 
-/// An unanswered offer is cancelled after this long (docs/protocol.md "Files").
+/// An unanswered offer is cancelled after this long (docs/reference/protocol.md "Files").
 const OFFER_TIMEOUT: Duration = Duration::from_secs(60);
 /// Transfers remembered per device.
 const HISTORY: usize = 20;

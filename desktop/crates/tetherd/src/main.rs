@@ -75,7 +75,7 @@ async fn main() -> anyhow::Result<()> {
         paths.config_file().display()
     );
 
-    // BlueZ decides whether we announce `bluetooth` (docs/protocol.md "Calls").
+    // BlueZ decides whether we announce `bluetooth` (docs/reference/protocol.md "Calls").
     let (bt_tx, bt_rx) = tokio::sync::mpsc::unbounded_channel();
     let bt = bluetooth::BtManager::start(bt_tx).await;
 

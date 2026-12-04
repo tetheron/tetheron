@@ -59,7 +59,7 @@ Observations:
 ### Negative / risks
 
 - Until M5 Tether is not at parity with Phone Link's "works from anywhere".
-  Documented in `docs/feature-parity.md`.
+  Documented in `docs/reference/feature-parity.md`.
 - Mobile-data use through a relay costs battery and data; adaptive keepalive and a
   "LAN only" toggle mitigate.
 - A hosted relay, if we ever run one, is an abuse target and a metadata

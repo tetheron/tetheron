@@ -10,8 +10,8 @@
 > locked phone, camera privacy switch. Not released yet (next: 0.5.0).
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
-every milestone), `docs/adr/` (decisions), `docs/protocol.md`,
-`docs/dbus-api.md`, `docs/feature-parity.md` and the notes under
+every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,
+`docs/reference/dbus-api.md`, `docs/reference/feature-parity.md` and the notes under
 `docs/notes/`.
 
 ## Where things stand
@@ -70,7 +70,7 @@ test against the phone.
    message; no diagnostics field in `ShellHello`.
 5. Older unverified rows: `docs/roadmap.md` status sections of M1 to M3
    (GNOME Wayland session, MMS send on a carrier, K4/K5/B5 in
-   `docs/testing-m3.md`).
+   `docs/contributing/checklists/milestone-3.md`).
 
 ## Field findings (do not regress)
 
@@ -159,7 +159,7 @@ too): `READ_LOGS`, `SYSTEM_ALERT_WINDOW`, `MANAGE_EXTERNAL_STORAGE`,
 `MANAGE_ONGOING_CALLS`, `WRITE_SECURE_SETTINGS`; see `README.md`.
 
 Subagents: give each one stack (`android/`, daemon crates, `tether-gtk`),
-write the contract (proto, `docs/protocol.md`, `docs/dbus-api.md`, ADR)
+write the contract (proto, `docs/reference/protocol.md`, `docs/reference/dbus-api.md`, ADR)
 first, and resume a stopped agent with a message rather than starting a new
 one. Tell them not to run `cargo fmt --all` over each other's crates and
 not to leave separate target directories behind.

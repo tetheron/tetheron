@@ -9,7 +9,7 @@ import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Wire framing per docs/protocol.md: `u32` big-endian length (max 4 MiB) followed by
+ * Wire framing per docs/reference/protocol.md: `u32` big-endian length (max 4 MiB) followed by
  * the protobuf-encoded [Envelope]. Pure JVM so it is unit-testable.
  */
 object Framing {

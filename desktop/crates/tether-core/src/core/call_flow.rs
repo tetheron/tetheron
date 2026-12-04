@@ -14,7 +14,7 @@ use crate::device::{Event, PeerRequest};
 use crate::error::Result;
 use crate::session::{msg_name, required_capability, SessionHandle};
 
-/// Highest `CallLogRequest.limit` the phone honours (docs/protocol.md).
+/// Highest `CallLogRequest.limit` the phone honours (docs/reference/protocol.md).
 pub const CALL_LOG_MAX_LIMIT: u32 = 500;
 
 impl Inner {

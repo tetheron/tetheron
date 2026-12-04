@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Pairing state machine (SAS flow and QR fast path) as specified in
-//! docs/protocol.md.
+//! docs/reference/protocol.md.
 
 use std::sync::Arc;
 use std::time::Instant;

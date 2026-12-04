@@ -657,7 +657,7 @@ pub async fn write_frame<W: AsyncWrite + Unpin>(
     w.flush().await
 }
 
-/// The command line that starts the helper (docs/protocol.md "Helper lifecycle").
+/// The command line that starts the helper (docs/reference/protocol.md "Helper lifecycle").
 pub fn helper_command(apk: &str, socket: &str) -> String {
     // `exec` so that the adb shell stream is the helper's own stdin and the
     // helper is the process that ends with it.
@@ -1118,7 +1118,7 @@ fn on_control(shared: &Arc<Shared>, env: pb::ShellEnvelope) -> bool {
             }
         }
         Some(Msg::Clipboard(c)) => shared.emit(HelperEvent::Clipboard(c)),
-        // Unknown or daemon-bound messages are ignored (docs/protocol.md).
+        // Unknown or daemon-bound messages are ignored (docs/reference/protocol.md).
         _ => {}
     }
     false

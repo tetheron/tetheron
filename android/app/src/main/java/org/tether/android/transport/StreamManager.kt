@@ -25,7 +25,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.ConcurrentHashMap
 
-/** Identifies one stream: docs/protocol.md maps `(peer, ref_id, index)` to a pending transfer. */
+/** Identifies one stream: docs/reference/protocol.md maps `(peer, ref_id, index)` to a pending transfer. */
 data class StreamKey(val peerId: String, val refId: String, val index: Int)
 
 /**
@@ -51,7 +51,7 @@ interface StreamSink {
 data class RemoteProgress(val peerId: String, val refId: String, val index: Int, val bytes: Long)
 
 /**
- * Secondary stream connections (docs/protocol.md "Secondary streams", ADR-0014).
+ * Secondary stream connections (docs/reference/protocol.md "Secondary streams", ADR-0014).
  *
  * Inbound: the engine hands over a freshly accepted TLS connection whose first frame was
  * `StreamOpen`; the manager binds it to a sink a feature registered with [expect], or
@@ -65,7 +65,7 @@ class StreamManager(
     private val engine: () -> EngineContext?,
     /** Opens a verified TLS connection to the peer's stream port. */
     private val dialer: suspend (peerId: String) -> Connection,
-    /** How long an unmatched inbound stream is parked (10 s per docs/protocol.md; shorter in tests). */
+    /** How long an unmatched inbound stream is parked (10 s per docs/reference/protocol.md; shorter in tests). */
     private val orphanHoldMs: Long = Protocol.STREAM_ORPHAN_HOLD_MS,
 ) {
     private class Pending(val expectedSize: Long, val sink: StreamSink, val timeout: Job)
@@ -213,7 +213,7 @@ class StreamManager(
                     TLog.w(TAG, "stream $key aborted: $reason")
                     runCatching { sink.fail(reason) }
                     if (entry.cancelReason == null) {
-                        // Our side gave up; tell the peer why (docs/protocol.md "Cancellation").
+                        // Our side gave up; tell the peer why (docs/reference/protocol.md "Cancellation").
                         sendControl(key.peerId) { seq ->
                             Envelope(seq = seq, transfer_cancel = TransferCancel(ref_id = key.refId, index = key.index, reason = reason))
                         }

@@ -15,7 +15,7 @@ use crate::device::Event;
 use crate::error::Result;
 use crate::session::SessionHandle;
 
-/// `Clipboard.text` larger than this is dropped (docs/protocol.md).
+/// `Clipboard.text` larger than this is dropped (docs/reference/protocol.md).
 pub const CLIPBOARD_MAX_BYTES: usize = 1024 * 1024;
 
 impl Inner {

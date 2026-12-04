@@ -40,7 +40,7 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Gallery (docs/protocol.md "Photos"): `MediaQuery`, `ThumbnailRequest`, `MediaFetch`
+ * Gallery (docs/reference/protocol.md "Photos"): `MediaQuery`, `ThumbnailRequest`, `MediaFetch`
  * (MEDIA stream), `MediaDelete` (direct with all-files access, else a confirmation on
  * the phone), `MediaChanged` from a MediaStore observer throttled to one per 5 s.
  */

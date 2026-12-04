@@ -26,7 +26,7 @@ data class Settings(
     val deviceName: String,
     val runOnBoot: Boolean = true,
     val syncNotifications: Boolean = true,
-    /** Forward ongoing / foreground-service notifications too. Off by default per docs/protocol.md. */
+    /** Forward ongoing / foreground-service notifications too. Off by default per docs/reference/protocol.md. */
     val includeOngoing: Boolean = false,
     val blockedPackages: Set<String> = emptySet(),
     /** Packages that have posted notifications recently (for the per-app list). */

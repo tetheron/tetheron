@@ -23,7 +23,7 @@ import javax.security.auth.x500.X500Principal
  * The phone's long-lived identity: an EC P-256 key pair held in AndroidKeyStore
  * with a self-signed certificate. The device id is the lowercase hex SHA-256 of
  * the certificate's SubjectPublicKeyInfo DER (`cert.publicKey.encoded`), exactly
- * as the desktop computes it (docs/protocol.md, "Transport").
+ * as the desktop computes it (docs/reference/protocol.md, "Transport").
  */
 class Identity private constructor(
     val certificate: X509Certificate,

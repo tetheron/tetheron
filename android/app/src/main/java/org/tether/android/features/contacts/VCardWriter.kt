@@ -4,7 +4,7 @@ package org.tether.android.features.contacts
 import java.util.Base64
 
 /**
- * vCard 3.0 export (RFC 2426) as docs/protocol.md "Contacts" specifies: `FN`, `N`,
+ * vCard 3.0 export (RFC 2426) as docs/reference/protocol.md "Contacts" specifies: `FN`, `N`,
  * `TEL;TYPE=…`, `EMAIL;TYPE=…`, `PHOTO;ENCODING=b;TYPE=JPEG`, `X-TETHER-STARRED:1`.
  * Pure Kotlin so it is unit-testable.
  */

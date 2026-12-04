@@ -26,7 +26,7 @@ import org.tether.proto.v1.ShareText
 import java.io.IOException
 
 /**
- * Clipboard and share (docs/protocol.md "Clipboard and share"), kept in sync both ways.
+ * Clipboard and share (docs/reference/protocol.md "Clipboard and share"), kept in sync both ways.
  *
  * Receiving `Clipboard` sets the primary clip. Sending is automatic: while the app is in
  * the foreground the clip-changed listener reads and sends directly. In the background

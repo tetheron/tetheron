@@ -4,7 +4,7 @@
 //! This crate implements everything a Tether endpoint needs below the UI:
 //! identity and trust storage, mutual-TLS transport, framing, pairing,
 //! discovery, per-connection sessions and the device registry that the
-//! daemon exposes over D-Bus. See `docs/protocol.md` for the normative
+//! daemon exposes over D-Bus. See `docs/reference/protocol.md` for the normative
 //! description of the wire protocol.
 
 #![forbid(unsafe_code)]
@@ -36,7 +36,7 @@ pub use streams::{ExpectedStream, OutgoingStream, StreamCounts, StreamDirection,
 pub use trust::{TrustStore, TrustedDevice};
 
 /// Capabilities advertised by this implementation in `Hello`
-/// (docs/protocol.md "Capabilities"; keep in sync with the Android `Protocol.kt`).
+/// (docs/reference/protocol.md "Capabilities"; keep in sync with the Android `Protocol.kt`).
 pub const CAPABILITIES: &[&str] = &[
     "battery",
     "deviceinfo",

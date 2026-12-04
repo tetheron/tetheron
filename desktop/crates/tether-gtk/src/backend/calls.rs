@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Typed forms of the Milestone 3 (calls) D-Bus surface from
-//! `docs/dbus-api.md` "Milestone 3 additions (calls)" plus the pure helpers
+//! `docs/reference/dbus-api.md` "Milestone 3 additions (calls)" plus the pure helpers
 //! the UI needs around them (call-log merging, timer formatting, capability
 //! gating). Everything here is GTK-free so it can be unit tested.
 

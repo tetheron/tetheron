@@ -75,7 +75,7 @@ class Connection(
 
     /**
      * The buffered byte streams behind the framing, for secondary stream connections
-     * (docs/protocol.md "Secondary streams"): after the single `StreamOpen` frame the
+     * (docs/reference/protocol.md "Secondary streams"): after the single `StreamOpen` frame the
      * raw payload follows on the same connection. Never mix with [send]/[receive].
      */
     val rawInput: InputStream get() = input

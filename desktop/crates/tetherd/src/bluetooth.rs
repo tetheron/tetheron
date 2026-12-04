@@ -187,7 +187,7 @@ pub struct PeerBt {
     pub hfp_connected: bool,
 }
 
-/// `BtState` (docs/dbus-api.md): `unavailable`, `off`, `unpaired`,
+/// `BtState` (docs/reference/dbus-api.md): `unavailable`, `off`, `unpaired`,
 /// `paired`, `connected`.
 pub fn bt_state(snap: &Snapshot, phone: Option<&BtDevice>, peer: Option<&PeerBt>) -> &'static str {
     let Some(adapter) = snap.adapter.as_ref().filter(|_| snap.bluez) else {
@@ -591,7 +591,7 @@ impl BtManager {
         });
     }
 
-    /// Guided pairing (docs/dbus-api.md `PairBluetooth`). `before_discovery`
+    /// Guided pairing (docs/reference/dbus-api.md `PairBluetooth`). `before_discovery`
     /// runs after the adapter is powered (the daemon sends `BtRequest{PAIR}`
     /// there) and `after_connect` once HFP is up (`BtRequest{CONNECT}`).
     /// Progress is reported as [`BtEvent::Pairing`].

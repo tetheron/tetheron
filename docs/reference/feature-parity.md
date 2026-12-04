@@ -3,9 +3,9 @@
 Status legend: **planned** (not started), **in progress** (being built in the
 current milestone), **partial** (shipped with documented gaps), **done**,
 **n/a** (not planned, with reason). Tier is defined in
-[ADR-0007](adr/0007-privilege-tiers.md): *normal* = any Android 14+ phone with
+[ADR-0007](../adr/0007-privilege-tiers.md): *normal* = any Android 14+ phone with
 runtime permissions and a CompanionDeviceManager association; *enhanced* = the
-adb shell helper is running. Milestones are defined in [`roadmap.md`](roadmap.md).
+adb shell helper is running. Milestones are defined in [`roadmap.md`](../roadmap.md).
 
 "OEM-gated" means Phone Link only offers the feature when *Link to Windows* ships
 as a privileged system app (Samsung, HONOR, OPPO, ASUS ROG, Surface Duo at the
@@ -32,7 +32,7 @@ works on any phone.
 | Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | SMS threads and history | Thread list, conversation view, ~30 days of history initially | no | Full history (configurable, default unlimited) from the SMS/MMS providers; SQLite cache on desktop | normal | M2 | done (verified 2026-11-11) |
-| Send/receive SMS | Yes, non-default SMS app, multi-SIM selection | no | `SmsManager` multipart send per SIM; receive via providers + broadcasts ([ADR-0011](adr/0011-sms-non-default-app.md)) | normal | M2 | done (verified 2026-11-11) |
+| Send/receive SMS | Yes, non-default SMS app, multi-SIM selection | no | `SmsManager` multipart send per SIM; receive via providers + broadcasts ([ADR-0011](../adr/0011-sms-non-default-app.md)) | normal | M2 | done (verified 2026-11-11) |
 | MMS with attachments | Send/receive images, group MMS | no | PDU encode/decode, attachments via secondary streams | normal | M2 | partial (0.2.0: receive and attachment fetch verified; send untested on a carrier) |
 | Contact names and photos | Resolved from phone contacts | no | vCard delta sync with photo blobs; autocomplete in composer | normal | M2 | done (verified 2026-11-11) |
 | Mark read / delete from PC | Not synced back to phone (non-default app) | no | Same limitation; desktop keeps its own read state | normal | M2 | done (documented gap) |
@@ -114,9 +114,9 @@ works on any phone.
 |---|---|---|---|---|---|---|
 | Multiple phones per PC | Yes, switch between phones | no | Daemon is multi-device from M1; UI sidebar lists all paired devices | normal | M1 | done (verified 2026-11-08) |
 | Multiple PCs per phone | Yes | no | Phone keeps one session per paired PC | normal | M1 | done (verified 2026-11-08) |
-| Works away from the LAN | Yes, via Microsoft cloud | no | LAN first; VPN/mesh via manual address today; self-hosted relay in M5 ([ADR-0010](adr/0010-reachability.md)) | normal | M1 (LAN) / M5 (relay) | done (verified 2026-11-08) / planned |
+| Works away from the LAN | Yes, via Microsoft cloud | no | LAN first; VPN/mesh via manual address today; self-hosted relay in M5 ([ADR-0010](../adr/0010-reachability.md)) | normal | M1 (LAN) / M5 (relay) | done (verified 2026-11-08) / planned |
 | Account-free, no cloud | No (Microsoft account required) | - | No accounts, pinned certificates, no telemetry (Tether extra) | normal | M1 | done (verified 2026-11-08) |
 | Permission auto-setup | n/a (OEM system app has them) | yes | Shell helper grants notification access, battery allowlist, storage, sensitive notifications | enhanced | M4 | done (0.4.0) |
 | iPhone support | Basic: calls, SMS, notifications over Bluetooth (Windows 11 2023+) | no | Spike: BlueZ ANCS, MAP, PBAP, HFP from the Linux side; no iOS app | normal (Bluetooth) | M5 | planned (spike) |
-| Linux desktops supported | Windows 10/11 only | - | Debian/Ubuntu-family `.deb` (M1), Flatpak (M5); Cinnamon X11 and GNOME Wayland tested | - | M1 / M5 | done (verified 2026-11-08) / planned |
+| Linux desktops supported | Windows 10/11 only | - | Debian/Ubuntu-family `.deb` (M1), Flatpak (M5); tested on Cinnamon X11; the GNOME Wayland session is not yet verified | - | M1 / M5 | done (verified 2026-11-08) / planned |
 | Localisation and accessibility | Yes | no | gettext + Android resources; GTK a11y, TalkBack | normal | M6 | planned |

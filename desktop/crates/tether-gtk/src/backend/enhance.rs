@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Typed forms of the Milestone 4 (enhanced tier) D-Bus surface from
-//! `docs/dbus-api.md` "Milestone 4 additions (enhanced tier)", plus the pure
+//! `docs/reference/dbus-api.md` "Milestone 4 additions (enhanced tier)", plus the pure
 //! helpers the UI needs around them: what to say and offer for each
 //! `EnhancedState`, plain-language grant descriptions, the adb pairing QR
 //! payload and pairing-code checks. GTK-free so it can be unit tested.

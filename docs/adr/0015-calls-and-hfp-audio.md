@@ -37,7 +37,7 @@ Research (November 2026, read-only on the target machine):
 ## Decision
 
 - **Call control and call log travel over the Tether protocol** (`calls.proto`,
-  docs/protocol.md "Calls"). The phone uses Telecom/Telephony APIs for state and
+  docs/reference/protocol.md "Calls"). The phone uses Telecom/Telephony APIs for state and
   commands and the CallLog provider for history. Control works with or without
   Bluetooth.
 - **Call audio uses PipeWire's native HFP HF role.** `tetherd` handles Bluetooth
