@@ -1,6 +1,6 @@
 [package]
 name = "tether-core"
-description = "Tether protocol core: identity, TLS, framing, pairing, discovery, sessions"
+description = "Tetheron protocol core: identity, TLS, framing, pairing, discovery, sessions"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

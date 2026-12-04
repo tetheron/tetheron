@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [Desktop Entry]
 Type=Application
-Name=Tether
+Name=Tetheron
 GenericName=Phone companion
-Comment=Notifications, replies and battery from your Android phone on this desktop
+Comment=Notifications, messages, calls, files and the screen of your Android phone on this desktop
 Exec=tether
 Icon=org.tether.Tether
 Terminal=false
 Categories=Utility;Network;GTK;GNOME;
-Keywords=phone;android;notifications;sync;link;battery;
+Keywords=phone;android;notifications;messages;calls;sync;link;mirror;tether;
 StartupNotify=true
 DBusActivatable=false
 X-GNOME-UsesNotifications=true

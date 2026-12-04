@@ -12,8 +12,8 @@ members = [
 version = "0.4.1"
 edition = "2021"
 license = "GPL-3.0-or-later"
-repository = "https://github.com/Manas-salian/tether"
-authors = ["Tether contributors"]
+repository = "https://github.com/tetheron/tetheron"
+authors = ["Tetheron contributors"]
 rust-version = "1.85"
 
 [workspace.dependencies]

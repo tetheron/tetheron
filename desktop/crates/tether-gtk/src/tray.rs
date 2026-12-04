@@ -101,7 +101,7 @@ impl Tray for TetherTray {
     }
 
     fn title(&self) -> String {
-        "Tether".to_owned()
+        "Tetheron".to_owned()
     }
 
     fn icon_name(&self) -> String {
@@ -164,7 +164,7 @@ impl Tray for TetherTray {
         ToolTip {
             icon_name: String::new(),
             icon_pixmap: Vec::new(),
-            title: "Tether".to_owned(),
+            title: "Tetheron".to_owned(),
             description,
         }
     }

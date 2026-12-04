@@ -81,7 +81,7 @@ fun QrScannerScreen(onResult: (QrPairing) -> Unit, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                 ) {
                     Text(
-                        "On the PC, open Tether and choose \"Pair by QR code\".",
+                        "On the PC, open Tetheron and choose \"Show pairing QR…\".",
                         modifier = Modifier.padding(16.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium,

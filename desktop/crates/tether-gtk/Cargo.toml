@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [package]
 name = "tether-gtk"
-description = "Tether desktop app: GTK4/libadwaita front-end for the tetherd daemon"
+description = "Tetheron desktop app: GTK4/libadwaita front-end for the tetherd daemon"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

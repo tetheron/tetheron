@@ -1,6 +1,6 @@
 [package]
 name = "tether-proto"
-description = "Generated protobuf types for the Tether wire protocol"
+description = "Generated protobuf types for the Tetheron wire protocol"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

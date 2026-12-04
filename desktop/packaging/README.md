@@ -53,61 +53,13 @@ Checks worth running on a built package: `lintian tether_*.deb`,
 `dpkg-deb -c tether_*.deb`, and `systemd-analyze --user verify
 /usr/lib/systemd/user/tetherd.service` after installation.
 
-## Publishing an apt repository (stub, M6)
+## Distribution
 
-Users should be able to `apt install tether` and receive updates. Two tools do the
-job; both produce a static tree that can be served by any HTTPS host (GitHub
-Pages, an object store, a VPS).
+The `.deb` is attached to GitHub releases of `tetheron/tetheron`; there is no
+apt repository (ADR-0008, amendment of 2026-12-04). The release steps are in
+`docs/contributing/release-process.md`.
 
-### Option 1: `reprepro`
-
-```sh
-sudo apt install reprepro
-mkdir -p apt/conf
-cat > apt/conf/distributions <<'CONF'
-Origin: Tether
-Label: Tether
-Codename: stable
-Architectures: amd64 arm64
-Components: main
-Description: Tether, a Phone Link for Linux
-SignWith: <GPG key id>
-CONF
-reprepro -b apt includedeb stable desktop/target/debian/tether_*.deb
-# serve ./apt over HTTPS
-```
-
-Client side:
-
-```sh
-curl -fsSL https://<host>/apt/tether-archive-keyring.gpg | sudo tee /usr/share/keyrings/tether-archive-keyring.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/tether-archive-keyring.gpg] https://<host>/apt stable main" | sudo tee /etc/apt/sources.list.d/tether.list
-sudo apt update && sudo apt install tether
-```
-
-### Option 2: `aptly`
-
-```sh
-aptly repo create -distribution=stable -component=main tether
-aptly repo add tether desktop/target/debian/tether_*.deb
-aptly publish repo -gpg-key=<key id> tether
-# publishes to ~/.aptly/public; later releases: aptly repo add ... && aptly publish update stable
-```
-
-`aptly` is better at snapshots and multiple suites (`stable`, `testing`);
-`reprepro` is simpler for one suite. Decide when CI automation is wired up (M6).
-
-### Release flow to automate
-
-1. Tag `vX.Y.Z`; CI builds the `.deb` (see `.github/workflows/desktop.yml`) and
-   attaches it to the GitHub release.
-2. A release job (M6) downloads the `.deb`, adds it to the repo with the tool
-   above, signs with the archive key held as a CI secret (or signs offline), and
-   pushes the static tree to the hosting branch/bucket.
-3. The archive public key, its fingerprint and the `sources.list` line are
-   published in the README; key rotation requires a new keyring package.
-
-### Flatpak (M5)
+## Flatpak (M5)
 
 Planned manifest: `org.tether.Tether`, runtime `org.gnome.Platform`,
 `--share=network --socket=wayland --socket=fallback-x11 --socket=pulseaudio

@@ -1,7 +1,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-# Tether for Android
+# Tetheron for Android
 
-Companion app for [Tether](../docs/roadmap.md), the clean-room Phone Link for Linux.
+The Android side of [Tetheron](../README.md), which connects an Android phone to a Linux desktop.
 It carries every phone-side feature: pairing, notifications, messages, contacts,
 calls, media, photos, files, clipboard and the enhanced-tier shell helper.
 Protocol: [`docs/reference/protocol.md`](../docs/reference/protocol.md);

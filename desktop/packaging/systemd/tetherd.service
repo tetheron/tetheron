@@ -3,7 +3,7 @@
 # Also D-Bus activatable: see ../dbus/org.tether.Daemon.service.
 [Unit]
 Description=Tether daemon (phone link)
-Documentation=https://github.com/Manas-salian/tether
+Documentation=https://github.com/tetheron/tetheron
 After=graphical-session.target
 PartOf=graphical-session.target
 

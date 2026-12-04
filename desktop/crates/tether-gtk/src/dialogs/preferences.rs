@@ -248,7 +248,7 @@ impl PreferencesDialog {
         // --- Clipboard ---------------------------------------------------------
         imp.clipboard_group.set_title("Clipboard");
         imp.clipboard_group.set_description(Some(if ClipboardSync::is_wayland() {
-            "On Wayland the desktop clipboard can only be read while the Tether window is focused; use “Send clipboard” on the device page or in the tray otherwise."
+            "On Wayland, text copied on this desktop is sent to the phone only while the Tetheron window is focused."
         } else {
             "Text copied on this desktop is pushed to the phone; text the phone shares via the Tether tile lands on this clipboard."
         }));

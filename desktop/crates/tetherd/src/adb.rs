@@ -136,8 +136,8 @@ impl Transport {
 /// One line of `adb devices -l` / one entry of a `track-devices-l` list.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct DeviceEntry {
-    /// Serial as adb names the transport (`RZCY60X10AB`, `192.168.1.7:41235`,
-    /// `adb-RZCY60X10AB-AbCdEf._adb-tls-connect._tcp`).
+    /// Serial as adb names the transport (`R58N30ABCDE`, `192.168.1.7:41235`,
+    /// `adb-R58N30ABCDE-AbCdEf._adb-tls-connect._tcp`).
     pub serial: String,
     /// `device`, `unauthorized`, `offline`, `authorizing`, `connecting`,
     /// `no permissions`, `recovery`, ...
@@ -799,11 +799,11 @@ Running on Linux 6.17.0-1032-oem (x86_64)\n";
     #[test]
     fn devices_usb_real_capture() {
         let text = "List of devices attached\n\
-RZCY60X10AB            device 6-1 product:a55xnsins model:SM_A556E device:a55x transport_id:1\n\
+R58N30ABCDE            device 6-1 product:a55xnsins model:SM_A556E device:a55x transport_id:1\n\
 \n";
         let d = parse_devices(text);
         assert_eq!(d.len(), 1);
-        assert_eq!(d[0].serial, "RZCY60X10AB");
+        assert_eq!(d[0].serial, "R58N30ABCDE");
         assert_eq!(d[0].state, "device");
         assert!(d[0].authorised());
         assert_eq!(d[0].model, "SM_A556E");
@@ -817,9 +817,9 @@ RZCY60X10AB            device 6-1 product:a55xnsins model:SM_A556E device:a55x t
         let text = "* daemon not running; starting now at tcp:5037\n\
 * daemon started successfully\n\
 List of devices attached\n\
-RZCY60X10AB            unauthorized usb:1-2 transport_id:3\n\
+R58N30ABCDE            unauthorized usb:1-2 transport_id:3\n\
 192.168.1.23:41235     device product:a55xnsins model:SM_A556E device:a55x transport_id:4\n\
-adb-RZCY60X10AB-TnSdi9._adb-tls-connect._tcp device product:a55xnsins model:SM_A556E device:a55x transport_id:7\n\
+adb-R58N30ABCDE-TnSdi9._adb-tls-connect._tcp device product:a55xnsins model:SM_A556E device:a55x transport_id:7\n\
 0123456789ABCDEF       no permissions (user in plugdev group; are your udev rules wrong?); see [http://developer.android.com/tools/device.html] usb:1-4 transport_id:5\n\
 192.168.1.40:5555      offline transport_id:6\n\
 emulator-5554          device product:sdk_gphone64_x86_64 model:sdk_gphone64_x86_64 device:emu64xa transport_id:8\n\
@@ -832,9 +832,9 @@ R58M12345              authorizing usb:1-3 transport_id:9\n";
         assert_eq!(
             states,
             vec![
-                ("RZCY60X10AB", "unauthorized"),
+                ("R58N30ABCDE", "unauthorized"),
                 ("192.168.1.23:41235", "device"),
-                ("adb-RZCY60X10AB-TnSdi9._adb-tls-connect._tcp", "device"),
+                ("adb-R58N30ABCDE-TnSdi9._adb-tls-connect._tcp", "device"),
                 ("0123456789ABCDEF", "no permissions"),
                 ("192.168.1.40:5555", "offline"),
                 ("emulator-5554", "device"),
@@ -860,12 +860,12 @@ R58M12345              authorizing usb:1-3 transport_id:9\n";
     #[test]
     fn instance_names() {
         assert_eq!(
-            hw_serial_from_instance("adb-RZCY60X10AB-TnSdi9").as_deref(),
-            Some("RZCY60X10AB")
+            hw_serial_from_instance("adb-R58N30ABCDE-TnSdi9").as_deref(),
+            Some("R58N30ABCDE")
         );
         assert_eq!(
-            hw_serial_from_instance("adb-RZCY60X10AB-TnSdi9._adb-tls-connect._tcp").as_deref(),
-            Some("RZCY60X10AB")
+            hw_serial_from_instance("adb-R58N30ABCDE-TnSdi9._adb-tls-connect._tcp").as_deref(),
+            Some("R58N30ABCDE")
         );
         // A serial that itself contains a dash keeps it.
         assert_eq!(
@@ -882,9 +882,9 @@ R58M12345              authorizing usb:1-3 transport_id:9\n";
     fn pair_output() {
         // Strings from client/adb_wifi.cpp (platform-tools 35.0.2).
         assert_eq!(
-            parse_pair("Successfully paired to 192.168.1.23:37215 [guid=adb-RZCY60X10AB-TnSdi9]\n"),
+            parse_pair("Successfully paired to 192.168.1.23:37215 [guid=adb-R58N30ABCDE-TnSdi9]\n"),
             PairOutcome::Paired {
-                guid: "adb-RZCY60X10AB-TnSdi9".into()
+                guid: "adb-R58N30ABCDE-TnSdi9".into()
             }
         );
         assert_eq!(
@@ -999,12 +999,12 @@ R58M12345              authorizing usb:1-3 transport_id:9\n";
             "0014host:track-devices-l"
         );
         // Real capture of the first list (after the OKAY status).
-        let wire = b"005eRZCY60X10AB            device 6-1 product:a55xnsins model:SM_A556E device:a55x transport_id:1\n0000";
+        let wire = b"005eR58N30ABCDE            device 6-1 product:a55xnsins model:SM_A556E device:a55x transport_id:1\n0000";
         let mut r = &wire[..];
         let first = read_host_block(&mut r).await.unwrap();
         let d = parse_devices(&first);
         assert_eq!(d.len(), 1);
-        assert_eq!(d[0].serial, "RZCY60X10AB");
+        assert_eq!(d[0].serial, "R58N30ABCDE");
         assert_eq!(d[0].state, "device");
         let second = read_host_block(&mut r).await.unwrap();
         assert!(parse_devices(&second).is_empty());

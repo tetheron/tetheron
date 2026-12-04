@@ -141,7 +141,7 @@ pub fn set_autostart(enabled: bool) -> std::io::Result<()> {
         let contents = format!(
             "[Desktop Entry]\n\
              Type=Application\n\
-             Name=Tether\n\
+             Name=Tetheron\n\
              Comment=Keep your phone connected in the background\n\
              Exec={exec} --background\n\
              Icon={APP_ID}\n\

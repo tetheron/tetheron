@@ -72,7 +72,7 @@ impl TetherWindow {
     pub fn new(app: &TetherApplication) -> Self {
         glib::Object::builder()
             .property("application", app)
-            .property("title", "Tether")
+            .property("title", "Tetheron")
             .property("icon-name", crate::config::APP_ID)
             .build()
     }
@@ -149,7 +149,7 @@ impl TetherWindow {
         sidebar_view.add_top_bar(&sidebar_header);
         sidebar_view.set_content(Some(&scroller));
         let sidebar_page = adw::NavigationPage::builder()
-            .title("Tether")
+            .title("Tetheron")
             .child(&sidebar_view)
             .build();
 
@@ -172,7 +172,7 @@ impl TetherWindow {
         imp.content_stack
             .set_transition_type(gtk::StackTransitionType::Crossfade);
         imp.content_stack.set_vexpand(true);
-        imp.content_page.set_title("Tether");
+        imp.content_page.set_title("Tetheron");
         imp.content_page.set_child(Some(&imp.content_stack));
 
         imp.split.set_sidebar(Some(&sidebar_page));
@@ -262,7 +262,7 @@ impl TetherWindow {
             if !still_there {
                 imp.selected.borrow_mut().take();
                 imp.content_stack.set_visible_child_name(CONTENT_EMPTY);
-                imp.content_page.set_title("Tether");
+                imp.content_page.set_title("Tetheron");
                 if !imp.split.is_collapsed() {
                     if let Some(first) = store.item(0).and_downcast::<DeviceObject>() {
                         win.select_device(&first);

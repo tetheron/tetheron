@@ -138,7 +138,7 @@ mod tests {
         let players = vec![
             p("spotify", "Playing"),
             p("vlc", "Paused"),
-            p("tether_7ffe27ee", "Playing"),
+            p("tether_5b7ad2d1", "Playing"),
             ("org.example.Other".into(), "Playing".into()),
         ];
         assert_eq!(b.begin(&players), vec![p("spotify", "").0]);

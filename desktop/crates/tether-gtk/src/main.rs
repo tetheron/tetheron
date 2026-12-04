@@ -62,7 +62,7 @@ fn main() -> glib::ExitCode {
     let _guard = runtime().enter();
 
     gio::resources_register_include!("tether.gresource").expect("embedded GResource");
-    glib::set_application_name("Tether");
+    glib::set_application_name("Tetheron");
     glib::set_prgname(Some("tether"));
 
     let mut args: Vec<String> = std::env::args().collect();

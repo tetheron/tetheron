@@ -4,7 +4,7 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <policyconfig>
   <vendor>Tether</vendor>
-  <vendor_url>https://github.com/Manas-salian/tether</vendor_url>
+  <vendor_url>https://github.com/tetheron/tetheron</vendor_url>
   <!--
     tetherd runs `pkexec /usr/libexec/tether/tether-webcam-setup <action>`
     when the user asks for the virtual camera to be set up

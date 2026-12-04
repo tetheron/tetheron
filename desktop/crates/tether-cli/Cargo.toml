@@ -1,6 +1,6 @@
 [package]
 name = "tether-cli"
-description = "Command-line client for the Tether daemon"
+description = "Command-line client for the Tetheron daemon"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

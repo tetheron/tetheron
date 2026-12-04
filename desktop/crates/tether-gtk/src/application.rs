@@ -1733,14 +1733,14 @@ impl TetherApplication {
     fn show_about(&self) {
         let win = self.present_window();
         let about = adw::AboutDialog::builder()
-            .application_name("Tether")
+            .application_name("Tetheron")
             .application_icon(APP_ID)
-            .developer_name("Tether contributors")
+            .developer_name("Tetheron contributors")
             .version(env!("CARGO_PKG_VERSION"))
             .license_type(gtk::License::Gpl30)
-            .website("https://github.com/Manas-salian/tether")
-            .issue_url("https://github.com/Manas-salian/tether/issues")
-            .comments("Keep your Android phone and your Linux desktop in sync: notifications, messages, photos, files, media and clipboard, over your own network.")
+            .website("https://github.com/tetheron/tetheron")
+            .issue_url("https://github.com/tetheron/tetheron/issues")
+            .comments("Keep your Android phone and your Linux desktop in sync: notifications, messages, calls, photos, files, media and clipboard, over your own network.")
             .build();
         about.present(Some(&win));
     }

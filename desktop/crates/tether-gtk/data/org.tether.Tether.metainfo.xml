@@ -2,39 +2,46 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <component type="desktop-application">
   <id>org.tether.Tether</id>
-  <name>Tether</name>
+  <name>Tetheron</name>
   <summary>Your Android phone on your Linux desktop</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="org.tether">
-    <name>Tether contributors</name>
+    <name>Tetheron contributors</name>
   </developer>
   <description>
     <p>
-      Tether pairs your Android phone with your Linux desktop over your own
-      network. Phone notifications show up on the desktop with working actions,
-      inline replies and two-way dismissal, and the phone's battery level is one
-      glance away in the sidebar and the tray.
+      Tetheron connects your Android phone to your Linux desktop over your own
+      network. Read and answer notifications and text messages, take calls
+      through the computer, move files and photos both ways, share the
+      clipboard and control what is playing on the phone.
+    </p>
+    <p>
+      With a one-time set-up over USB debugging, the phone's screen and its
+      apps open in windows on the desktop, with mouse and keyboard, and the
+      phone's audio plays on the computer.
     </p>
     <p>
       Pair by scanning a QR code or by confirming a six-digit code shown on both
-      devices. All traffic is end-to-end encrypted with mutual TLS; nothing goes
-      through a cloud service.
+      devices. Phone and desktop authenticate each other with pinned
+      certificates and talk directly; there is no account and no cloud service.
     </p>
     <ul>
-      <li>Mirror notifications with icons, actions, replies and dismiss sync</li>
-      <li>Battery level and charging state in the app and in the tray</li>
-      <li>Pair by QR code or by matching codes, over LAN</li>
-      <li>Choose which apps may send notifications per device</li>
+      <li>Notifications with actions, replies and dismissal in both directions</li>
+      <li>SMS and MMS with full history, contacts and search</li>
+      <li>Calls: answer, dial and talk through the computer over Bluetooth</li>
+      <li>Photos, file transfer both ways and clipboard sync</li>
+      <li>Media controls, phone volume, Do Not Disturb, find my phone, battery</li>
+      <li>Phone screen, phone apps in windows and phone audio (USB debugging)</li>
     </ul>
   </description>
   <launchable type="desktop-id">org.tether.Tether.desktop</launchable>
   <provides>
     <binary>tether</binary>
   </provides>
-  <url type="homepage">https://github.com/Manas-salian/tether</url>
-  <url type="bugtracker">https://github.com/Manas-salian/tether/issues</url>
-  <url type="vcs-browser">https://github.com/Manas-salian/tether</url>
+  <url type="homepage">https://github.com/tetheron/tetheron</url>
+  <url type="bugtracker">https://github.com/tetheron/tetheron/issues</url>
+  <url type="vcs-browser">https://github.com/tetheron/tetheron</url>
   <content_rating type="oars-1.1"/>
   <supports>
     <control>pointing</control>
@@ -53,9 +60,29 @@
     <category>Network</category>
   </categories>
   <releases>
+    <release version="0.4.1" date="2026-11-16">
+      <description>
+        <p>New app logo on the desktop and on Android.</p>
+      </description>
+    </release>
+    <release version="0.4.0" date="2026-11-16">
+      <description>
+        <p>Phone screen in a window with mouse and keyboard, phone apps in their own windows, pin apps to the desktop, phone audio on the computer.</p>
+      </description>
+    </release>
+    <release version="0.3.0" date="2026-11-15">
+      <description>
+        <p>Calls: answer, decline, dial, call log, and call audio through the computer over Bluetooth.</p>
+      </description>
+    </release>
+    <release version="0.2.0" date="2026-11-11">
+      <description>
+        <p>Messages, contacts, media controls, photos, file transfer and clipboard sync.</p>
+      </description>
+    </release>
     <release version="0.1.0" date="2026-11-08">
       <description>
-        <p>First milestone: pairing (QR and code), notifications with replies, battery.</p>
+        <p>Pairing by QR code or six-digit code, notifications with replies, battery.</p>
       </description>
     </release>
   </releases>
