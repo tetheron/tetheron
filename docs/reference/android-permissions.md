@@ -1,15 +1,9 @@
 # Android permissions and grants
 
-This page lists every permission the Tether app for Android declares, the
-special accesses it uses and the grants that can only be given over adb. For
-each it states what uses it and what happens without it.
-
-The steps to grant them are in
-[Grant Android permissions](../how-to/set-up-android-permissions.md). The
-reasons for the two tiers are in
-[Privilege tiers and adb](../explanation/privilege-tiers.md).
-
-The app's package name is `org.tether.android`.
+The permissions that the Tetheron app for Android (`org.tether.android`)
+declares, the special accesses it uses and the grants given over adb. To
+grant them, follow
+[Grant Android permissions](../how-to/set-up-android-permissions.md).
 
 ## Permissions granted at installation
 
@@ -55,17 +49,16 @@ can be skipped.
 | `BLUETOOTH_ADVERTISE` | Same step | Making the phone discoverable while the desktop pairs over Bluetooth | The phone opens its Bluetooth settings instead |
 | `READ_PHONE_NUMBERS` | Never asked | The phone's own number in the device information | The number is left empty |
 
-`READ_PHONE_NUMBERS` is declared and never requested by the app. The
-`runtime_permissions` grant of the enhanced tier grants it together with the
-others.
+The app declares `READ_PHONE_NUMBERS` and never asks for it. The
+`runtime_permissions` grant of the enhanced tier includes it.
 
-The app does not declare a location permission. For that reason it does not
-report the name of the Wi-Fi network, only the signal level.
+The app declares no location permission, so it reports the Wi-Fi signal
+level without the name of the network.
 
 ## Special accesses
 
-These are switched on in Android's settings, not through a permission
-dialog. The app opens the matching settings screen.
+These are switched on in Android's settings. The app opens the matching
+settings screen.
 
 ### Notification access
 
@@ -77,8 +70,8 @@ dialog. The app opens the matching settings screen.
 | Granted in | Wizard step **Notification access**; app **Settings** → **Notification access** |
 | Over adb | Grant `notification_listener` |
 
-On Android 13 and newer, a sideloaded app must first be allowed to use
-"restricted settings" in the system's app information screen.
+On Android 13 and newer, an app installed from an APK may first have to be
+allowed to use "restricted settings" in the system's app information screen.
 
 ### Battery optimisation exemption
 
@@ -89,7 +82,7 @@ On Android 13 and newer, a sideloaded app must first be allowed to use
 | Granted in | Wizard step for battery; system setting **Battery** → **Unrestricted** |
 | Over adb | Grant `battery_whitelist` |
 
-On Samsung phones the wizard has one more step: add Tether to **Never
+On Samsung phones the wizard has one more step: add the app to **Never
 sleeping apps**. No permission or grant covers that list.
 
 ### Companion device association
@@ -134,22 +127,11 @@ Android 16 with One UI 8.5). The app detects this and skips the step.
 
 ## Grants over adb
 
-Some permissions cannot be granted on the phone itself. They are granted
-from the desktop over adb. There are two ways:
-
-- With the [enhanced tier](../how-to/set-up-enhanced-tier.md) set up, the
-  desktop reads and applies them through the shell helper: the set-up wizard
-  of the desktop app, or
-
-  ```sh
-  tether-cli enhance <id> grants
-  tether-cli enhance <id> grants apply
-  ```
-
-  `<id>` is the device id of the phone or a unique prefix. The first command
-  lists each grant as `granted` or `missing`; the second applies all that
-  are missing.
-- With your own `adb`, run the command from the table below.
+Some permissions cannot be granted on the phone itself. With the
+[enhanced tier](../how-to/set-up-enhanced-tier.md) set up, the desktop
+applies them through the shell helper, from the set-up wizard of the desktop
+app or with [`tether-cli enhance <id> grants apply`](cli.md#enhance). With
+your own `adb`, run the command from the table.
 
 The shell helper runs only the commands of this table. The grant names are
 fixed in the helper protocol ([Wire protocol](protocol.md)).
@@ -166,8 +148,10 @@ fixed in the helper protocol ([Wire protocol](protocol.md)).
 | `manage_ongoing_calls` | `adb shell appops set org.tether.android MANAGE_ONGOING_CALLS allow` | Switching call audio from the desktop. See [`MANAGE_ONGOING_CALLS`](#manage_ongoing_calls). | Only **Phone** works from the desktop |
 | `write_secure_settings` | `adb shell pm grant org.tether.android android.permission.WRITE_SECURE_SETTINGS` | Switching Wireless debugging on again from the app. See [`WRITE_SECURE_SETTINGS`](#write_secure_settings). | Switch Wireless debugging on by hand after each phone restart |
 
-The state of each grant is read back from the phone after the attempt; the
-desktop does not rely on the exit status of the command.
+The desktop reads the state of each grant back from the phone after
+applying it. Android stores the grants with the app, and they are lost when
+the app is uninstalled. Whether `MANAGE_ONGOING_CALLS` survives a phone
+restart has not been tested.
 
 ### `READ_LOGS` and `SYSTEM_ALERT_WINDOW`
 
@@ -175,17 +159,16 @@ Android does not let an app read the clipboard while it is in the
 background. With these two grants the app watches the system log for the
 line that Android writes when it refuses the app access to a new clip.
 It then starts an invisible activity that takes focus for a moment, reads
-the clip and sends it. `READ_LOGS` allows reading the log;
-`SYSTEM_ALERT_WINDOW` allows starting the activity from the background.
-
-The app never asks for either permission on the phone.
+the clip and sends it. `READ_LOGS` allows reading the log.
+`SYSTEM_ALERT_WINDOW` allows starting the activity from the background. The
+app never asks for either permission on the phone.
 
 Without them, text copied on the phone reaches the desktop in these ways:
 
-- at once, while the Tether app is in the foreground;
-- with the **Send clipboard** Quick Settings tile, the share sheet or the
-  action in the status notification;
-- through the shell helper while the enhanced tier is running, which needs
+- At once, while the app is in the foreground.
+- With the **Send clipboard** Quick Settings tile, the share sheet or the
+  action in the status notification.
+- Through the shell helper while the enhanced tier is running, which needs
   neither grant.
 
 ### `MANAGE_ONGOING_CALLS`
@@ -219,16 +202,9 @@ this network** when the phone asks.
 Without the permission the request is ignored and `can re-arm` in
 `tether-cli enhance <id> status` is `false`.
 
-### How long grants last
-
-The grants are stored by Android with the app. They are lost when the app is
-uninstalled. Whether `MANAGE_ONGOING_CALLS` survives a phone restart has not
-been tested.
-
 ## Permissions that protect the app's components
 
-These are not permissions the app holds. They restrict who may call into the
-app.
+These restrict who may call into the app. The app does not hold them.
 
 | Component | Required permission of the caller | Effect |
 |---|---|---|

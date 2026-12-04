@@ -1,28 +1,27 @@
 # Connect your phone for the first time
 
-In this tutorial we install Tether on a Linux desktop and on an Android phone,
-pair the two with a QR code, and answer a phone notification from the desktop.
-It takes about fifteen minutes.
-
-We take one path through the set-up: the `.deb` package on the desktop, the
-APK on the phone, the smallest set of permissions, and pairing by QR code. The
-[how-to guides](../how-to/index.md) cover the other options.
+In this tutorial we install Tetheron on a Linux desktop and on an Android
+phone, pair the two with a QR code, and answer a phone notification from the
+desktop. It takes about twenty minutes.
 
 ## What you need
 
 - A desktop running Ubuntu 24.04, Linux Mint 22 or Debian 13, or a newer
   version of one of them, on a 64-bit Intel or AMD processor.
 - A phone running Android 14 or newer.
+- A USB data cable between the phone and the desktop.
 - Both devices on the same Wi-Fi or wired network. A guest Wi-Fi network does
   not work, because it keeps devices apart.
 - A password that lets you run `sudo` on the desktop.
 
-## 1. Install Tether on the desktop
+## 1. Install Tetheron on the desktop
 
 1. On the desktop, open the
-   [releases page](https://github.com/Manas-salian/tether/releases) in a
-   browser. Under the latest release, download the file whose name starts with
-   `tether_` and ends with `_amd64.deb`. The browser saves it to `~/Downloads`.
+   [releases page](https://github.com/tetheron/tetheron/releases) in a
+   browser. Under the latest release, download two files: the one whose name
+   starts with `tether_` and ends with `_amd64.deb`, and the one whose name
+   starts with `tether-android-` and ends with `.apk`. The browser saves them
+   to `~/Downloads`.
 
 2. Open a terminal and install the package:
 
@@ -43,7 +42,7 @@ APK on the phone, the smallest set of permissions, and pairing by QR code. The
 
    The commands print nothing when they succeed.
 
-4. Allow Tether through the firewall:
+4. Allow Tetheron through the firewall:
 
    ```sh
    sudo ufw allow Tether
@@ -52,39 +51,73 @@ APK on the phone, the smallest set of permissions, and pairing by QR code. The
 
    Each command answers with `Rules updated` or `Rule added`. If the terminal
    says `ufw: command not found`, your desktop has no `ufw` firewall and there
-   is nothing to allow: go on.
+   is nothing to allow. Go on.
 
-5. Open **Tether** from the applications menu.
+5. Open **Tetheron** from the applications menu (**Tether** in 0.4.1 and
+   earlier, on the phone as well).
 
    The window shows **No devices yet** and a **Show pairing QR…** button. Leave
-   the window open; we come back to it in step 4.
+   the window open. We come back to it in step 4.
 
-## 2. Install Tether on the phone
+## 2. Install Tetheron on the phone
 
-Tether is not on Google Play. We install it from a file, which Android calls
-installing an unknown app.
+Tetheron is not on Google Play. We install it from the desktop over the USB
+cable, with the `adb` tool that the desktop package brought along. The names
+of the phone's settings below are Samsung's. Other phones name them slightly
+differently.
 
-1. On the phone, open the
-   [releases page](https://github.com/Manas-salian/tether/releases) in the
-   browser and download `tether-android-<version>.apk` from the same release.
+1. On the phone, open **Settings → About phone → Software information**. Tap
+   **Build number** seven times and enter the phone's PIN when it asks.
 
-2. Open the downloaded file. Android says that the browser is not allowed to
-   install unknown apps. Tap **Settings**, switch on **Allow from this
-   source**, go back and tap **Install**.
+   Go back to the first page of Settings. There is a new entry, **Developer
+   options**.
 
-3. If Play Protect asks about an unknown app, choose to install it anyway.
+2. Open **Settings → Developer options**, switch **USB debugging** on and
+   confirm the phone's question.
 
-4. Tap **Open**.
+   The switch stays on.
 
-   Tether shows **Welcome to Tether**.
+3. Connect the phone to the desktop with the USB cable and unlock the phone.
+
+4. In the terminal on the desktop, run:
+
+   ```sh
+   adb devices
+   ```
+
+   The first time, the phone asks whether to allow USB debugging from this
+   computer. Tick **Always allow from this computer** and allow it. Run the
+   command again.
+
+   ```text
+   List of devices attached
+   <serial>	device
+   ```
+
+   `<serial>` is your phone's serial number. The word after it must be
+   `device`.
+
+5. Install the app:
+
+   ```sh
+   adb install tether-android-*.apk
+   ```
+
+   After a few seconds the command prints `Success`. If the phone asks about
+   scanning or blocking the app, choose to install it.
+
+6. On the phone, open **Tetheron** from the list of apps.
+
+   The app shows **Welcome to Tether**.
 
    ![The Welcome to Tether screen of the phone app](../images/android/wizard-welcome.svg)
+
+You can unplug the cable now.
 
 ## 3. Grant the permissions
 
 The phone app starts with a set-up wizard. We grant the three permissions that
-notifications need and skip the rest. You can grant the others later; see
-[Grant Android permissions](../how-to/set-up-android-permissions.md).
+notifications need and skip the rest.
 
 1. Tap **Get started**.
 
@@ -95,26 +128,26 @@ notifications need and skip the rest. You can grant the others later; see
 
 3. On **Notification access**, tap **Open notification access settings**.
 
-   Android opens its list of apps with notification access. Tap **Tether** and
-   try to switch it on. Android refuses and shows a **Restricted setting**
-   message, because the app did not come from an app store. That is expected.
+   Android opens its list of apps with notification access. Tap **Tetheron**,
+   switch it on and confirm the warning.
 
    ![The notification access list in Android settings](../images/android/notification-access.svg)
 
-4. Lift the restriction:
+4. If Android refuses and shows a **Restricted setting** message, lift the
+   restriction and try again. Otherwise go to step 5.
 
-   1. Open the phone's **Settings → Apps → Tether**.
+   1. Open the phone's **Settings → Apps → Tetheron**.
    2. Tap the **⋮** menu in the top-right corner.
    3. Choose **Allow restricted settings** and confirm with your PIN or
       fingerprint.
+   4. Go back to the app and tap **Open notification access settings** again.
+      Tap **Tetheron**, switch it on and confirm the warning.
 
    ![The Allow restricted settings entry in the app info menu](../images/android/restricted-settings.svg)
 
-5. Go back to the Tether app and tap **Open notification access settings**
-   again. Tap **Tether**, switch it on and confirm the warning.
+5. Go back to the app.
 
-   Back in Tether, the screen says **Notification access is on.** Tap
-   **Continue**.
+   The screen says **Notification access is on.** Tap **Continue**.
 
 6. On **Stay connected in the background**, tap **Allow unrestricted battery
    use**, then **Allow** in the system dialog.
@@ -125,8 +158,8 @@ notifications need and skip the rest. You can grant the others later; see
 7. On a Samsung phone, the wizard now shows **One more step on Samsung**.
    Follow the four lines on the screen: open the phone's **Settings →
    Battery → Background usage limits → Never sleeping apps**, tap **+**,
-   select **Tether** and tap **Add**. Return to Tether and tap **Continue**.
-   Other phones do not show this screen.
+   select **Tetheron** and tap **Add**. Return to the app and tap
+   **Continue**. Other phones do not show this screen.
 
 8. On **Messages and contacts**, tap **Skip for now**. Do the same on **Photos
    and files** and on **Calls**.
@@ -135,33 +168,33 @@ notifications need and skip the rest. You can grant the others later; see
 
 ## 4. Pair by QR code
 
-1. On the desktop, in the Tether window, click **Show pairing QR…**.
+1. On the desktop, in the Tetheron window, click **Show pairing QR…**.
 
    A **Pair by QR** dialog opens with a QR code. Below it, the dialog says
    **Valid for 5 minutes. Keep this window open while scanning.**
 
    ![The Pair by QR dialog on the desktop](../images/desktop/pairing-qr.png)
 
-2. On the phone, tap **Scan QR**. Allow Tether to use the camera when Android
+2. On the phone, tap **Scan QR**. Allow the app to use the camera when Android
    asks, and point the camera at the code on the desktop's screen.
 
    ![The phone scanning the pairing QR code](../images/android/pairing-qr-scan.svg)
 
    The phone shows **Paired with** followed by the name of your desktop. The
    desktop shows the same message with the phone's name, and the phone appears
-   in the sidebar of the Tether window.
+   in the sidebar of the window.
 
 3. On the phone, tap **Continue**.
 
 4. On **Register … as a companion**, tap **Register companion device** and
    tap **Allow** in the system dialog. On some phones the screen says that the
-   step is skipped and offers only **Continue**; tap that instead.
+   step is skipped and offers only **Continue**. Tap that.
 
 5. On **You're all set**, tap **Open Tether**.
 
-   The phone shows its home screen. Under **Paired PCs**, the card for your
-   desktop says **Connected**. A silent **Connected to** notification stays in
-   the phone's notification shade for as long as the link is up.
+   The phone shows the app's home screen. Under **Paired PCs**, the card for
+   your desktop says **Connected**. A silent **Connected to** notification
+   stays in the phone's notification shade for as long as the link is up.
 
    ![The phone app's home screen with a connected PC](../images/android/home-connected.svg)
 
@@ -174,9 +207,8 @@ notifications need and skip the rest. You can grant the others later; see
 
 ## 5. See a notification arrive
 
-1. Make an app on the phone post a notification that you can answer. The most
-   reliable way is to ask someone to send you a message in a chat app, or to
-   send one to yourself from another device.
+1. Ask someone to send you a message in a chat app, or send one to yourself
+   from another device.
 
 2. Watch the desktop.
 
@@ -197,18 +229,14 @@ notifications need and skip the rest. You can grant the others later; see
    The row disappears from the desktop, and the notification disappears from
    the phone's notification shade.
 
-Tether is now running on both devices. The phone reconnects by itself when it
-comes back to the network, after a restart of either device, and when you log
-in to the desktop.
+From now on the phone reconnects by itself when it comes back to the network,
+after a restart of either device, and when you log in to the desktop.
 
 ## Where to go next
 
-- [Mirror your phone screen](mirror-your-phone.md): the second tutorial.
-- [Grant Android permissions](../how-to/set-up-android-permissions.md): switch
-  on the features we skipped (messages, contacts, photos, calls).
-- [Install Tether on Linux](../how-to/install-desktop.md): the tray icon and
-  starting Tether at login.
-- [Handle notifications and messages](../how-to/notifications-and-messages.md):
-  choose which apps appear on the desktop.
-- [Security model](../explanation/security-model.md): what pairing protects
-  you from, and why no account is involved.
+- [Mirror your phone screen](mirror-your-phone.md), the second tutorial. USB
+  debugging is already on, so its steps 2 and 3 are done.
+- [Grant Android permissions](../how-to/set-up-android-permissions.md) to
+  switch on what we skipped: messages, contacts, photos and calls.
+- [Security model](../explanation/security-model.md) for what pairing protects
+  you from.

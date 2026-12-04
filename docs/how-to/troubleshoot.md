@@ -1,10 +1,9 @@
 # Troubleshoot
 
-Find the symptom you see, check the causes in the order given, and apply the
-fix. Problems with one feature are covered in that feature's guide; the last
-section links to them.
-
-If nothing here helps, [report a bug](report-a-bug.md).
+Find the symptom you see and check the causes in the order given. Problems
+with one feature are covered in that feature's guide, linked from
+[Other features](#other-features). If nothing here helps,
+[report a bug](report-a-bug.md).
 
 ## Installing
 
@@ -12,11 +11,12 @@ If nothing here helps, [report a bug](report-a-bug.md).
 
 | Cause | Fix |
 |---|---|
+| `adb install` finds no device, or says `unauthorized` | Switch on **USB debugging**, unlock the phone and accept its debugging question with **Always allow from this computer**. `adb devices` must list the phone as `device`: see [Install Tetheron on Android](install-android.md) |
 | The browser may not install unknown apps | In the dialog, tap **Settings**, switch on **Allow from this source**, go back and tap **Install** |
 | Play Protect warns about an unknown app | Choose to install anyway. To be sure of the file, [verify the download](install-android.md#verify-the-download) |
-| Samsung Auto Blocker blocks the installation | Switch it off under **Settings → Security and privacy → Auto Blocker**, install, then switch it on again |
-| A build signed with a different key is installed (a debug build and a release build) | Uninstall the installed build first, then pair again: see [Install Tether on Android](install-android.md#switch-between-a-debug-build-and-a-release-build) |
-| The phone runs Android 13 or older | Tether needs Android 14 or newer |
+| Samsung Auto Blocker blocks the installation or adb | Switch it off under **Settings → Security and privacy → Auto Blocker** |
+| A build signed with a different key is installed (a debug build and a release build) | Uninstall the installed build first, then pair again: see [Install Tetheron on Android](install-android.md#switch-between-a-debug-build-and-a-release-build) |
+| The phone runs Android 13 or older | The app needs Android 14 or newer |
 
 ### The desktop app says "Tether service is not running"
 
@@ -49,7 +49,7 @@ again, fixes that.
 | The tray icon is switched off | Open **Preferences** and switch on **Show tray icon** under **Desktop integration** |
 | The app is not running after login | Switch on **Start Tether in background at login** in the same place |
 
-See [Install Tether on Linux](install-desktop.md#show-the-tray-icon).
+See [Install Tetheron on Linux](install-desktop.md#show-the-tray-icon).
 
 ## Finding and pairing
 
@@ -62,24 +62,23 @@ appear in the sidebar.
 |---|---|
 | The devices are on different networks. A phone on mobile data, or on the router's guest network, does not find the desktop | Put both on the same Wi-Fi or wired network |
 | The router isolates wireless clients from each other ("AP isolation", "client isolation", guest Wi-Fi) | Switch the isolation off for your network, or use a network without it |
-| The firewall on the desktop blocks Tether | Run `sudo ufw allow Tether` and `sudo ufw allow mdns`. With another firewall, open TCP 7360, UDP 7360 and UDP 5353 inbound |
+| The firewall on the desktop blocks the connection | Run `sudo ufw allow Tether` and `sudo ufw allow mdns`. With another firewall, open TCP 7360, UDP 7360 and UDP 5353 inbound |
 | The router or mesh system drops multicast and broadcast traffic | Pair by QR code, or enter the address by hand: see [Connect across networks](connect-across-networks.md) |
-| A VPN on the phone routes traffic away from the local network. Some ad blockers work as a VPN | Exclude Tether from the VPN, or switch it off while you pair |
-| The phone app is closed. The phone announces itself only while the app is on screen | Open the Tether app on the phone |
+| A VPN on the phone routes traffic away from the local network. Some ad blockers work as a VPN | Exclude the app from the VPN, or switch it off while you pair |
+| The phone app is closed. The phone announces itself only while the app is on screen | Open the app on the phone |
 | The daemon is not running on the desktop | See the section above |
 | The Avahi service is not running on the desktop | Run `systemctl status avahi-daemon`. It must be **active** |
 | **Discoverable** is switched off in the desktop's **Preferences** | Switch it on, or pair by QR code |
 
-To see what mDNS announces, install `avahi-utils` and run:
+To see what is announced on the local network, install `avahi-utils` and
+run:
 
 ```sh
 avahi-browse -rt _tether._tcp
 ```
 
 The list must contain the desktop itself and, while the phone app is open,
-the phone.
-
-The phone's private DNS setting has no effect on Tether.
+the phone. The phone's private DNS setting has no effect.
 
 ### Pairing does not complete
 
@@ -96,9 +95,9 @@ The phone shows **Pairing did not complete** and a reason.
 
 ### The six-digit codes do not match
 
-Choose **Reject** on both devices and pair by QR code instead. If the codes
-differ again and again, another device on the network is answering in place
-of your desktop. Do not confirm.
+Choose **Reject** on both devices and pair by QR code. If the codes differ
+again and again, another device on the network is answering in place of your
+desktop. Do not confirm.
 
 ### The phone says "The PC no longer trusts this phone"
 
@@ -111,18 +110,16 @@ the phone was out of reach, or deleted the desktop's data. On the phone, tap
 
 ### The notification access switch is greyed out
 
-Android shows **Restricted setting**. This happens to every app that was not
-installed by an app store, on Android 13 and newer. Allow restricted settings
-for Tether: see
-[Grant Android permissions](set-up-android-permissions.md#if-the-switch-is-greyed-out-allow-restricted-settings).
-
-If **Allow restricted settings** is not in the **⋮** menu, try to switch on
-notification access once and look again.
+Android shows **Restricted setting**, which it can do on Android 13 and newer
+for an app that did not come from an app store.
+[Allow restricted settings](set-up-android-permissions.md#if-the-switch-is-greyed-out-allow-restricted-settings)
+for the app. If **Allow restricted settings** is not in the **⋮** menu, try
+to switch on notification access once and look again.
 
 ### The companion device step says it is skipped
 
-On some Android builds the registration is reserved for system apps. Tether
-detects this and goes on without it. See
+On some Android builds the registration is reserved for system apps, and the
+wizard goes on without it. See
 [Grant Android permissions](set-up-android-permissions.md#if-the-step-says-it-is-skipped).
 
 ### A tab on the desktop is missing or empty
@@ -130,25 +127,25 @@ detects this and goes on without it. See
 Each feature appears on the desktop only while its permission is granted on
 the phone and its switch is on.
 
-1. On the phone, open Tether and tap the **Settings** icon.
+1. On the phone, open the app and tap the **Settings** icon.
 2. Under **Features synced to your PC**, find the feature. If it says
    **Permission missing – tap to grant**, tap it and allow the request. If
    its switch is off, switch it on.
-3. Reconnect: tap **Disconnect** and then **Connect** on the PC's card. The
-   change takes effect at the next connection.
+3. Tap **Disconnect** and then **Connect** on the PC's card. The change takes
+   effect at the next connection.
 
 Right after pairing, messages and photos take up to a minute to fill in.
 
 ### The Do not disturb switch on the desktop is disabled
 
 The row says **Grant Tether notification-policy access on the phone to
-change this**. On the phone, open Tether's **Settings**, tap **Do Not
-Disturb access** under **Special access** and allow Tether.
+change this**. On the phone, open the app's **Settings**, tap **Do Not
+Disturb access** under **Special access** and allow the app.
 
 ### Find my phone does not show over the lock screen
 
-On the phone, open Tether's **Settings**, tap **Full-screen alerts** under
-**Special access** and allow Tether.
+On the phone, open the app's **Settings**, tap **Full-screen alerts** under
+**Special access** and allow the app.
 
 ## Connection
 
@@ -156,13 +153,10 @@ On the phone, open Tether's **Settings**, tap **Full-screen alerts** under
 
 | What you see | Cause | Fix |
 |---|---|---|
-| Desktop: **Disconnected — press Connect to resume**. Phone: **Disconnected by you** or **Disconnected by the PC** | Someone chose **Disconnect**. Both devices hold until asked | Click **Connect** on either device |
-| Phone: **The PC's Tether was closed – reconnects when it is back** | The daemon on the desktop stopped | Start the daemon; the phone reconnects |
+| Desktop: **Disconnected — press Connect to resume**. Phone: **Disconnected by you** or **Disconnected by the PC** | Someone chose **Disconnect**. Both devices hold until asked ([Disconnect without unpairing](pair-devices.md#disconnect-without-unpairing)) | Click **Connect** on either device |
+| Phone: **The PC's Tether was closed – reconnects when it is back** | The daemon on the desktop stopped | Start the daemon. The phone reconnects |
 | Phone home screen: **The background service is stopped.** | The phone app's service was stopped | Tap **Start** |
 | Desktop: **Paired · offline** | The phone is off, out of range or on another network | Bring it back to the network. See also the next two sections |
-
-[Pair and unpair devices](pair-devices.md#disconnect-without-unpairing)
-explains the difference between disconnecting and unpairing.
 
 ### The phone reconnects slowly
 
@@ -172,19 +166,18 @@ minute. To connect at once, click **Connect** on the desktop or tap
 
 ### The connection drops when the phone's screen is off
 
-Android or the manufacturer's battery saver is stopping Tether.
+Android or the manufacturer's battery saver is stopping the app.
+[Grant Android permissions](set-up-android-permissions.md) has the steps for
+the first two checks.
 
-1. Check that battery optimisation is off for Tether.
-2. On a Samsung phone, check that Tether is in **Never sleeping apps** and
+1. Check that battery optimisation is off for the app.
+2. On a Samsung phone, check that the app is in **Never sleeping apps** and
    not in **Sleeping apps** or **Deep sleeping apps**. A system update can
    move it back.
 3. Check that the phone keeps Wi-Fi on while it sleeps. On a Samsung phone,
    look under **Settings → Connections → Wi-Fi → Advanced**.
 4. Check that **Run on boot** is on in the phone app's **Settings**, so that
    the service starts again after a restart or an update.
-
-[Grant Android permissions](set-up-android-permissions.md) has the steps for
-1 and 2.
 
 ## Notifications
 
@@ -209,24 +202,25 @@ Android or the manufacturer's battery saver is stopping Tether.
 
 1. Work through
    [The connection drops when the phone's screen is off](#the-connection-drops-when-the-phones-screen-is-off).
-2. Switch notification access for Tether off and on again in the phone's
+2. Switch notification access for the app off and on again in the phone's
    settings. Android sometimes stops delivering notifications to an app
    after the app was updated.
 
 ### One-time codes are missing from notifications
 
 On Android 15 and newer, Android hides one-time codes from apps with
-notification access. Complete the companion device step: see
-[Grant Android permissions](set-up-android-permissions.md#register-the-desktop-as-a-companion-device).
-If your phone skips that step, the enhanced tier has a grant for sensitive
-notifications: see [Set up the enhanced tier](set-up-enhanced-tier.md).
+notification access. Complete the
+[companion device step](set-up-android-permissions.md#register-the-desktop-as-a-companion-device).
+If your phone skips that step, the
+[enhanced tier](set-up-enhanced-tier.md) has a grant for sensitive
+notifications.
 
 ### A reply or an action does nothing
 
 The notification must still be present on the phone, and the app that posted
 it must still be installed. Some apps, such as banking apps and apps in a
-work profile, post notifications without actions. Tether then offers only
-**Open on phone**.
+work profile, post notifications without actions. The desktop then offers
+only **Open on phone**.
 
 ## Other features
 
@@ -241,5 +235,5 @@ work profile, post notifications without actions. Tether then offers only
 | Phone screen, app windows, phone audio | [Mirror the screen and open phone apps](mirror-screen-and-apps.md) |
 | Phone as webcam (next release, 0.5.0) | [Use the phone as a webcam](use-phone-as-webcam.md) |
 
-The [frequently asked questions](../explanation/faq.md) answer what Tether
+The [frequently asked questions](../explanation/faq.md) answer what Tetheron
 can and cannot do.

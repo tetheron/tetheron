@@ -1,6 +1,7 @@
 # Changelog
 
-All notable changes to Tether are documented here. The format follows
+All notable changes to Tetheron (called Tether until December 2026) are
+documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/) (pre-1.0: a minor bump marks a
 major feature release and may change the wire protocol additively).
@@ -9,6 +10,21 @@ major feature release and may change the wire protocol additively).
 
 Milestone 4, part 3: phone as webcam. Protocol v1, additive (helper ability
 `camera`, camera messages in the shell helper protocol).
+
+### Changed
+- **The project is now called Tetheron.** The desktop app's window, launcher
+  entry, tray icon and About dialog and the Android app's label say Tetheron.
+  Programs (`tether`, `tetherd`, `tether-cli`), package names, D-Bus names,
+  the Android application id and paths are unchanged, so installations and
+  pairings carry over. The repository moved to
+  <https://github.com/tetheron/tetheron>.
+- The AppStream description and release list were brought up to date.
+
+### Fixed
+- The clipboard text in Preferences on Wayland no longer points to a "Send
+  clipboard" button that does not exist.
+- The phone's QR scanner names the desktop menu entry as it is: "Show pairing
+  QR…".
 
 ### Added
 - **Phone as webcam**: "Use as webcam" on the Overview tab makes the
@@ -178,8 +194,8 @@ capabilities; 0.1.x peers keep working with the M1 feature set).
 Milestone 1: pairing (SAS and QR), notification mirroring with actions,
 replies and dismiss sync, battery status, `.deb` packaging.
 
-[0.4.1]: https://github.com/Manas-salian/tether/compare/v0.4.0...v0.4.1
-[0.4.0]: https://github.com/Manas-salian/tether/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/Manas-salian/tether/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/Manas-salian/tether/compare/v0.1.0-m1...v0.2.0
-[0.1.0]: https://github.com/Manas-salian/tether/releases/tag/v0.1.0-m1
+[0.4.1]: https://github.com/tetheron/tetheron/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/tetheron/tetheron/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/tetheron/tetheron/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/tetheron/tetheron/compare/v0.1.0-m1...v0.2.0
+[0.1.0]: https://github.com/tetheron/tetheron/releases/tag/v0.1.0-m1

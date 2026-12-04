@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security vulnerability
-    url: https://github.com/Manas-salian/tether/security/advisories/new
+    url: https://github.com/tetheron/tetheron/security/advisories/new
     about: Report security issues privately, not in the public tracker. See SECURITY.md.
   - name: Question or idea
-    url: https://github.com/Manas-salian/tether/discussions
+    url: https://github.com/tetheron/tetheron/discussions
     about: Ask how to do something, or talk an idea through before it becomes a feature request.
   - name: Documentation
-    url: https://manas-salian.github.io/tether/
+    url: https://tetheron.github.io/tetheron/
     about: Set-up guides, troubleshooting and reference.

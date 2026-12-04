@@ -1,5 +1,5 @@
 <!-- Thank you. The contributor guide explains each line of this checklist:
-     https://manas-salian.github.io/tether/contributing/pull-requests.html -->
+     https://tetheron.github.io/tetheron/contributing/pull-requests.html -->
 
 ## What and why
 
@@ -22,5 +22,5 @@
       `docs/reference/protocol.md` together
 - [ ] Documentation describes the new behaviour; `CHANGELOG.md` has a line
       under "Unreleased" for anything a user would notice
-- [ ] No knowledge from analysing Microsoft software or its traffic went into
-      this change (clean room)
+- [ ] Nothing in this change comes from reverse engineering proprietary
+      software; reused open-source code is credited in `NOTICE`

@@ -9,11 +9,11 @@ The desktop package installs three programs:
 | [`tetherd`](#tetherd) | The daemon |
 
 `tether-cli` and `tether` talk to `tetherd` over the session D-Bus
-([D-Bus API](dbus-api.md)). The [environment variables](#environment-variables)
-that the three programs read are listed at the end of this page.
+([D-Bus API](dbus-api.md)). All three read
+[environment variables](#environment-variables).
 
-Entries marked **0.5.0** are not part of the latest release (0.4.1). They
-ship with the next release.
+Entries marked **0.5.0** ship with the next release. The latest release is
+0.4.1.
 
 ## `tether-cli`
 
@@ -32,7 +32,7 @@ tether-cli <COMMAND> [ARGUMENTS] [OPTIONS]
 ### Conventions
 
 - `<ID>` is a device id or a unique prefix of one. Ids are 64 lowercase
-  hexadecimal characters; `tether-cli devices` prints the first 12. A prefix
+  hexadecimal characters. `tether-cli devices` prints the first 12. A prefix
   that matches no device or more than one device is an error.
 - Values that are switches accept `1`, `true`, `on`, `yes` and `0`, `false`,
   `off`, `no` (case-insensitive).
@@ -47,8 +47,8 @@ tether-cli <COMMAND> [ARGUMENTS] [OPTIONS]
 | 1 | The command failed. The reason is printed as `Error: <message>`. D-Bus errors include the error name in parentheses. |
 | 2 | The command line is not valid (unknown subcommand, missing argument, bad option value). |
 
-`tether-cli mirror` and `tether-cli app` replace themselves with the GTK app;
-their exit status is then the one of `tether`.
+`tether-cli mirror` and `tether-cli app` replace themselves with the GTK app.
+Their exit status is then that of `tether`.
 
 ### Devices, pairing and connection
 
@@ -88,7 +88,7 @@ tether-cli pair [-y|--yes] <ID>
 
 Requests pairing with a device, waits up to 60 s for the phone, prints the
 six-digit pairing code and asks whether the codes match. An answer of `y`,
-`Y` or `yes` confirms; anything else rejects. After confirming, the command
+`Y` or `yes` confirms. Anything else rejects. After confirming, the command
 waits up to 90 s for the phone and prints `paired with <name>`.
 
 | Option | Effect |
@@ -185,7 +185,9 @@ tether-cli status <ID>
 Prints the device's name, connection state and hold, capabilities, Wi-Fi
 network and level, airplane mode, one line per SIM (carrier, network type,
 signal level out of 4, `(data)` on the data SIM), Do Not Disturb filter and
-whether the phone is ringing through `ring`.
+whether the phone is ringing through `ring`. The Wi-Fi network name is
+always empty: the Android app does not hold the location permission that
+Android requires for it.
 
 ### Settings
 
@@ -260,7 +262,7 @@ count and the start of the last message.
 
 | Option | Effect | Default |
 |---|---|---|
-| `--limit <N>` | Maximum number of threads; `0` lists all | 50 |
+| `--limit <N>` | Maximum number of threads. `0` lists all. | 50 |
 | `--refresh` | Ask the phone for the thread list first and wait up to 15 s for it | |
 
 #### `messages`
@@ -306,9 +308,9 @@ The message becomes an MMS when `--attach` or `--to` is used. Prints
 
 | Option | Effect | Default |
 |---|---|---|
-| `--to <NUMBER>` | Extra recipient; repeatable (group MMS) | |
-| `--attach <FILE>` | Attach a file; repeatable | |
-| `--sim <SUB_ID>` | SIM subscription id (see `status`); `-1` is the phone's default SIM | `-1` |
+| `--to <NUMBER>` | Extra recipient, repeatable (group MMS) | |
+| `--attach <FILE>` | Attach a file, repeatable | |
+| `--sim <SUB_ID>` | SIM subscription id (see `status`). `-1` is the phone's default SIM. | `-1` |
 | `--no-wait` | Return after queueing | |
 
 #### `attachment`
@@ -490,7 +492,7 @@ tether-cli delete-photo <ID> <MEDIA_ID>...
 
 Deletes gallery items on the phone and prints which ids were deleted and
 which failed. Without all-files access the phone asks for confirmation on its
-screen; the command waits up to 2 minutes.
+screen, and the command waits up to 2 minutes.
 
 ### Calls and Bluetooth
 
@@ -532,7 +534,7 @@ reports the outgoing call (up to 16 s), its call line.
 
 | Option | Effect | Default |
 |---|---|---|
-| `--sim <SUB_ID>` | SIM subscription id; `-1` is the phone's default | `-1` |
+| `--sim <SUB_ID>` | SIM subscription id. `-1` is the phone's default. | `-1` |
 
 #### `mute`
 
@@ -671,7 +673,7 @@ tether-cli webcam <ID> [ACTION] [ARG]
 | `rotate <0\|90\|180\|270>` | Rotate the picture clockwise (`rotation` is accepted too) |
 | `flip <on\|off>` | Mirror the picture horizontally |
 | `torch <on\|off>` | Switch the torch |
-| `zoom <FACTOR>` | Zoom factor of 1.0 or more; a trailing `x` is accepted |
+| `zoom <FACTOR>` | Zoom factor of 1.0 or more. A trailing `x` is accepted. |
 
 Every action except `cameras` ends by printing the status. Only one phone
 can be the webcam at a time.
@@ -709,7 +711,7 @@ runs presents the existing window.
 | `--mirror <DEVICE-ID>` | Open the phone-screen window of a device. The id may be a unique prefix. In a running app the window opens there and the command returns. |
 | `--screen-off` | With `--mirror`: switch the phone's own screen off while it is shown |
 | `--app <DEVICE-ID> <PACKAGE>` | Open one phone app in its own window, likewise. Pinned launchers use this option. |
-| `--mock` | Run against a built-in fake daemon. Development only; needs a build with the `mock` feature. |
+| `--mock` | Run against a built-in fake daemon. Needs a build with the `mock` feature. |
 | `-h`, `--help` | Print the options, including the standard GTK application options |
 
 A malformed `--app` prints a usage line and exits with status 2.
@@ -737,7 +739,7 @@ when another instance owns the bus name. Settings come from
 | Variable | Read by | Effect |
 |---|---|---|
 | `RUST_LOG` | `tetherd`, `tether` | Log filter in the syntax of the Rust `tracing` crate, for example `info`, `debug` or `tetherd=debug,tether_core=trace`. Default: `info` for `tetherd` (the systemd unit sets the same), `tether=info,tether_gtk=info,warn` for `tether`. Logs go to standard error. |
-| `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` | `tetherd`, `tether` | Base directories of [Tether's files](configuration.md). Defaults: `~/.config`, `~/.local/share`, `~/.cache`. |
+| `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` | `tetherd`, `tether` | Base directories of [the files](configuration.md). Defaults: `~/.config`, `~/.local/share`, `~/.cache`. |
 | `XDG_DOWNLOAD_DIR` | `tetherd` | When set, the default download directory is `$XDG_DOWNLOAD_DIR/Tether`. |
 | `XDG_RUNTIME_DIR` | `tetherd` | Directory of the temporary echo-canceller configuration during calls |
 | `HOME` | `tetherd`, `tether` | Fallback for the directories above and for `~/` in `download_dir` |
@@ -760,10 +762,12 @@ and for testing. Do not set them for normal use.
 | `TETHER_PEER_PORT` | `tetherd` | Port a phone that dialled in is assumed to listen on. Default 7360. |
 | `TETHER_ADB_PORT` | `tetherd` | Port of the private adb server, overriding `adb_server_port` |
 | `TETHER_WEBCAM_SETUP` (0.5.0) | `tetherd` | Path of the virtual camera set-up script, instead of `/usr/libexec/tether/tether-webcam-setup` |
-| `TETHER_TEST_WEBCAM_DEVICE` (0.5.0) | `tetherd` test suite | Device node for one optional test; not read by the installed program |
+| `TETHER_TEST_WEBCAM_DEVICE` (0.5.0) | `tetherd` test suite | Device node for one optional test. Not read by the installed program. |
 
-The following variables change the fake daemon of `tether --mock`. They have
-no effect without `--mock`.
+The following variables change the fake daemon of `tether --mock` and have
+no effect without it. The
+[`tether-gtk` README](https://github.com/tetheron/tetheron/blob/main/desktop/crates/tether-gtk/README.md)
+describes what the fake daemon does.
 
 | Variable | Values | Effect |
 |---|---|---|

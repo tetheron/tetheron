@@ -1,38 +1,37 @@
-# Install Tether on Linux
+# Install Tetheron on Linux
 
-This guide installs the `tether` package on the desktop, opens the firewall,
-starts the daemon and sets up the tray icon. It also covers updating and
-removing the package.
-
-The package contains the daemon `tetherd`, the app `tether` and the
-command-line tool `tether-cli`.
+Tetheron for the desktop is one Debian package, `tether`, published on the
+[releases page](https://github.com/tetheron/tetheron/releases). It contains
+the daemon `tetherd`, the app `tether` and the command-line tool
+`tether-cli`.
 
 ## Before you begin
 
 - You need Ubuntu 24.04, Linux Mint 22 or Debian 13, or a newer version of one
-  of them. See [Supported platforms](../reference/supported-platforms.md).
-- The released package is built for 64-bit Intel and AMD processors
-  (`amd64`).
+  of them, on a 64-bit Intel or AMD processor (`amd64`). See
+  [Supported platforms](../reference/supported-platforms.md).
 - You need `sudo` rights.
 
-On another distribution, build from source: see
-[Build, run and install from source](../contributing/build-and-run.md).
+On another distribution,
+[build from source](../contributing/build-and-run.md).
 
 ## Install the package
 
 1. Download `tether_<version>-1_amd64.deb` from the
-   [releases page](https://github.com/Manas-salian/tether/releases).
+   [releases page](https://github.com/tetheron/tetheron/releases).
    `<version>` is the release number, for example `0.4.1`.
 
-2. Install it with `apt`, which also installs the packages Tether depends on
-   (among them `avahi-daemon` for discovery and `adb` for the enhanced tier):
+2. Install it with `apt`, which also installs the packages it depends on
+   (among them `avahi-daemon` for discovery and `adb` for installing the
+   phone app and for the enhanced tier):
 
    ```sh
    sudo apt install ./tether_<version>-1_amd64.deb
    ```
 
-There is no apt repository yet. To update, you download and install the next
-package yourself; see [Update](#update).
+Phone as webcam, which ships with the next release (0.5.0), also needs the
+`v4l2loopback` kernel module. The package suggests it but does not install
+it. [Use the phone as a webcam](use-phone-as-webcam.md) has the steps.
 
 ## Start the daemon
 
@@ -58,98 +57,78 @@ running during the installation does not know about the daemon yet.
    The command prints the daemon's name, identity and settings.
 
 If the app shows **Tether service is not running**, click **Start service**.
-The button runs `systemctl --user start tetherd.service`.
 
 ## Open the firewall
 
 The phone connects to the desktop on TCP port 7360. Discovery uses UDP port
-7360 and mDNS (UDP port 5353).
+7360 and UDP port 5353. If no firewall is active, skip this section.
 
 If `ufw` is enabled, allow the application profile that the package installs,
-and mDNS:
+and local network discovery:
 
 ```sh
 sudo ufw allow Tether
 sudo ufw allow mdns
 ```
 
-If you use another firewall, allow inbound TCP 7360, UDP 7360 and UDP 5353
-from your local network.
-
-If no firewall is active, skip this section.
+With another firewall, allow inbound TCP 7360, UDP 7360 and UDP 5353 from
+your local network.
 
 ## Open the app
 
-Start **Tether** from the applications menu, or run `tether` in a terminal.
-With no phone paired, the window shows **No devices yet**. Continue with
-[Install Tether on Android](install-android.md) and
+Start **Tetheron** from the applications menu (**Tether** in 0.4.1 and
+earlier), or run `tether` in a terminal. With no phone paired, the window
+shows **No devices yet**. Continue with
+[Install Tetheron on Android](install-android.md) and
 [Pair and unpair devices](pair-devices.md).
 
 ## Show the tray icon
 
-The tray icon shows the phone's battery level and offers quick actions. It
-also keeps Tether running when you close the window. It is switched on by
-default.
-
-To switch it off or on again:
-
-1. Open the main menu of the Tether window and choose **Preferences**.
-2. Under **Desktop integration**, change **Show tray icon**.
+The tray icon shows the phone's battery level, offers quick actions and keeps
+the app running when you close the window. It is on by default. To change
+it, open the main menu of the window, choose **Preferences** and change
+**Show tray icon** under **Desktop integration**.
 
 ![The Preferences dialog of the desktop app](../images/desktop/preferences.png)
 
-On GNOME, the tray icon appears only when an AppIndicator extension is
-installed and enabled, such as *AppIndicator and KStatusNotifierItem Support*.
-GNOME itself has no tray. Without the extension Tether still works, and
-desktop notifications still arrive; only the icon is missing.
+GNOME has no tray. The icon appears there only when an AppIndicator
+extension is installed and enabled, such as *AppIndicator and
+KStatusNotifierItem Support*. Everything else works without it. Cinnamon, KDE
+Plasma and other desktops with a tray need nothing extra.
 
-Cinnamon, KDE Plasma and other desktops with a tray need nothing extra.
+## Start the app in the background at login
 
-## Start Tether in the background at login
-
-The daemon starts at login by itself. The app does not. Start the app at login
-as well if you want the tray icon and clipboard sync without opening the
-window.
+The daemon starts at login by itself. The app does not. Start it at login as
+well if you want the tray icon and clipboard sync without opening the window.
 
 1. Open **Preferences**.
 2. Under **Desktop integration**, switch on **Start Tether in background at
    login**.
 
-Tether adds an autostart entry that runs `tether --background`: the app starts
-without a window and shows only the tray icon. Switch the row off to remove
-the entry.
-
-[Sync the clipboard](sync-clipboard.md) describes what clipboard sync does
-while the app is closed.
+This adds an autostart entry that runs `tether --background`, which starts
+the app with the tray icon and no window. Switch the row off to remove the
+entry.
 
 ## Find received files
 
-Files that the phone sends are saved to `~/Downloads/Tether`.
-
-To change the folder, open **Preferences** and choose another **Download
-folder** under **Files**, or use the command line:
+Files that the phone sends are saved to `~/Downloads/Tether`. To change the
+folder, open **Preferences** and choose another **Download folder** under
+**Files**, or run:
 
 ```sh
 tether-cli config download-dir <folder>
 ```
 
-Replace `<folder>` with the full path of the folder.
+`<folder>` is the full path of the folder.
 [Configuration and files](../reference/configuration.md) lists every setting
-and every path Tether uses.
-
-## Prepare for phone as webcam
-
-Phone as webcam ships with the next release, 0.5.0. It needs the
-`v4l2loopback` kernel module, which the package suggests but does not install.
-[Use the phone as a webcam](use-phone-as-webcam.md) has the steps.
+and path.
 
 ## Update
 
 1. Download the newer `.deb` from the
-   [releases page](https://github.com/Manas-salian/tether/releases).
+   [releases page](https://github.com/tetheron/tetheron/releases).
 
-2. Install it over the old one and restart the daemon, so that the new version
-   runs:
+2. Install it over the old one and restart the daemon:
 
    ```sh
    sudo apt install ./tether_<version>-1_amd64.deb
@@ -160,14 +139,13 @@ Phone as webcam ships with the next release, 0.5.0. It needs the
 3. Quit the app (**Quit** in the main menu or in the tray menu) and open it
    again.
 
-Pairings and settings are kept. Update the phone app to the same release; see
-[Install Tether on Android](install-android.md). The
-[changelog](../reference/changelog.md) lists what each release changes.
+Pairings and settings are kept. Update the
+[phone app](install-android.md#update) to the same release.
 
 ## Uninstall
 
 1. Unpair each phone first, so that the phone forgets this desktop too: see
-   [Pair and unpair devices](pair-devices.md).
+   [Pair and unpair devices](pair-devices.md#unpair).
 
 2. If you switched on **Start Tether in background at login**, switch it off
    in **Preferences**. This removes the autostart entry.
@@ -178,15 +156,15 @@ Pairings and settings are kept. Update the phone app to the same release; see
    sudo apt remove tether
    ```
 
-4. If you allowed Tether in `ufw`, delete the rule:
+4. If you allowed Tetheron in `ufw`, delete the rule:
 
    ```sh
    sudo ufw delete allow Tether
    ```
 
-Removing the package leaves your data in place. To delete it as well,
-including this desktop's identity, the list of paired phones and the cached
-messages and photos, remove Tether's three directories:
+Your data stays in place. To delete this desktop's identity, the list of
+paired phones and the cached messages and photos as well, remove the three
+directories:
 
 ```sh
 rm -r ~/.local/share/tether ~/.config/tether ~/.cache/tether
@@ -194,6 +172,6 @@ rm -r ~/.local/share/tether ~/.config/tether ~/.cache/tether
 
 > [!WARNING]
 > Deleting `~/.local/share/tether` deletes this desktop's identity. Every
-> phone must be paired again if you reinstall Tether.
+> phone must be paired again if you reinstall.
 
 Files you received stay in `~/Downloads/Tether`.

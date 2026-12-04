@@ -1,222 +1,136 @@
-# About the clean room, the licence and distribution
+# About the licence and distribution
 
-Some of Tether's rules are not about code. This page explains four of them:
-how Tether relates to the Microsoft product it resembles, the licence it is
-released under, how it reaches users, and one product decision about text
-messages that follows from the same thinking.
-
-## What "clean room" means here
-
-Tether sets out to do on Linux what Microsoft Phone Link and its Android
-companion, Link to Windows, do on Windows. It reproduces their publicly
-observable behaviour: what the product shows, what a user can do with it and
-what its public documentation says.
-
-Tether does not reverse-engineer, decompile or interoperate with Microsoft
-software or protocols. In practice that means three things.
-
-- **The implementation is Tether's own.** The wire protocol, the pairing
-  scheme and both apps were designed for Tether; the
-  [architecture decision records](../adr/README.md) show where each design
-  came from. Where Tether ends up using the same Android mechanism as Link to
-  Windows, such as a foreground service or Bluetooth hands-free for call
-  audio, it is because that is the mechanism Android offers for the job.
-- **Tether does not talk to Microsoft's apps.** You cannot pair Tether on
-  Linux with Link to Windows on a phone, or the Tether phone app with Phone
-  Link on Windows. Both ends must be Tether.
-- **Contributors are bound by the same rule.** A contributor must not
-  decompile, disassemble, capture the traffic of or otherwise analyse the
-  Phone Link or Link to Windows programs, and must not contribute knowledge
-  that was obtained that way. Public documentation, screenshots and behaviour
-  that any user can see are fine.
-
-The rule is a statement about every line in the repository, so it holds
-only as long as every contribution respects it. That is why it is the first
-ground rule in the [contributing guide](../contributing/index.md).
-
-### Open-source work that Tether does build on
-
-The clean-room rule is about Microsoft's proprietary software. It does not
-forbid learning from open-source projects, and Tether credits the ones it
-learned from.
-
-- **scrcpy** (Apache-2.0). The shell helper that powers the enhanced tier is
-  an independent implementation that follows techniques documented in and
-  used by scrcpy. The files that follow a scrcpy technique say so in their
-  header, and the repository's
-  [`NOTICE`](https://github.com/Manas-salian/tether/blob/main/NOTICE) file
-  carries the attribution.
-- **KDE Connect**. Its plugin payloads served as a reference for which
-  fields matter in notifications, messages and similar features. No code was
-  copied. The background clipboard technique on the phone is one that KDE
-  Connect also uses.
-- **gst-plugin-gtk4** (MPL-2.0) is linked into the desktop app.
-
-Open-source code may be reused only under a licence compatible with
-GPL-3.0, and must be credited.
-
-## Trademarks and affiliation
-
-Phone Link and Link to Windows are trademarks of Microsoft. Tether is not
-affiliated with or endorsed by Microsoft. The project uses those names only
-to say what Tether is comparable to, as on the
-[feature parity](../reference/feature-parity.md) page. The product itself has
-its own name and its own logo.
-
-## Why GPL-3.0-or-later
+## The licence
 
 Everything in the repository is licensed GPL-3.0-or-later: the Android app,
 the desktop programs, the protocol schemas, the build scripts and this
 documentation.
 
-[ADR-0009](../adr/0009-licence.md) gives the reasoning. The property the
-project cares about most is that the link between your phone and your
-computer stays under your control. A permissive licence such as MIT or
-Apache-2.0 would let a phone manufacturer or a cloud company ship a closed
-version with the same features and a proprietary relay in the middle, which
-is the outcome the project exists to avoid. A copyleft licence requires such
-a version to stay open.
+For you as a user this means that you may run Tetheron for any purpose, read
+and change its source, and pass on copies, changed or unchanged. Whoever
+distributes a changed version must make its source available under the same
+licence.
 
-Among the copyleft licences, version 3 was chosen for compatibility.
-Tether needs to be able to include Apache-2.0 code, and Apache-2.0 code can
-be combined into a GPL-3.0 work but not into a GPL-2.0-only one. "Or later"
-avoids being stuck if a future version of the GPL is needed.
+The project chose a copyleft licence because of that last condition. The
+link between your phone and your computer should stay under your control. A
+permissive licence such as MIT or Apache-2.0 would let a phone manufacturer
+or a cloud company ship a closed version with a proprietary relay in the
+middle. Version 3 of the GPL was chosen because Apache-2.0 code can be
+combined into a GPL-3.0 work and cannot be combined into a GPL-2.0-only one.
 
-Other options were considered:
+The costs are that code under GPL-incompatible licences cannot be linked,
+and that some companies do not contribute to or embed GPL-3.0 software.
+[ADR-0009](../adr/0009-licence.md) has the full comparison, including
+MPL-2.0 and AGPL-3.0.
 
-- **MPL-2.0** applies copyleft per file and allows a proprietary combination
-  at the level of the finished program, which defeats the purpose.
-- **AGPL-3.0** for everything was judged unnecessary for programs that run on
-  your own devices. It will be considered separately for the relay server,
-  which is a network service; that will be a decision record of its own.
-
-The costs are accepted: components under GPL-incompatible licences cannot be
-linked, and some companies do not contribute to or embed GPL-3.0 software.
-
-## Why a sign-off and no contributor agreement
+## Contributing: a sign-off and no contributor agreement
 
 Contributions are accepted under the
 [Developer Certificate of Origin](https://developercertificate.org/) (DCO).
 You add a `Signed-off-by` line to each commit, which certifies that you have
-the right to submit the work under the project's licence. There is no
-contributor licence agreement (CLA) to sign.
+the right to submit the work under the project's licence.
+[Submit a pull request](../contributing/pull-requests.md) shows how.
 
-A CLA would let the project relicense contributions later. The decision
-record rejects it for that reason: it deters contributors and concentrates
-power in the maintainer. With the DCO, nobody, the maintainer included, can
-move Tether to a licence other than a later GPL version without the consent
-of every contributor. The project accepts that.
+There is no contributor licence agreement (CLA). A CLA would let the project
+relicense contributions later, which deters contributors and puts that power
+in the maintainer's hands. Without one, nobody, the maintainer included, can
+move Tetheron to a licence other than a later GPL version without the
+consent of every contributor.
 
-[Submit a pull request](../contributing/pull-requests.md) shows how to sign
-off.
+## Code and knowledge from elsewhere
 
-## Why Tether is not on Google Play
+Open-source code may be reused under a licence compatible with GPL-3.0, and
+must be credited. The
+[`NOTICE`](https://github.com/tetheron/tetheron/blob/main/NOTICE) file
+carries the credits. Today there are two. The shell helper behind the
+enhanced tier is an independent implementation that follows techniques
+documented in and used by scrcpy (Apache-2.0), and the files that do so say
+it in their header. The desktop app links gst-plugin-gtk4 (MPL-2.0).
 
-Tether for Android is installed from an APK file, and it will not be
-published on Google Play. [ADR-0008](../adr/0008-distribution.md) gives the
-reason: Tether needs permissions and behaviours that Play's policies forbid
-or put behind a review for an app that is not the phone's default handler.
+One rule binds every contributor. Do not contribute code or knowledge that
+was obtained by reverse engineering proprietary software, such as
+decompiling an app or capturing its traffic. Public documentation and
+behaviour that any user can see are fine.
 
-- Reading and sending SMS and reading the call log, without being the
-  default SMS or phone app.
-- Access to all files, for deleting photos from the desktop.
-- The list of all installed apps, for notification icons and the app list.
-- The exemption from battery optimisation.
-- A second entry point that is designed to be run as Android's `shell` user.
+Phone Link and Link to Windows are trademarks of Microsoft; Tetheron is not
+affiliated with Microsoft.
 
-Phone Link's own companion app has such access as a manufacturer or partner
-exception. An independent open-source project does not. Play would also
-require a developer account and signing through Play. The decision record
-calls installing from a file the only honest route.
+## Why Tetheron is not on Google Play
 
-Not being on Play has costs for you:
+The Android app is an APK file on the
+[releases page](https://github.com/tetheron/tetheron/releases), and that is
+the only place it is published. It will not be on Google Play, because it
+needs permissions and behaviours that Play's policies forbid, or put behind
+a review, for an app that is not the phone's default handler:
 
-- You must allow your browser or file manager to install apps.
-- On Android 13 and later you must choose **Allow restricted settings**
-  before you can grant notification access. See
-  [About discovery and connectivity](connectivity.md).
-- Play does not update the app for you.
+- reading and sending SMS and reading the call log without being the default
+  SMS or phone app
+- access to all files, for deleting photos from the desktop
+- the list of all installed apps, for notification icons and the app list
+- the exemption from battery optimisation
+- a second entry point that is designed to be run as Android's `shell` user
 
-And one for the project: it holds the key that signs the APK. Android accepts
-an update only if it is signed with the same key, so losing the key would
-mean a new app identity. The fingerprint of the signing certificate is
-published so that you can check a download.
+Play would also require signing through Play.
+[ADR-0008](../adr/0008-distribution.md) records the decision.
 
-The decision record also names an F-Droid repository run by the project as
-the update channel, since the F-Droid client can install updates from a
-third-party repository automatically. Publishing that repository is planned
-for Milestone 6. Until then, release APKs are on the
-[releases page](https://github.com/Manas-salian/tether/releases). Inclusion
-in F-Droid's main repository is welcome later; it is not a condition for a
-release, because its lead time is days to weeks.
+This has costs for you. Nothing updates the app automatically, so you
+install each new release yourself. On Android 13 and later you may have to
+choose **Allow restricted settings** before you can grant notification
+access; see [Grant Android permissions](../how-to/set-up-android-permissions.md).
 
-The Android app contains no Google Play Services and no Firebase, and the
-project's rules forbid adding them. That is consistent with the no-cloud
-rule: Tether does not use Google's push service to wake the phone.
+It has one cost for the project, which holds the key that signs the APK.
+Android accepts an update only if it is signed with the same key, so a lost
+key would mean a new app identity. The fingerprint of the signing
+certificate is published so that you can check a download.
 
-[Install Tether on Android](../how-to/install-android.md) has the steps.
+The app contains no Google Play Services and no Firebase, and the project's
+rules forbid adding them. Tetheron does not use Google's push service to
+wake the phone.
 
-## Why a `.deb` first and Flatpak later
+[Install Tetheron on Android](../how-to/install-android.md) has the steps.
 
-Tether for Linux ships as one Debian package that contains the daemon, the
-app and the command-line tool. It supports Ubuntu 24.04 and newer, its
-derivatives such as Linux Mint 22, and Debian 13 and newer.
+## Why a Debian package first and Flatpak later
 
-The package format was chosen for what it can install. The decision record
-describes a `.deb` as the only format that can ship all of these without the
-user configuring anything:
+The desktop side is one Debian package, also on the
+[releases page](https://github.com/tetheron/tetheron/releases). It contains
+the daemon, the desktop app and the command-line tool, and supports Ubuntu
+24.04 and newer, derivatives such as Linux Mint 22, and Debian 13 and newer.
 
-- a systemd user unit, so that the daemon starts at login;
-- a D-Bus activation file, so that opening the app starts the daemon;
-- a firewall profile for `ufw`;
-- dependencies on the distribution's own `avahi-daemon` and `adb`.
+A `.deb` was chosen because it is the only format that can install all of
+the following without you configuring anything: a systemd user unit that
+starts the daemon at login, a D-Bus activation file that starts the daemon
+when you open the app, a firewall profile for `ufw`, and dependencies on the
+distribution's own `avahi-daemon` and `adb`.
 
-Flatpak is the right long-term format for the desktop app, and it is planned
-for Milestone 5. It was not chosen first because the daemon fits poorly in a
-sandbox: it has to own a name on the session bus, talk to Avahi and BlueZ,
-start `adb`, and be started by systemd. Doing that well is a piece of work of
-its own.
+A Flatpak is planned. It did not come first because the daemon fits poorly
+in a sandbox: it has to own a name on the session bus, talk to Avahi and
+BlueZ, start `adb`, and be started by systemd. Snap and AppImage were
+rejected because neither can install the unit and D-Bus files, and Snap is
+disabled by default on Linux Mint.
 
-Snap and AppImage were rejected. Neither can install the unit and D-Bus
-files, and Snap is disabled by default on Linux Mint. A Launchpad PPA was
-deferred because it requires building from source on Launchpad, which means
-maintaining a vendored copy of every Rust dependency.
+Until the Flatpak exists, only the Debian and Ubuntu family has a package.
+On other distributions you have to
+[build from source](../contributing/build-and-run.md).
+[Install Tetheron on Linux](../how-to/install-desktop.md) has the steps for
+the package.
 
-The cost is that only the Debian and Ubuntu family is supported today. On
-other distributions you have to
-[build from source](../contributing/build-and-run.md) until the Flatpak
-exists. An apt repository, so that updates arrive with the system's, is
-planned for Milestone 6; until then the package is on the
-[releases page](https://github.com/Manas-salian/tether/releases).
+## Why Tetheron is not your SMS app
 
-[Install Tether on Linux](../how-to/install-desktop.md) has the steps.
-
-## Why Tether is not your SMS app
-
-Tether shows your text messages on the desktop and sends new ones, but it
+Tetheron shows your text messages on the desktop and sends new ones, but it
 does not become the phone's default SMS app. Your phone keeps using Google
-Messages or Samsung Messages. This follows the same line as the rest of this
-page: Tether adds to the phone and replaces nothing.
+Messages or Samsung Messages.
 
-Android allows any app with the SMS permissions to read messages and to send
-them. Only the default SMS app may change what is stored: mark a message as
-read, delete it, save a draft.
+Android lets any app with the SMS permissions read and send messages. Only
+the default SMS app may change what is stored: mark a message as read,
+delete it, save a draft. Becoming the default would mean replacing your
+messaging app with a complete one of Tetheron's on the phone. You would also
+lose RCS chats, because RCS has no public interface for third-party apps.
+[ADR-0011](../adr/0011-sms-non-default-app.md) rejects that.
 
-Becoming the default app would mean replacing your messaging app with
-Tether's, which would need a complete messaging interface on the phone. You
-would also lose RCS chats, because RCS has no public interface for
-third-party apps. [ADR-0011](../adr/0011-sms-non-default-app.md) rejects
-that.
-
-The consequences are visible in the product:
+You meet the consequences in three places:
 
 - Reading a message on the desktop does not mark it as read on the phone.
   The desktop keeps its own read state.
 - You cannot delete messages on the phone from the desktop.
 - RCS chats are not in the Messages tab. They still reach the desktop as
   notifications that you can reply to.
-
-Phone Link works the same way and has the same limits on most phones.
-
-[Handle notifications and messages](../how-to/notifications-and-messages.md)
-describes how this looks in use.

@@ -1,7 +1,6 @@
 # Glossary
 
-The terms this documentation uses, in alphabetical order. Each entry links
-to the page that covers the subject.
+The terms this documentation uses, in alphabetical order.
 
 ## Ability
 
@@ -24,8 +23,8 @@ that is expensive to reverse, with its context and consequences. See
 
 ## App
 
-The Tether app on either side: the Tether app for Android on the phone, or
-the GTK app `tether` on the desktop. The documentation says which one is
+The Tetheron app on either side: the Tetheron app for Android on the phone,
+or the GTK app `tether` on the desktop. The documentation says which one is
 meant.
 
 ## App-op
@@ -46,16 +45,10 @@ A feature name that a device announces when a connection starts, for example
 `messages`, `calls` or `enhance`. A feature is used only when both sides
 announce its capability. See [Wire protocol](protocol.md).
 
-## Clean room
-
-The way Tether is built: it reproduces behaviour of Microsoft Phone Link
-that anyone can observe, without using Microsoft's code or protocols. See
-[Clean room, licence and distribution](../explanation/clean-room.md).
-
 ## Companion device
 
 A device that Android has registered as belonging to an app, through the
-CompanionDeviceManager. Tether registers the paired desktop where the
+CompanionDeviceManager. Tetheron registers the paired desktop where the
 Android build allows it. See
 [Android permissions and grants](android-permissions.md).
 
@@ -91,8 +84,8 @@ per phone and desktop. Compare *normal tier*. See
 
 ## Grant
 
-A permission or special access that the desktop gives to the Tether app for
-Android over adb, for example `manage_ongoing_calls`. See
+A permission or special access that the desktop gives to the Tetheron app
+for Android over adb, for example `manage_ongoing_calls`. See
 [Android permissions and grants](android-permissions.md).
 
 ## HFP
@@ -116,7 +109,7 @@ discovery does not find it. See
 ## mDNS
 
 Multicast DNS, the discovery mechanism of the local network (Avahi on
-Linux). Tether announces the service type `_tether._tcp`. See
+Linux). Tetheron announces the service type `_tether._tcp`. See
 [Discovery and connectivity](../explanation/connectivity.md).
 
 ## Mirror
@@ -134,7 +127,7 @@ MPRIS player per phone and pauses desktop players during calls. See
 
 ## Normal tier
 
-The features that work with the Tether app for Android alone, with
+The features that work with the Tetheron app for Android alone, with
 permissions granted on the phone: notifications, messages, contacts, photos,
 files, clipboard, media and calls. Compare *enhanced tier*. See
 [Privilege tiers and adb](../explanation/privilege-tiers.md).
@@ -147,13 +140,13 @@ apps. See [Android permissions and grants](android-permissions.md).
 ## Pair
 
 To make a phone and a desktop trust each other. Both sides compare a short
-code, or the phone scans a QR code from the desktop; after that each side
-stores the other's certificate. See
+code, or the phone scans a QR code from the desktop. Each side then stores
+the other's certificate. See
 [Pair and unpair devices](../how-to/pair-devices.md).
 
 ## Phone
 
-The Android device that runs the Tether app for Android. See
+The Android device that runs the Tetheron app for Android. See
 [Supported platforms](supported-platforms.md).
 
 ## Pinning (app)
@@ -183,7 +176,7 @@ devices. See [Security model](../explanation/security-model.md).
 ## SCO
 
 The Bluetooth link that carries the voice of a call between the phone and a
-hands-free device. The phone opens it; the desktop can only close it. See
+hands-free device. The phone opens it. The desktop can only close it. See
 [Calls and call audio](../explanation/calls-and-audio.md).
 
 ## Secondary stream
@@ -194,7 +187,7 @@ main connection. See [Wire protocol](protocol.md).
 
 ## Shell helper
 
-A small program from the Tether app for Android that the desktop starts over
+A small program from the Tetheron app for Android that the desktop starts over
 adb. It runs with the privileges of the adb shell and performs the work of
 the enhanced tier. It stops when the adb connection ends. See
 [Privilege tiers and adb](../explanation/privilege-tiers.md).
@@ -202,13 +195,14 @@ the enhanced tier. It stops when the adb connection ends. See
 ## Sideload
 
 To install an Android app from an APK file instead of an app store. See
-[Install Tether on Android](../how-to/install-android.md).
+[Install Tetheron on Android](../how-to/install-android.md).
 
-## Tether
+## Tetheron
 
-The project and its three parts: the Tether app for Android, the daemon
+The project and its three parts: the Tetheron app for Android, the daemon
 `tetherd` and the desktop app `tether`, with the command-line client
-`tether-cli`. See [Architecture](../explanation/architecture.md).
+`tether-cli`. Programs, packages, paths and D-Bus names keep the earlier
+name `tether`. See [Architecture](../explanation/architecture.md).
 
 ## Tray
 
@@ -218,7 +212,7 @@ the phone's battery and a menu there. See
 
 ## v4l2loopback
 
-A Linux kernel module that creates virtual camera devices. Tether feeds the
+A Linux kernel module that creates virtual camera devices. Tetheron feeds the
 phone's camera into such a device, labelled `Tether Phone Camera`. See
 [Use the phone as a webcam](../how-to/use-phone-as-webcam.md).
 

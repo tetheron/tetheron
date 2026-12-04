@@ -16,7 +16,7 @@ Linux package. Protocol-level fixes may require updating both devices.
 
 ## Threat model summary
 
-Tether links one phone to one or more desktops over a network the user controls,
+Tetheron links one phone to one or more desktops over a network the user controls,
 without any account or cloud service.
 
 **Trust boundaries**

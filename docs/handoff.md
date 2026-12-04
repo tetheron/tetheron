@@ -29,8 +29,7 @@ Next: the open checks of M4.2 (below), then **M4.3 phone as webcam**
 
 Machine and phone: Linux Mint 22.2, Cinnamon/X11, NVIDIA GPU (no VA-API
 decoder), PipeWire 1.0.5, adb 35.0.0. Galaxy A55 (SM-A556E), Android 16 /
-One UI 8.5, adb serial `RZCY60X10AB`, Tether id `7ffe27ee…`. It is the
-user's daily phone.
+One UI 8.5. It is the maintainer's daily phone.
 
 ## What the last session did (2026-11-15 to 16)
 
@@ -179,15 +178,3 @@ not to leave separate target directories behind.
 The release keystore is at `~/.config/tether-signing/` (symlinked as
 `android/keystore.properties`, gitignored); back it up. Signer SHA-256
 `dd87db65274499ba7aab364bce0bf70662dca61de6e2119ba4f97b56288c57cf`.
-
-## State of the author's machine after the session
-
-- A debug daemon and debug app from the build tree may still be running in
-  place of the installed 0.3.0 package (`tetherd.service` stopped); see
-  "back to the installed build" above, or install the 0.4.0 `.deb`.
-- The phone has a debug APK (0.4.0 code) with all grants except
-  `sensitive_notifications` and five runtime permissions.
-- `~/.config/tether/config.toml` has `adb_serial` and the adb keys; a
-  private adb key is under `~/.local/share/tether/adb/`.
-- The per-device `cache.db` is at schema v3 (table `apps`); 0.3.0 opens it
-  without migrating (read from its source, not run).

@@ -1,9 +1,9 @@
 # Repository layout
 
-Tether is one repository with two products, the Android app and the Linux
+Tetheron is one repository with two products, the Android app and the Linux
 desktop software, and the protocol schemas they share
-([ADR-0001](../adr/0001-monorepo-and-stacks.md)). This page lists what is
-where.
+([ADR-0001](../adr/0001-monorepo-and-stacks.md)). Directories, crates and
+packages keep the name `tether` (see [Names](index.md#names)).
 
 ## Top level
 
@@ -14,7 +14,7 @@ where.
 ├── android/             Gradle build: the Android app and the shell helper
 ├── docs/                this documentation (mdBook source)
 ├── .github/             CI workflows, issue and pull request templates
-├── book.toml            mdBook configuration; output goes to target/book/
+├── book.toml            mdBook configuration, output goes to target/book/
 ├── README.md            project overview
 ├── CHANGELOG.md         release notes, Keep a Changelog format
 ├── CONTRIBUTING.md      pointer to the contributor guide
@@ -63,9 +63,9 @@ tether-proto   generated types, no dependency on other crates
      |-- tether-core   protocol engine (library)
      |        ^
      |        |
-     |-- tetherd       the daemon; uses tether-core and tether-proto
+     |-- tetherd       the daemon, uses tether-core and tether-proto
      |
-     `-- tether-gtk    the desktop app; uses tether-proto, not tether-core
+     `-- tether-gtk    the desktop app, uses tether-proto only
 
 tether-cli     no dependency on other crates
 ```
@@ -79,18 +79,18 @@ video connection.
 
 | Path | Contents |
 |---|---|
-| `build.rs` | compiles the `.proto` files with `protox` and `prost-build`; the list of files is explicit |
+| `build.rs` | compiles the `.proto` files with `protox` and `prost-build`, from an explicit list of files |
 | `src/lib.rs` | module `v1` (generated), `PROTOCOL_VERSION`, `DEFAULT_PORT`, `ALPN`, `MDNS_SERVICE` |
 
 ### `tether-core`
 
-Everything an endpoint needs below the user interface. A library; no D-Bus
-interface of its own.
+A library with everything an endpoint needs below the user interface. It has
+no D-Bus interface.
 
 | Path | Contents |
 |---|---|
 | `src/lib.rs` | public exports, `CAPABILITIES` |
-| `src/identity.rs` | the device identity: a self-signed ECDSA P-256 certificate; the device id is the hash of its public key |
+| `src/identity.rs` | the device identity: a self-signed ECDSA P-256 certificate. The device id is the hash of its public key |
 | `src/trust.rs` | the persistent store of paired devices |
 | `src/tls.rs` | mutual TLS 1.3 with trust on first use |
 | `src/framing.rs` | length-prefixed `Envelope` framing |
@@ -197,7 +197,7 @@ Everything that turns the workspace into the single Debian package `tether`
 | `webcam/tether-webcam-setup` | root helper that creates the v4l2loopback device |
 | `webcam/org.tether.webcam-setup.policy` | the polkit action for that helper |
 | `wireplumber/` | optional WirePlumber drop-ins for call audio, installed as documentation only |
-| `README.md` | what is installed where, and the plans for an apt repository and Flatpak |
+| `README.md` | what is installed where |
 
 ## `android/`
 
@@ -206,14 +206,14 @@ Dependency versions are in `gradle/libs.versions.toml`.
 
 | Path | Contents |
 |---|---|
-| `app/` | the application module: the Tether app and the shell helper in one APK |
-| `hidden-api/` | a compile-only Java stub of one hidden framework interface (`android.content.IContentProvider`); not packaged |
+| `app/` | the application module: the Android app and the shell helper in one APK |
+| `hidden-api/` | a compile-only Java stub of one hidden framework interface (`android.content.IContentProvider`), not packaged |
 | `tools/helper_test.py` | drives the shell helper on an attached phone without the daemon (Python 3, standard library only) |
 
 ### `android/app/src/main/java/org/tether/android/`
 
-The app. Its background model is described in
-[ADR-0005](../adr/0005-android-background-model.md).
+The app. [ADR-0005](../adr/0005-android-background-model.md) describes its
+background model.
 
 | Package | Contents |
 |---|---|
@@ -243,8 +243,8 @@ The app. Its background model is described in
 ### `android/app/src/main/java/org/tether/shell/`
 
 The shell helper of the enhanced tier
-([ADR-0017](../adr/0017-shell-helper.md)). It is in the same APK but is not
-part of the app process: the daemon starts it through adb with
+([ADR-0017](../adr/0017-shell-helper.md)). It is in the same APK and runs
+outside the app process: the daemon starts it through adb with
 `app_process`, and it speaks `shell.proto`.
 
 | File | Contents |
@@ -270,24 +270,23 @@ resources under `android/app/src/main/res/`, unit tests under
 
 | Path | Contents |
 |---|---|
-| `workflows/desktop.yml` | `fmt`, `clippy` and tests on every change to `desktop/` or `proto/`; builds the `.deb` on a `v*` tag |
-| `workflows/android.yml` | unit tests and debug APK on every change to `android/` or `proto/`; builds the signed release APK on a `v*` tag |
+| `workflows/desktop.yml` | `fmt`, `clippy` and tests on every change to `desktop/` or `proto/`. Builds the `.deb` on a `v*` tag |
+| `workflows/android.yml` | unit tests and debug APK on every change to `android/` or `proto/`. Builds the signed release APK on a `v*` tag |
 | `workflows/docs.yml` | checks links, builds this site, publishes it from `main` |
 | `ISSUE_TEMPLATE/` | `bug_report.yml`, `feature_request.yml`, `config.yml` |
 | `PULL_REQUEST_TEMPLATE.md` | the pull request checklist |
 
 ## `docs/`
 
-The source of this site. `SUMMARY.md` is the table of contents; a page that
-is not listed there is not built.
+The source of this site.
 
 | Path | Contents |
 |---|---|
-| `introduction.md`, `SUMMARY.md` | the landing page and the table of contents |
+| `introduction.md`, `SUMMARY.md` | the landing page and the table of contents. A page that `SUMMARY.md` does not list is not built |
 | `tutorials/`, `how-to/`, `reference/`, `explanation/` | the user guide, by [kind of page](writing-documentation.md#choose-the-kind-of-page) |
 | `adr/` | architecture decision records and their template |
-| `contributing/` | this guide; `checklists/` holds the device verification checklists per milestone |
+| `contributing/` | this guide. `checklists/` holds the device verification checklists per milestone |
 | `roadmap.md` | plan and status of every milestone |
 | `notes/` | engineering notes: research reports and session records, not updated after they are written |
 | `images/` | screenshots (`desktop/`, `android/`) |
-| `tools/` | `check_links.py`, the link checker CI runs |
+| `tools/` | `check_links.py`, the link checker CI runs, and `screenshots.sh`, which takes the desktop screenshots |

@@ -1,17 +1,19 @@
 # Package and release
 
-This page is for maintainers. It shows how to cut a release of Tether, how
-to build the Debian package and a signed APK on your own machine, and what
-is planned for distribution beyond GitHub releases.
+This page is for maintainers. It shows how to cut a release and how to build
+the Debian package and a signed APK on your own machine.
 
-A release consists of two files with the same version number, attached to
-one GitHub release:
+A release is these files, attached to one GitHub release of
+[`tetheron/tetheron`](https://github.com/tetheron/tetheron/releases):
 
 | Asset | Built from |
 |---|---|
 | `tether_<version>-1_amd64.deb` | the `desktop/` workspace: `tetherd`, `tether` and `tether-cli` in one package |
 | `tether-android-<version>.apk` | `android/`, signed with the project key |
 | `SHA256SUMS` | checksums of both files |
+
+GitHub releases are the only distribution channel. A Flatpak is planned (see
+the [roadmap](../roadmap.md)).
 
 Versions follow [Semantic Versioning](https://semver.org/). Before 1.0 a
 minor bump marks a feature release and may extend the wire protocol
@@ -22,9 +24,9 @@ additively.
 You need:
 
 - push access to the repository and the
-  [GitHub CLI](https://cli.github.com/) (`gh`), signed in;
+  [GitHub CLI](https://cli.github.com/) (`gh`), signed in,
 - the signing secrets set in the repository (see
-  [Sign the APK](#sign-the-apk));
+  [Sign the APK](#sign-the-apk)),
 - a tree on `main` in which every feature that ships is documented and
   listed under "Unreleased" in `CHANGELOG.md`.
 
@@ -34,20 +36,20 @@ You need:
 
    | File | Field |
    |---|---|
-   | `desktop/Cargo.toml` | `version` under `[workspace.package]`; all five crates inherit it |
+   | `desktop/Cargo.toml` | `version` under `[workspace.package]`, which all five crates inherit |
    | `android/app/build.gradle.kts` | `versionName` (the same string) and `versionCode` (an integer that increases by one with every release) |
 
    Build the desktop workspace once so that `desktop/Cargo.lock` picks up
    the new version, and commit the lock file with the bump.
 
 2. Update
-   [`CHANGELOG.md`](https://github.com/Manas-salian/tether/blob/main/CHANGELOG.md):
+   [`CHANGELOG.md`](https://github.com/tetheron/tetheron/blob/main/CHANGELOG.md):
    rename the "Unreleased" section to `## [<version>] - <YYYY-MM-DD>`, start
    a new empty "Unreleased" section if work continues, and add the compare
    link at the end of the file:
 
    ```markdown
-   [<version>]: https://github.com/Manas-salian/tether/compare/v<previous>...v<version>
+   [<version>]: https://github.com/tetheron/tetheron/compare/v<previous>...v<version>
    ```
 
    List what was not verified on a real phone under "Known limitations" or
@@ -55,10 +57,10 @@ You need:
 
 3. Update the pages that name the current release: the status line and the
    "Available now" column in
-   [`README.md`](https://github.com/Manas-salian/tether/blob/main/README.md),
-   the status of the shipped rows in
-   [Features and Phone Link parity](../reference/feature-parity.md), and the
-   milestone's status paragraph in the [roadmap](../roadmap.md).
+   [`README.md`](https://github.com/tetheron/tetheron/blob/main/README.md),
+   the status of the shipped rows in the
+   [feature table](../reference/feature-parity.md), and the milestone's
+   status paragraph in the [roadmap](../roadmap.md).
 
 4. Run the checks with the toolchain CI uses. CI takes the latest stable
    Rust, so update first:
@@ -86,7 +88,7 @@ You need:
    git push origin v<version>
    ```
 
-7. Wait for the tag's workflows. They create a **draft** release for the tag
+7. Wait for the tag's workflows. They create a draft release for the tag
    and attach the assets to it (see [What CI builds](#what-ci-builds)).
 
 8. Regenerate `SHA256SUMS`. The file that CI attaches lists only the APK.
@@ -117,61 +119,34 @@ job in each workflow.
 
 | Workflow | Job | Steps | Result |
 |---|---|---|---|
-| [`desktop.yml`](https://github.com/Manas-salian/tether/blob/main/.github/workflows/desktop.yml) | `deb`, after `check` | `cargo install cargo-deb --locked`, `cargo build --release --workspace`, `cargo deb -p tetherd --no-build`, `lintian` (informational, never fails the job) | `desktop/target/debian/*.deb` as artefact `tether-deb` and attached to the draft release |
-| [`android.yml`](https://github.com/Manas-salian/tether/blob/main/.github/workflows/android.yml) | `release`, after `build` | decodes the keystore, `./gradlew --no-daemon --stacktrace :app:assembleRelease`, copies the APK to `dist/tether-android-<version>.apk`, writes `SHA256SUMS` for it, deletes the keystore | both files as artefact `tether-android-release` and attached to the draft release |
+| [`desktop.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `deb`, after `check` | `cargo install cargo-deb --locked`, `cargo build --release --workspace`, `cargo deb -p tetherd --no-build`, `lintian` (informational, never fails the job) | `desktop/target/debian/*.deb` as artefact `tether-deb` and attached to the draft release |
+| [`android.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/android.yml) | `release`, after `build` | decodes the keystore, `./gradlew --no-daemon --stacktrace :app:assembleRelease`, copies the APK to `dist/tether-android-<version>.apk`, writes `SHA256SUMS` for it, deletes the keystore | both files as artefact `tether-android-release` and attached to the draft release |
 
 Both jobs run on Ubuntu 24.04, so the package is built for `amd64` against
-the libraries of that release. Both attach to a draft release with
-generated release notes; nothing is public until you publish the draft.
+the libraries of that release. Both attach to a draft release with generated
+release notes. Nothing is public until you publish the draft.
 
 If the secret `ANDROID_KEYSTORE_BASE64` is not set, the Android release job
 prints a notice and skips the build. The draft then has no APK.
 
 ## Build the Debian package locally
 
-1. Install the build dependencies and `cargo-deb`:
+Build, inspect and install the package as described in
+[Build, run and install from source](build-and-run.md). Arguments you give to
+`desktop/packaging/build-deb.sh` are passed on to `cargo deb`. After a change
+to the systemd unit, reload and verify it:
 
-   ```sh
-   sudo apt install libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config build-essential \
-     libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
-   cargo install cargo-deb
-   ```
+```sh
+systemctl --user daemon-reload
+systemctl --user restart tetherd
+systemd-analyze --user verify /usr/lib/systemd/user/tetherd.service
+```
 
-2. Run the build script from the repository root:
-
-   ```sh
-   desktop/packaging/build-deb.sh
-   ```
-
-   It runs `cargo build --release --workspace` and then
-   `cargo deb -p tetherd --no-build`. Arguments you add are passed on to
-   `cargo deb`. The package is written to
-   `desktop/target/debian/tether_<version>-1_<arch>.deb`.
-
-3. Inspect the package:
-
-   ```sh
-   lintian desktop/target/debian/tether_*.deb
-   dpkg-deb -c desktop/target/debian/tether_*.deb
-   ```
-
-4. Install it and restart the daemon:
-
-   ```sh
-   sudo apt install ./desktop/target/debian/tether_*.deb
-   systemctl --user daemon-reload
-   systemctl --user restart tetherd
-   ```
-
-   After installation you can verify the unit with
-   `systemd-analyze --user verify /usr/lib/systemd/user/tetherd.service`.
-
-There is one package because every user wants the daemon, the app and the
-command-line tool together. Its metadata (dependencies, description, the
-list of installed files) is in `[package.metadata.deb]` at the end of
+The package's metadata (dependencies, description, the list of installed
+files) is in `[package.metadata.deb]` at the end of
 `desktop/crates/tetherd/Cargo.toml`. When you add a file to the package,
 add it to the `assets` list there and to the table in
-[`desktop/packaging/README.md`](https://github.com/Manas-salian/tether/blob/main/desktop/packaging/README.md).
+[`desktop/packaging/README.md`](https://github.com/tetheron/tetheron/blob/main/desktop/packaging/README.md).
 
 ## Sign the APK
 
@@ -190,9 +165,8 @@ values, each from an environment variable first and from
 > [!WARNING]
 > Never commit a keystore or `keystore.properties`. The repository's
 > `.gitignore` excludes `*.jks`, `*.keystore` and `keystore.properties`.
-> Keep the keystore and its passwords outside the repository and keep a
-> backup: an APK signed with a different key cannot update an installed
-> Tether.
+> An APK signed with a different key cannot update an installed app, so a
+> lost key cannot be replaced.
 
 ### In CI
 
@@ -232,25 +206,9 @@ removes the file when it ends.
 
    The APK is written to `android/app/build/outputs/apk/release/`.
 
-The release build is minified with R8. A debug build and a release build
-are signed with different keys: one must be uninstalled before the other
-can be installed, and the phone must then be paired again.
+The release build is minified with R8. A debug build and a release build are
+signed with different keys, so one must be uninstalled before the other can
+be installed, and the phone must then be paired again.
 
 A fork that publishes its own builds uses its own key. Its APK cannot
 replace an installed APK that was signed with the project key.
-
-## Planned distribution
-
-> [!NOTE]
-> Nothing in this section exists yet. The current release channel is the
-> GitHub releases page.
-
-| Channel | Planned for | State of the plan |
-|---|---|---|
-| apt repository | Milestone 6 | A static, signed repository built with `reprepro` or `aptly` and served over HTTPS, so that `apt install tether` receives updates. The tool is not chosen. A release job would add the `.deb` from the tag build, sign with an archive key and push the tree to the host. The public key, its fingerprint and the `sources.list` line would be published in the README. |
-| F-Droid repository | Milestone 6 | Tether's own repository for the APK, with automated signing ([ADR-0008](../adr/0008-distribution.md)). Tether is not and will not be on Google Play. |
-| Flatpak | Milestone 5 | Application id `org.tether.Tether` on the `org.gnome.Platform` runtime with network, Wayland and X11, audio, Bluetooth, BlueZ, notification and Avahi access, all devices, and a bundled `adb`. How the daemon runs inside a sandbox is an open question. |
-
-The sketches for both apt tools and the Flatpak permissions are in
-[`desktop/packaging/README.md`](https://github.com/Manas-salian/tether/blob/main/desktop/packaging/README.md);
-the milestones are in the [roadmap](../roadmap.md).

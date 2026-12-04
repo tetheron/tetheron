@@ -135,3 +135,21 @@ declares which one it needs.
 - **Device owner / Dhizuku (device policy controller)**: requires factory reset
   provisioning; enterprise-only. Rejected.
 - **Ask an OEM for a partnership**: not available to an open-source project.
+
+## Amendment (2026-12-04): what later decisions changed
+
+Three statements in the decision above were overtaken by later records and by
+the code. The tier model itself stands.
+
+- **The helper's one-time token is not a command-line argument.** The daemon
+  starts `org.tether.shell.Main` with the name of its socket as the only
+  argument and writes the token to the helper's standard input, because
+  arguments are visible in `ps` (ADR-0016, ADR-0017). The helper connects back
+  through an `adb reverse` socket.
+- **Phone as webcam is an enhanced-tier feature.** It was listed under the
+  normal tier as a foreground camera stream. As built, the camera is captured
+  by the shell helper (ADR-0019); a camera stream from the ordinary app was
+  considered there and left for later.
+- **Automatic clipboard sync from the phone does not need the helper.** It
+  needs two one-time grants made over adb (ADR-0013, amendment of
+  2026-11-11).

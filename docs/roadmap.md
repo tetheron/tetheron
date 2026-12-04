@@ -1,6 +1,9 @@
-# Tether — a clean-room Phone Link for Linux
+# Tetheron roadmap
 
-Status: **plan ready for approval; Milestone 1 to be built this session**
+The project was called Tether when this plan was written (November 2026) and
+the text below keeps that name. It began as an analogue of Microsoft Phone
+Link for Linux; the scope has since grown beyond that. Status sections under
+each milestone say what has shipped.
 
 ## Context
 
@@ -24,7 +27,7 @@ Research (three parallel agents, Nov 2026) and the Q&A below fixed the strategy.
 | 0005 | Android background | Foreground service type `connectedDevice` (prerequisite `CHANGE_WIFI_MULTICAST_STATE`), self-managed CDM association after pairing, battery-optimisation exemption requested in onboarding, Samsung "never sleeping apps" guidance. No wake locks except during transfers. |
 | 0006 | Linux process model | `tetherd` (systemd user service, owns transport, exposes D-Bus `org.tether.Daemon`), `tether` (GTK4/libadwaita app, D-Bus client), `tether-cli`. Desktop notifications via `org.freedesktop.Notifications`; tray via StatusNotifierItem. |
 | 0007 | Privilege tiers | Normal tier (no adb) and Enhanced tier (shell helper launched by desktop over adb; our APK's dex doubles as the `app_process` server). Enhanced unlocks mirroring, app streaming, clipboard read, permission auto-grants, OTP notifications, phone audio. Every feature declares its tier. |
-| 0008 | Distribution | Android: sideload (GitHub releases + own F-Droid repo), never Play. Linux: `.deb` via apt repo/PPA first, Flatpak later. |
+| 0008 | Distribution | Android: APK on GitHub releases, never Play. Linux: `.deb` on GitHub releases first, Flatpak later (amended 2026-12-04; no F-Droid or apt repository for now). |
 | 0009 | Licence | GPL-3.0-or-later for everything. |
 | 0010 | Reachability | LAN first; transport path-agnostic; self-hostable relay in a later milestone. |
 | 0011 | SMS | Non-default SMS app (read/send/receive; no mark-read/delete), like Phone Link. |
@@ -159,7 +162,7 @@ Verification: send/receive SMS and MMS with image both ways with real carrier; t
 
 ### Milestone 2 status (closed 2026-11-11, released as 0.2.0)
 
-Released as [v0.2.0](https://github.com/Manas-salian/tether/releases/tag/v0.2.0) (CI-built `.deb`, signed APK). Tests: desktop 84 (core 18 unit + 24 integration incl. the pair/unpair/disconnect matrix, tetherd 16, GTK 26), Android 55 unit tests; clippy (stable 1.99), fmt and lint clean.
+Released as [v0.2.0](https://github.com/tetheron/tetheron/releases/tag/v0.2.0) (CI-built `.deb`, signed APK). Tests: desktop 84 (core 18 unit + 24 integration incl. the pair/unpair/disconnect matrix, tetherd 16, GTK 26), Android 55 unit tests; clippy (stable 1.99), fmt and lint clean.
 
 Verified on the Galaxy A55: pairing survives app upgrades; all 18 capabilities negotiated; full thread/message sync (57/57 threads) with live updates for sent and received SMS; SMS send and receive on a real carrier; 447 contacts with photos; photo index, thumbnails, fetch and delete without a phone prompt (all-files access); volumes, DND state, SIM/connectivity; clipboard synced automatically both ways (phone side via the one-time adb grants, ADR-0013 amendment); 3 MB file desktop → phone byte-identical; Disconnect hold on both sides and Connect resume (ADR-0012); GTK app against the real daemon.
 
@@ -228,7 +231,7 @@ Changes against the plan above: QR pairing first with the 6-digit code as fallba
 
 ## Milestone 6 — Release hardening
 
-Localization (gettext + Android string resources), accessibility (GTK a11y labels, TalkBack), opt-in diagnostics/log export, crash-free soak test (48 h connected), apt repo + F-Droid repo automation with signing, docs site, parity matrix complete, `v1.0.0`.
+Localization (gettext + Android string resources), accessibility (GTK a11y labels, TalkBack), opt-in diagnostics/log export, crash-free soak test (48 h connected), docs site, parity matrix complete, `v1.0.0`.
 
 ## Verification (M1)
 
@@ -241,3 +244,24 @@ Localization (gettext + Android string resources), accessibility (GTK a11y label
 7. Battery: unplug/plug charger → tray and app update; drop below 15 % → desktop low-battery alert.
 8. Resilience: phone screen off 15 min → still connected or reconnects within 10 s of screen-on; toggle phone Wi-Fi → reconnects; restart `tetherd` → phone reconnects; reboot phone → service auto-starts and reconnects.
 9. GNOME Wayland session: log in, confirm notifications, tray fallback behaviour, app renders.
+
+## Later: finish the rename to Tetheron
+
+Since December 2026 the project, its documentation and the app titles say
+Tetheron. Everything a program or another device identifies us by still says
+`tether`, so that existing installations and pairings keep working. Renaming
+those is one coordinated, breaking release with a migration, not something to
+do piecemeal:
+
+- binaries and the package: `tether`, `tetherd`, `tether-cli`, the `.deb` name,
+  `tetherd.service`, the ufw profile `Tether`;
+- Rust crates `tether-*` and the `org.tether.shell` / `org.tether.android`
+  Kotlin packages;
+- D-Bus names `org.tether.Daemon*`, the app id `org.tether.Tether`, icons and
+  the desktop entry;
+- the Android application id `org.tether.android` (a new id is a new app to
+  Android: users reinstall and pair again);
+- paths (`~/.config/tether`, `~/.local/share/tether`, `~/Downloads/Tether`),
+  environment variables `TETHER_*`, the mDNS service `_tether._tcp`, the
+  `tether://` pairing URI and the virtual camera label "Tether Phone Camera";
+- remaining user interface text and log tags that say Tether.

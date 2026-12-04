@@ -1,24 +1,19 @@
 # Make and receive calls
 
-This guide shows how to answer and place phone calls from the desktop, how to
-talk through the desktop's speakers and microphone, and how to move a call's
-audio between the desktop and the phone.
+This guide covers answering and placing phone calls from the desktop, and
+talking through the desktop's speakers and microphone.
 
-Call control and call audio are separate. Answering, declining, dialling and
-the call log work as soon as the phone is connected. Hearing the caller on the
-desktop needs Bluetooth as well.
-[About calls and call audio](../explanation/calls-and-audio.md) explains why.
+Answering, declining, dialling and the call log work as soon as the phone is
+connected. Hearing the caller on the desktop needs Bluetooth as well, which
+you [set up once](#set-up-call-audio-on-the-desktop).
 
 Before you begin:
 
 - The phone is [paired](pair-devices.md) and connected.
-- In the Tether app on the phone, under **Settings**, the **Calls** and **Call
-  history** features have their permissions. For call audio on the desktop,
-  **Bluetooth for calls** needs its permission too. A row that says
+- In the Tetheron app on the phone, under **Settings**, the **Calls** and
+  **Call history** features have their permissions. For call audio on the
+  desktop, **Bluetooth for calls** needs its permission too. A row that says
   "Permission missing – tap to grant" still needs a tap.
-
-The `tether-cli` examples use `5b7a` as the device id. Any unique prefix of the
-id from `tether-cli devices` works.
 
 ## Answer, decline or silence an incoming call
 
@@ -29,24 +24,17 @@ and a desktop notification with **Answer** and **Decline**.
 
 In the call window:
 
-- Click **Answer on PC** to answer and talk through the desktop. The button
-  reads **Answer** when call audio on the desktop is not available; the audio
-  then stays on the phone.
-- Click **Answer on phone** to answer and keep the audio on the phone.
-- Click **Decline** to reject the call.
-- Click the muted-speaker button to silence the ringer on the phone and the
-  desktop. The call keeps ringing silently.
-- Click the close button or press `Esc` to hide the window. The phone keeps
-  ringing.
+- **Answer on PC** answers and puts the audio on the desktop. The button
+  reads **Answer** when call audio on the desktop is not available, and the
+  audio then stays on the phone.
+- **Answer on phone** answers and keeps the audio on the phone.
+- **Decline** rejects the call.
+- The muted-speaker button silences the ringer on the phone and the desktop.
+  The call keeps ringing silently.
+- The close button or `Esc` hides the window. The phone keeps ringing.
 
-The buttons react to the mouse only, so that typing in another window cannot
+The buttons react to the mouse only, so typing in another window cannot
 answer a call by accident.
-
-```sh
-tether-cli answer 5b7a
-tether-cli decline 5b7a
-tether-cli silence 5b7a
-```
 
 A call you did not answer leaves a "Missed call from" notification with
 **Call back**.
@@ -58,22 +46,13 @@ window.
 
 ![The in-call window with the timer, the mute button, the audio buttons and the hang-up button](../images/desktop/in-call.png)
 
-- Click **Mute** to mute the phone's microphone; click it again to unmute.
-- Click the hang-up button (tooltip **Hang up**) to end the call.
-- If a second call comes in, it appears in the same window with its own
-  answer and decline buttons. Answering it puts the current call on hold.
+- **Mute** mutes the phone's microphone. Click it again to unmute.
+- The hang-up button (tooltip **Hang up**) ends the call.
+- A second incoming call appears in the same window with its own answer and
+  decline buttons. Answering it puts the current call on hold.
 
 If you close the window, the **Return to Call** button in the banner on the
 phone's page and the **Return to call** entry in the tray menu reopen it.
-
-```sh
-tether-cli calls 5b7a
-tether-cli mute 5b7a on
-tether-cli mute 5b7a off
-tether-cli hangup 5b7a
-```
-
-`calls` prints the current calls, where the audio is, and the Bluetooth state.
 
 ## Dial a number
 
@@ -84,43 +63,24 @@ tether-cli hangup 5b7a
    from**).
 4. Click the call button.
 
-The phone places the call. The in-call window opens on the desktop.
+The phone places the call and the in-call window opens on the desktop.
 
 ![The Calls tab with the call-audio row, the recent calls and the dialler](../images/desktop/calls.png)
-
-```sh
-tether-cli dial 5b7a +15550100
-tether-cli dial 5b7a +15550100 --sim 2
-```
-
-`--sim` takes the SIM's subscription id; `tether-cli status 5b7a` prints one
-`sim <id>:` line per SIM.
 
 ## Use the call log
 
 The **Calls** tab lists the phone's calls under **Recent calls**, newest first.
-Scroll down to load older entries.
-
-- Click the call button on a row to call that number.
-- Click the message button (tooltip **Send a message**) to open a new message
-  to that number.
+Scroll down to load older entries. Each row has a call button, and a message
+button (tooltip **Send a message**) that opens a new message to that number.
 
 Unseen missed calls are counted in a badge on the **Calls** tab and in a
 **Missed calls** row on the **Overview** tab. Opening the **Calls** tab marks
 them seen on the desktop. The phone's own call log does not change.
 
-```sh
-tether-cli calllog 5b7a
-tether-cli calllog 5b7a --missed --limit 10
-tether-cli calllog 5b7a --seen
-```
-
-`--seen` marks the missed calls seen after listing them.
-
 ## Set up call audio on the desktop
 
-Call audio uses Bluetooth hands-free: the desktop acts as the phone's headset.
-You pair the two over Bluetooth once.
+For call audio the desktop connects to the phone as a Bluetooth hands-free
+device, the way a headset does. You pair the two over Bluetooth once.
 
 You need a Bluetooth adapter in the desktop and Bluetooth switched on on both
 devices. Keep the phone unlocked and nearby.
@@ -128,8 +88,8 @@ devices. Keep the phone unlocked and nearby.
 1. Open the **Calls** tab. The row under **Call audio** reads **Call audio
    not set up**.
 2. Click **Set Up**, then **Start** in the **Set up call audio** dialog.
-3. On the phone, tap Tether's "Pair with … over Bluetooth" notification if
-   one appears, and accept Android's pairing request.
+3. On the phone, tap the "Pair with … over Bluetooth" notification if one
+   appears, and accept Android's pairing request.
 4. Compare the six-digit code in the dialog with the one on the phone. If
    they match, confirm on the phone.
 5. Wait for **Call audio is set up** and click **Done**.
@@ -137,29 +97,23 @@ devices. Keep the phone unlocked and nearby.
 The row now reads **Call audio through this PC**. Calls you answer on the
 desktop play through its default speakers and microphone.
 
-If the row reads **Call audio disconnected** later, click **Connect**. To stop
-using the desktop for calls without unpairing, click **Disconnect**.
+What the row can read later:
 
-If the row reads **Bluetooth is off**, switch Bluetooth on in the desktop's
-settings first. If it reads **Bluetooth not available**, the desktop has no
-usable adapter; call control still works and the audio stays on the phone.
+| Row | What to do |
+|---|---|
+| **Call audio disconnected** | Click **Connect**. |
+| **Bluetooth is off** | Switch Bluetooth on in the desktop's settings. |
+| **Bluetooth not available** | The desktop has no usable adapter. Call control still works and the audio stays on the phone. |
 
-```sh
-tether-cli bt 5b7a status
-tether-cli bt 5b7a pair
-tether-cli bt 5b7a connect
-tether-cli bt 5b7a disconnect
-```
+To stop using the desktop for calls without unpairing, click **Disconnect**.
 
-> [!NOTE]
-> If earbuds or another headset are connected to the phone, Android may send
-> the call there instead of to the desktop. Disconnect them for calls on the
-> desktop.
+If earbuds or another headset are connected to the phone, Android may send
+the call there. Disconnect them for calls on the desktop.
 
-## Move the audio between the desktop, the phone and the loudspeaker
+## Move the audio during a call
 
-During a call, the **Audio** buttons in the in-call window show where the
-audio is and move it:
+The **Audio** buttons in the in-call window show where the audio is and move
+it:
 
 | Button | Audio plays on |
 |---|---|
@@ -169,15 +123,9 @@ audio is and move it:
 
 The selection also follows a switch that you make on the phone.
 
-```sh
-tether-cli audio 5b7a pc
-tether-cli audio 5b7a phone
-tether-cli audio 5b7a speaker
-```
-
 Moving the audio from the desktop needs a one-time grant on the phone. Without
-it, only **Phone** works from the desktop; to bring the audio to the desktop
-you pick the desktop on the phone's own call screen, under Bluetooth.
+it, only **Phone** works from the desktop. To bring the audio to the desktop
+you then pick the desktop on the phone's own call screen, under Bluetooth.
 
 To give the grant:
 
@@ -193,7 +141,7 @@ The grant survives app updates but not an uninstall.
 [Android permissions and grants](../reference/android-permissions.md) lists
 every grant.
 
-## Change the ringtone and media settings
+## Change the call settings
 
 1. Open the main menu and choose **Preferences** (`Ctrl+,`).
 2. Under **Calls**, set:
@@ -204,35 +152,49 @@ every grant.
    | **Ring on this PC** | the desktop plays a ringtone for incoming calls |
    | **Pause media during calls** | music and videos on the desktop pause while a call rings or is active, and resume afterwards |
 
+Echo cancellation has no switch in the app. It is the `call_echo_cancel` key
+in the daemon's configuration file. See
+[Configuration and files](../reference/configuration.md).
+
+## Do the same from the command line
+
+`5b7a` stands for the device id. Any unique prefix of the id from
+`tether-cli devices` works.
+
 ```sh
-tether-cli config call-audio-on-pc false
+tether-cli answer 5b7a
+tether-cli decline 5b7a
+tether-cli silence 5b7a
+tether-cli mute 5b7a on
+tether-cli hangup 5b7a
+tether-cli dial 5b7a +15550100 --sim 2
+tether-cli calls 5b7a
+tether-cli calllog 5b7a --missed --limit 10
+tether-cli bt 5b7a pair
+tether-cli audio 5b7a pc
 tether-cli config call-ringtone false
-tether-cli config pause-media-on-call false
 ```
 
-Without a value, each command prints the current setting.
-
-Echo cancellation has no switch in the app. It is the `call_echo_cancel` key
-in the daemon's configuration file; see
-[Configuration and files](../reference/configuration.md).
+`calls` prints the current calls, where the audio is, and the Bluetooth
+state. `--sim` takes the SIM's subscription id, and `tether-cli status 5b7a`
+prints one `sim <id>:` line per SIM. `calllog --seen` marks the missed calls
+seen after listing them. `bt` also takes `status`, `connect` and
+`disconnect`, and `audio` takes `pc`, `phone` or `speaker`. The settings are
+`call-audio-on-pc`, `call-ringtone` and `pause-media-on-call`.
+[Command-line tools](../reference/cli.md) has every option.
 
 ## Known limits
 
-- **No in-call keypad.** Android lets only the phone's own dialler send touch
-  tones. For menus and PIN codes, use the keypad on the phone.
+- There is no in-call keypad, because Android lets only the phone's own
+  dialler send touch tones. For menus and PIN codes, use the keypad on the
+  phone.
 - No conference calls (merge or swap) and no video calls.
-- The desktop cannot take the audio by itself. **PC** asks the phone to
-  switch, which needs the grant above or a tap on the phone.
 - Echo cancellation starts a few seconds into a call on the desktop.
 - Occasional short static-like noises can occur during calls on the desktop.
 - The phone's ringtone may play on the desktop next to the desktop's own.
-- Call audio is verified on one set-up (PipeWire 1.0.5, WirePlumber 0.4.17,
-  one Bluetooth adapter and one phone). A GNOME Wayland session is untested.
 
 ## Related pages
 
 - [About calls and call audio](../explanation/calls-and-audio.md) gives the
   reasons behind these limits.
 - [Troubleshoot](troubleshoot.md) covers calls without audio.
-- [Command-line tools](../reference/cli.md) lists every option of the commands
-  used here.

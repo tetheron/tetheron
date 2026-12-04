@@ -1,11 +1,8 @@
 # Write documentation
 
-This page shows how to add or change a page of this documentation, and lists
-the conventions every page follows.
-
 The documentation is plain Markdown under `docs/`, built into a website with
 [mdBook](https://rust-lang.github.io/mdBook/). The structure follows
-[Diátaxis](https://diataxis.fr/).
+[Diátaxis](https://diataxis.fr/). This page is the style guide.
 
 ## Preview the site
 
@@ -19,15 +16,14 @@ mdbook serve --open
 The site rebuilds when a file changes. `mdbook build` writes it to
 `target/book/`.
 
-Before you open a pull request, build the book and check the links:
+Before you open a pull request, build the book and check the links. CI runs
+the same two commands
+([`.github/workflows/docs.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/docs.yml)).
 
 ```sh
 mdbook build
 python3 docs/tools/check_links.py
 ```
-
-CI runs the same two commands
-([`.github/workflows/docs.yml`](https://github.com/Manas-salian/tether/blob/main/.github/workflows/docs.yml)).
 
 ## Add a page
 
@@ -36,7 +32,7 @@ CI runs the same two commands
 2. Create the Markdown file in the matching directory.
 3. Add it to `docs/SUMMARY.md`. A file that is not listed there is not part of
    the site, and a listed file that does not exist fails the build.
-4. Link to it from the pages a reader would come from: at least the section's
+4. Link to it from the pages a reader would come from, at least the section's
    `index.md`.
 
 ## Choose the kind of page
@@ -55,8 +51,8 @@ kind has its own directory and its own rules.
 
 - One path, no choices. Pick the option for the reader and say so.
 - Every step produces something the reader can see. Say what they should see.
-- Explain only what is needed to take the next step; link to an explanation
-  page for the rest.
+- Explain only what is needed to take the next step, in a clause. Link to an
+  explanation page for the rest.
 - A tutorial must work every time. Run it from a clean state before you merge
   a change to it.
 - Write "we" for what the reader and the page do together.
@@ -64,12 +60,14 @@ kind has its own directory and its own rules.
 ### How-to guides
 
 - The title names the goal: "Pair and unpair devices", not "Pairing".
-- Start from where the reader is, state what they need before they begin, and
-  stop when the goal is reached.
+- State what the reader needs before they begin, and stop when the goal is
+  reached.
 - Steps are numbered and imperative. Options and branches are allowed ("If
   `ufw` is enabled, …").
-- Do not teach and do not explain at length. One sentence of reason is fine;
-  more belongs in an explanation page.
+- Do not teach. One clause of reason is fine. More belongs in an explanation
+  page.
+- Say things in plain words ("six-digit code", "local network discovery") and
+  link to the glossary at most once for a technical term.
 
 ### Reference
 
@@ -85,27 +83,72 @@ kind has its own directory and its own rules.
 
 - The title could follow the word "About": "About privilege tiers".
 - Give context, reasons, alternatives that were rejected, and trade-offs.
-- No steps to follow. Link to the how-to guide instead.
+- No steps to follow. Link to the how-to guide.
 - A decision that is expensive to reverse is recorded as an
-  [architecture decision record](../adr/README.md); explanation pages summarise
-  and connect the records, they do not replace them.
+  [architecture decision record](../adr/README.md). Explanation pages
+  summarise and connect the records.
+
+## Names
+
+- The project is Tetheron. Write that in prose.
+- Programs, packages, paths and identifiers keep `tether` until they are
+  renamed together: `tetherd`, `tether-cli`, `tether_<version>-1_amd64.deb`,
+  `org.tether.Daemon`, `org.tether.android`, `~/.config/tether`, `TETHER_*`,
+  `sudo ufw allow Tether`. Write them exactly as they are.
+- Quote user interface text as the app shows it, including labels that still
+  say Tether (**Welcome to Tether**).
+- The launcher entry, window title, tray entry and Android app label are
+  **Tetheron** from the next release. Where a step names one, write
+  **Tetheron** and, at most once per page, add "(**Tether** in 0.4.1 and
+  earlier)".
+- Describe Tetheron by what it does: it connects an Android phone to a Linux
+  desktop. Comparisons with other products belong only in the
+  [feature table](../reference/feature-parity.md).
 
 ## Language
 
-- British spelling, as in the rest of the project: licence (noun), set-up
-  (noun), set up (verb), optimisation, colour.
-- Short sentences, one idea each. Present tense, active voice.
-- Address the reader as "you". Tutorials may use "we".
+- British spelling: licence (noun), set-up (noun), set up (verb),
+  optimisation, colour.
+- Present tense, active voice. Address the reader as "you". Tutorials may use
+  "we".
 - Use the same word for the same thing on every page. The
   [glossary](../reference/glossary.md) is the list of record: "phone",
-  "desktop" (the Linux computer), "daemon" (`tetherd`), "app" (the Tether app
-  on either side; say which), "enhanced tier", "pair".
+  "desktop" (the Linux computer), "daemon" (`tetherd`), "app" (say which
+  side), "enhanced tier", "pair".
 - Write user interface text exactly as it appears on screen and in bold:
   **Start service**. Write keys as `Ctrl+C`.
-- No "simply", "just", "easy" or "obviously". If a step were obvious, the
-  reader would not be reading it.
 - Say what is true of the release a reader can install. Mark anything that
   ships later with the release it is planned for.
+- In the user guide, name releases ("0.4.1"). Milestone numbers, ADR numbers
+  and source file names belong in the contributor guide. Explanation pages
+  may link to an ADR as further reading.
+
+## Write like a person
+
+- Short declarative sentences with a concrete subject. Vary their length.
+- Say what a thing is. Do not set it against what it is not ("not X but Y",
+  "rather than") for effect.
+- No filler vocabulary: additionally, crucial, key, robust, seamless,
+  leverage, enhance, comprehensive, ensure, "note that", "in order to",
+  "serves as", "it is worth noting".
+- No "simply", "just", "easy", "powerful" or "obviously", and no rhetorical
+  questions.
+- No lists of three for rhythm, and no trailing "-ing" clause that comments
+  on the sentence (", ensuring that…").
+- Use a full stop or a comma where an em dash or a semicolon would go. A
+  colon before a list is fine.
+- Bold is for user interface text and for term labels in tables and lists. It
+  is not for emphasis.
+- Headings are in sentence case and name their content. A section with one
+  short paragraph is merged into its neighbour.
+- One sentence to open a page. No closing summary, and at most three links
+  under "see also".
+- State a caveat once, where it applies. Keep a limitation only if the reader
+  would act differently because of it. What was tested on which device
+  belongs in [Supported platforms](../reference/supported-platforms.md).
+- At most two callouts on a page, and none for an ordinary remark. No table
+  with one row.
+- It is fine for a page to be short.
 
 ## Markdown conventions
 
@@ -116,7 +159,7 @@ kind has its own directory and its own rules.
   `[pair the devices](../how-to/pair-devices.md)`. mdBook turns them into
   links between pages and they also work on GitHub.
 - Link to files outside `docs/` (source code, `CHANGELOG.md`) with a full
-  `https://github.com/Manas-salian/tether/blob/main/…` URL. A relative link
+  `https://github.com/tetheron/tetheron/blob/main/…` URL. A relative link
   that leaves `docs/` breaks on the website.
 - Fence every code block and name its language: `sh`, `toml`, `text`,
   `kotlin`, `rust`, `protobuf`.
@@ -124,10 +167,9 @@ kind has its own directory and its own rules.
   they can be copied. Show expected output in a separate `text` block.
 - Write placeholders in angle brackets and say what replaces them:
   `tether-cli pair <device-id>`.
-- Callouts use GitHub's alert syntax, which mdBook renders as a coloured box.
-  Use them sparingly: `NOTE` for a side remark, `TIP` for a shortcut,
-  `IMPORTANT` for a requirement, `WARNING` for something that loses data or
-  weakens security.
+- Callouts use GitHub's alert syntax, which mdBook renders as a coloured box:
+  `NOTE` for a side remark, `TIP` for a shortcut, `IMPORTANT` for a
+  requirement, `WARNING` for something that loses data or weakens security.
 
   ```markdown
   > [!WARNING]
@@ -143,27 +185,34 @@ kind has its own directory and its own rules.
 
 Screenshots live in `docs/images/desktop/` (PNG) and `docs/images/android/`.
 
-Desktop screenshots are taken from the app running against its built-in fake
-daemon, never against a real phone, so that no personal messages, contacts or
-photos end up in the repository:
+Desktop screenshots are taken from the app running against its fake daemon,
+never against a real phone, so that no personal messages, contacts or photos
+end up in the repository. `docs/tools/screenshots.sh` takes the whole set. It
+builds the app with the `mock` feature and runs it on its own Xvfb display,
+session bus and scratch directories, away from your desktop session and from
+`tetherd`:
 
 ```sh
-cd desktop
-cargo run -p tether-gtk --features mock -- --mock
+docs/tools/screenshots.sh
 ```
 
-`docs/tools/screenshots.sh` takes the whole set on a virtual display; run it
-again when the user interface changes. The environment variables that put the
-fake daemon into a particular state are listed in the
-[`tether-gtk` README](https://github.com/Manas-salian/tether/blob/main/desktop/crates/tether-gtk/README.md).
+Run it again when the user interface changes. `SHOTS_SCENES` selects a subset
+of the scenes (`main fresh pair webcam call`), `SHOTS_OUT` another output
+directory and `TETHER_BIN` an already built `tether`. The tools it needs
+(Xvfb, metacity, xdotool, ImageMagick and others) are listed at the top of
+the script. Its clicks use fixed coordinates, so adjust the "Click targets"
+block when a layout changes.
 
-Rules:
+To look at a state by hand, run `cargo run -p tether-gtk --features mock --
+--mock` in `desktop/`. The environment variables that put the fake daemon
+into a particular state are listed in the
+[`tether-gtk` README](https://github.com/tetheron/tetheron/blob/main/desktop/crates/tether-gtk/README.md).
 
 - Never commit a screenshot that shows a real person's name, number, message,
   photo, notification or device identifier. This includes your own.
 - Give every image alternative text that says what it shows:
   `![The Messages tab with a conversation open](../images/desktop/messages.png)`.
-- A screenshot supports the text; the steps must be followable without it.
+- The steps must be followable without the screenshot.
 - Android screenshots are placeholders for now
   (`docs/images/android/*.svg`). Replace one by adding a PNG taken on a phone
   with demonstration data and changing the link.
@@ -172,10 +221,10 @@ Rules:
 
 - A pull request that changes behaviour changes the pages that describe it.
   The [pull request checklist](pull-requests.md) asks for this.
-- A feature that ships flips its row in
-  [Features and Phone Link parity](../reference/feature-parity.md) and its
-  entry in the [roadmap](../roadmap.md).
+- A feature that ships flips its row in the
+  [feature table](../reference/feature-parity.md) and its entry in the
+  [roadmap](../roadmap.md).
 - User-visible changes get a line in
-  [`CHANGELOG.md`](https://github.com/Manas-salian/tether/blob/main/CHANGELOG.md),
+  [`CHANGELOG.md`](https://github.com/tetheron/tetheron/blob/main/CHANGELOG.md),
   which the [Changelog](../reference/changelog.md) page includes.
 - Do not copy a fact to a second page. Link to the page that owns it.

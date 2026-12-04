@@ -1,9 +1,9 @@
-# Tether documentation site. Build with `mdbook build`, preview with
+# Tetheron documentation site. Build with `mdbook build`, preview with
 # `mdbook serve --open`. See docs/contributing/writing-documentation.md.
 [book]
-title = "Tether"
-description = "A clean-room Phone Link for Linux: documentation for users and contributors."
-authors = ["The Tether contributors"]
+title = "Tetheron"
+description = "Tetheron connects an Android phone to a Linux desktop. Documentation for users and contributors."
+authors = ["The Tetheron contributors"]
 language = "en"
 src = "docs"
 
@@ -16,9 +16,9 @@ create-missing = false
 [output.html]
 default-theme = "light"
 preferred-dark-theme = "navy"
-git-repository-url = "https://github.com/Manas-salian/tether"
-edit-url-template = "https://github.com/Manas-salian/tether/edit/main/{path}"
-site-url = "/tether/"
+git-repository-url = "https://github.com/tetheron/tetheron"
+edit-url-template = "https://github.com/tetheron/tetheron/edit/main/{path}"
+site-url = "/tetheron/"
 no-section-label = true
 
 [output.html.fold]

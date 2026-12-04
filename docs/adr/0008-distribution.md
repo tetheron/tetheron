@@ -1,6 +1,6 @@
 # ADR-0008: Distribution: sideload + own F-Droid repo; `.deb` first, Flatpak later
 
-- Status: accepted
+- Status: accepted (amended 2026-12-04)
 - Date: 2026-11-08
 - Deciders: maintainer
 - Tags: `packaging`, `android`, `linux`, `release`
@@ -101,3 +101,21 @@ maintenance for no user-visible gain over a self-hosted apt repository of binary
 - **Separate `tetherd`, `tether-gtk`, `tether-cli` packages**: more correct for a
   distro, but every user wants all three and `cargo-deb` builds one package per
   crate; a split can happen when a distro packager asks for it.
+
+## Amendment (2026-12-04): GitHub releases only, for now
+
+The project does not run an F-Droid repository or an apt repository, and
+neither is planned for the next releases. Both were part of this decision and
+neither was built.
+
+- **Android:** the signed APK is attached to GitHub releases of
+  `tetheron/tetheron`. Installing it from the desktop with `adb install` is the
+  recommended route, since the desktop package depends on `adb` and the same
+  USB debugging set-up serves the enhanced tier. Still never Google Play.
+- **Linux:** the `.deb` is attached to the same GitHub release. Flatpak
+  remains planned.
+
+Running our own repositories means keeping signing keys and an index online
+and current for every release. That is not worth it for a project of this
+size yet; the question can be reopened when there are users asking for
+automatic updates.

@@ -1,29 +1,29 @@
 # Add or change a protocol feature
 
-This page shows how to take a feature from a `.proto` message to a button in
-the desktop app, and which files you touch on the way. It follows the path of
-one small feature that already exists: **Ring phone** (capability `ring`,
-message `RingPhone`). Open the files named in each step and copy the pattern.
+This page takes a feature from a `.proto` message to a button in the desktop
+app. It follows one small feature that already exists: **Ring phone**
+(capability `ring`, message `RingPhone`). Open the files named in each step
+and copy the pattern.
 
 A protocol change touches `proto/`, the Rust side and the Kotlin side in the
 same pull request, together with the reference pages that describe it.
 
 ## Before you begin
 
-- A working build of both sides: see
+- Build both sides: see
   [Set up a development environment](development-environment.md) and
   [Build, run and install from source](build-and-run.md).
-- The [wire protocol reference](../reference/protocol.md) and the
+- Keep the [wire protocol reference](../reference/protocol.md) and the
   [D-Bus API reference](../reference/dbus-api.md) open next to the code.
-- A decision on whether the change needs an architecture decision record
-  (see [When you need an ADR](#when-you-need-an-adr)). If it does, write the
+- Decide whether the change needs an architecture decision record (see
+  [When you need an ADR](#when-you-need-an-adr)). If it does, write the
   record first.
 
 The steps cover frames on the control connection between the phone app and
 the daemon. Messages between the daemon and the shell helper of the enhanced
-tier live in `proto/tether/v1/shell.proto`; they are not part of `Envelope`
-and are negotiated through the abilities in `ShellHello`, not through
-capabilities. The compatibility rules below apply to them as well.
+tier live in `proto/tether/v1/shell.proto`. They are outside `Envelope` and
+are negotiated through the abilities in `ShellHello`. The compatibility rules
+below apply to them as well.
 
 ## Overview of the path
 
@@ -89,7 +89,7 @@ proto/tether/v1/envelope.proto     Envelope.msg, field 102
 
 3. Choose the capability. A feature is active only when both sides list its
    capability in `Hello.capabilities`. Reuse the capability of the area when
-   the new frame cannot be used without the existing ones; add a new string
+   the new frame cannot be used without the existing ones. Add a new string
    when a peer could support one without the other (`ring` is separate from
    `dnd`). Sub-features use a dotted name: `messages.mms`, `calls.dial`.
 
@@ -111,21 +111,21 @@ do not need `protoc`. After `cargo build` the message is
 
    | File | What to add |
    |---|---|
-   | `src/lib.rs` | the capability string in `CAPABILITIES`; this list must match `Protocol.kt` on Android |
+   | `src/lib.rs` | the capability string in `CAPABILITIES`, which must match `Protocol.kt` on Android |
    | `src/session.rs` | an arm in `required_capability` (`Msg::RingPhone(_) => "ring"`) and the frame's name for the log in `msg_name` |
-   | `src/device.rs` | for a frame the peer sends to ask for something, a `PeerRequest` variant (`PeerRequest::Ring`); for state the peer reports, an `Event` variant |
+   | `src/device.rs` | for a frame the peer sends to ask for something, a `PeerRequest` variant (`PeerRequest::Ring`). For state the peer reports, an `Event` variant |
    | `src/core/mod.rs` | an arm in the dispatch `match` that turns the frame into the request or event |
    | `src/core/feature_flow.rs` | a typed send helper on `Core` (`Core::ring_phone`), which calls `Core::send` |
    | `tests/messages_contacts.rs` | a round trip between two in-process cores |
 
    `Core::send` refuses a frame whose capability the peer did not announce
    (`Error::Unsupported`). Capabilities added in Milestone 3 and 4 are also
-   checked on receipt (`M3_CAPABILITIES`, `M4_CAPABILITIES` in `lib.rs`;
+   checked on receipt (`M3_CAPABILITIES`, `M4_CAPABILITIES` in `lib.rs`,
    helpers in `src/core/call_flow.rs` and `src/core/enhance_flow.rs`). Do
    the same for a new capability.
 
-   If you want to try the feature without a phone, teach
-   `examples/fake_phone.rs` to answer or print the frame.
+   To try the feature without a phone, teach `examples/fake_phone.rs` to
+   answer or print the frame.
 
 6. In `desktop/crates/tetherd/`, add the feature logic to the module of the
    feature area under `src/features/`. Each module is an `impl Features`
@@ -172,14 +172,14 @@ do not need `protoc`. After `cargo build` the message is
     | `src/backend/mod.rs` | the method on the `Backend` trait (`async fn ring_phone(&self, device_id: &str, start: bool) -> Result<()>;`) and any new field of the device snapshot (`ringing`) |
     | `src/backend/dbus.rs` | the method on the zbus proxy trait and the `Backend` implementation that calls it |
     | `src/backend/mock.rs` | the same method on the fake daemon, with plausible behaviour, and the capability in its capability list |
-    | `src/widgets/…` | the widget; `ring` is a row on the Overview page, `src/widgets/overview_page.rs` |
+    | `src/widgets/…` | the widget. `ring` is a row on the Overview page, `src/widgets/overview_page.rs` |
 
     Show the control only while the device is connected and has the
     capability (`d.connected && d.has_capability("ring")`).
 
-    The fake daemon is what screenshots and user interface work run against,
-    so a method that is missing there breaks the `mock` build. CI does not
-    build that feature; check it yourself:
+    A method that is missing in the fake daemon breaks the `mock` build,
+    which screenshots and user interface work depend on. CI does not build
+    that feature, so check it yourself:
 
     ```sh
     cd desktop
@@ -191,11 +191,9 @@ do not need `protoc`. After `cargo build` the message is
 
 Kotlin types are generated at build time by the Wire Gradle plugin from the
 same `proto/` tree (`wire { … }` in `android/app/build.gradle.kts`). The
-classes are in the package `org.tether.proto.v1`; an `Envelope` has one
-nullable property per `oneof` case (`envelope.ring_phone`).
-
-All paths below are under
-`android/app/src/main/java/org/tether/android/`.
+classes are in the package `org.tether.proto.v1`. An `Envelope` has one
+nullable property per `oneof` case (`envelope.ring_phone`). All paths below
+are under `android/app/src/main/java/org/tether/android/`.
 
 11. Announce the capability in `transport/Protocol.kt`, function
     `capabilities()`. Add it unconditionally if the feature needs no
@@ -245,8 +243,8 @@ All paths below are under
 ## Keep the shared test vectors green
 
 The protocol reference contains byte-exact test vectors that both
-implementations check: the short authentication string, the QR proof and a
-framed `StreamOpen`.
+implementations check: the short authentication string (SAS, the six-digit
+pairing code), the QR proof and a framed `StreamOpen`.
 
 | Vector | Rust test | Kotlin test |
 |---|---|---|
@@ -266,11 +264,11 @@ framed `StreamOpen`.
 
 18. Update, in the same pull request:
 
-    - [Features and Phone Link parity](../reference/feature-parity.md): add
-      or flip the row of the feature (tier, milestone, status).
+    - [Feature table](../reference/feature-parity.md): add or flip the row
+      of the feature (tier, milestone, status).
     - [Roadmap](../roadmap.md): the status paragraph of the milestone, with
       what was and was not verified on a real phone.
-    - [`CHANGELOG.md`](https://github.com/Manas-salian/tether/blob/main/CHANGELOG.md):
+    - [`CHANGELOG.md`](https://github.com/tetheron/tetheron/blob/main/CHANGELOG.md):
       a line under "Unreleased", and whether the protocol change is
       additive.
     - The user guide, if a user can see the feature: the matching page under
@@ -281,15 +279,15 @@ framed `StreamOpen`.
 - Never renumber or reuse a field number, in `Envelope` or in any message.
 - When you remove a field, reserve its number (`reserved 4;`) so that it
   cannot be reused by accident.
-- Add, do not change. A new optional field or a new message with a
-  capability is compatible; changing the type or meaning of an existing
-  field is not.
+- Add fields and messages. Do not change existing ones. A new optional field
+  or a new message with a capability is compatible. Changing the type or
+  meaning of an existing field is incompatible.
 - Negotiate with capabilities. A peer that lacks a capability must never
   receive the frames it enables, and must behave as before. The sender
-  checks the peer's `Hello.capabilities`; the receiver ignores frames for
+  checks the peer's `Hello.capabilities`. The receiver ignores frames for
   capabilities that were not announced.
 - The phone announces a capability only while it holds the permission behind
-  it. The list is fixed for the duration of a connection; the desktop treats
+  it. The list is fixed for the duration of a connection. The desktop treats
   `Hello.capabilities` as the truth for that session and hides controls for
   missing capabilities.
 - An incompatible change needs an architecture decision record and a bump of
@@ -310,11 +308,11 @@ Write an [architecture decision record](pull-requests.md#record-an-architecture-
 before the code when the change is expensive to reverse:
 
 - the shape of the protocol: transport, framing, a new kind of connection,
-  the pairing or trust model, an incompatible change;
-- cryptography;
+  the pairing or trust model, an incompatible change,
+- cryptography,
 - a platform mechanism (a new Android service type, a hidden API, a kernel
-  module, a new way to reach the phone);
-- a dependency on a system service on either side;
+  module, a new way to reach the phone),
+- a dependency on a system service on either side,
 - packaging or licence.
 
 A message that is added to an existing feature area and follows a decision

@@ -1,6 +1,6 @@
 # Architecture Decision Records
 
-Tether records every decision that is expensive to reverse as an ADR in this
+Tetheron records every decision that is expensive to reverse as an ADR in this
 directory, following the MADR-style template in
 [`0000-adr-template.md`](0000-adr-template.md). The decision table in
 [`../roadmap.md`](../roadmap.md) is the index of record; the files below are the
@@ -20,8 +20,8 @@ typo fixes and cross-links. See [Submit a pull request](../contributing/pull-req
 | [0004](0004-discovery.md) | Discovery: mDNS `_tether._tcp`, UDP beacon, manual address, QR | accepted |
 | [0005](0005-android-background-model.md) | Android background model: `connectedDevice` FGS and CompanionDeviceManager | accepted |
 | [0006](0006-linux-process-model.md) | Linux process model: `tetherd` + D-Bus + GTK app + CLI | accepted |
-| [0007](0007-privilege-tiers.md) | Privilege tiers: normal vs enhanced (adb shell helper) | accepted |
-| [0008](0008-distribution.md) | Distribution: sideload + own F-Droid repo; `.deb` first, Flatpak later | accepted |
+| [0007](0007-privilege-tiers.md) | Privilege tiers: normal vs enhanced (adb shell helper) | accepted (amended 2026-12-04) |
+| [0008](0008-distribution.md) | Distribution: sideload; `.deb` first, Flatpak later | accepted (amended 2026-12-04: GitHub releases only) |
 | [0009](0009-licence.md) | Licence: GPL-3.0-or-later | accepted |
 | [0010](0010-reachability.md) | Reachability: LAN first, path-agnostic transport, relay later | accepted |
 | [0011](0011-sms-non-default-app.md) | SMS: Tether is a non-default SMS app | accepted |
@@ -33,3 +33,6 @@ typo fixes and cross-links. See [Submit a pull request](../contributing/pull-req
 | [0017](0017-shell-helper.md) | Shell helper: app_process entry point in the APK, probed abilities, own protocol | accepted |
 | [0018](0018-mirror-media-pipeline.md) | Mirror media pipeline on the desktop: GStreamer with a statically linked GTK4 sink | accepted |
 | [0019](0019-phone-as-webcam.md) | Phone as webcam: shell-helper camera into a v4l2loopback device owned by the daemon | accepted |
+
+The project was called Tether until December 2026. Records written before
+the change keep that name, as do the programs and identifiers they describe.

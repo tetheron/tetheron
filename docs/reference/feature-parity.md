@@ -1,4 +1,4 @@
-# Feature parity: Phone Link vs Tether
+# Feature parity: Phone Link vs Tetheron
 
 Status legend: **planned** (not started), **in progress** (being built in the
 current milestone), **partial** (shipped with documented gaps), **done**,
@@ -9,13 +9,13 @@ adb shell helper is running. Milestones are defined in [`roadmap.md`](../roadmap
 
 "OEM-gated" means Phone Link only offers the feature when *Link to Windows* ships
 as a privileged system app (Samsung, HONOR, OPPO, ASUS ROG, Surface Duo at the
-time of writing). Where Tether lists *normal* for an OEM-gated feature, Tether
-reaches it on any phone; where it lists *enhanced*, Tether needs adb but still
-works on any phone.
+time of writing). Where Tetheron lists *normal* for an OEM-gated feature,
+Tetheron reaches it on any phone; where it lists *enhanced*, Tetheron needs adb
+but still works on any phone.
 
 ## Notifications
 
-| Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
+| Feature | Phone Link behaviour | OEM-gated | Tetheron plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | Notification mirroring | All active notifications appear in the PC app and as Windows toasts; per-app filter; ongoing/system ones hidden | no | Phone notifications become freedesktop notifications and appear in the GTK app; per-app blocklist; filter rules in `protocol.md` | normal | M1 | done (verified 2026-11-08) |
 | Notification actions | Action buttons forwarded (e.g. "Mark as read", "Archive") | no | `NotificationActionRequest{index}` fires the Android action's PendingIntent | normal | M1 | done (verified 2026-11-08) |
@@ -24,12 +24,12 @@ works on any phone.
 | Open on phone | Clicking a notification opens the app on the phone (or in mirroring when available) | partly (mirroring part) | `index = -1` fires the content intent; opens in mirror window in enhanced tier | normal (open on phone) / enhanced (open in mirror) | M1 / M4 | done (verified 2026-11-08) / planned |
 | Notification icons and app icons | App icon and large icon shown | no | Icons sent as PNG blobs by SHA-256 hash, cached on desktop | normal | M1 | done (verified 2026-11-08) |
 | Badges / unread counts | Unread badge counts on the Phone Link taskbar icon and per app | no | Tray icon badge (SNI tooltip/overlay) and per-device unread count in the app | normal | M1 (count) / M2 (per app) | done (verified 2026-11-08) / planned |
-| OTP / 2FA codes on Android 15+ | Delivered (Link to Windows is CDM-associated) | no | CDM association exempts Tether from OTP redaction; enhanced tier can additionally grant `RECEIVE_SENSITIVE_NOTIFICATIONS` | normal | M1 | done (verified 2026-11-08) |
+| OTP / 2FA codes on Android 15+ | Delivered (Link to Windows is CDM-associated) | no | CDM association exempts Tetheron from OTP redaction; enhanced tier can additionally grant `RECEIVE_SENSITIVE_NOTIFICATIONS` | normal | M1 | done (verified 2026-11-08) |
 | Do-not-disturb aware delivery | Quiet when phone DND is on | no | Honour phone DND flag; desktop-side quiet hours | normal | M2 | planned (deferred from M2) |
 
 ## Messages
 
-| Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
+| Feature | Phone Link behaviour | OEM-gated | Tetheron plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | SMS threads and history | Thread list, conversation view, ~30 days of history initially | no | Full history (configurable, default unlimited) from the SMS/MMS providers; SQLite cache on desktop | normal | M2 | done (verified 2026-11-11) |
 | Send/receive SMS | Yes, non-default SMS app, multi-SIM selection | no | `SmsManager` multipart send per SIM; receive via providers + broadcasts ([ADR-0011](../adr/0011-sms-non-default-app.md)) | normal | M2 | done (verified 2026-11-11) |
@@ -41,7 +41,7 @@ works on any phone.
 
 ## Calls
 
-| Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
+| Feature | Phone Link behaviour | OEM-gated | Tetheron plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | Incoming call banner, answer/decline | Yes, requires Bluetooth pairing with the PC | no | `CallState` events + `TelecomManager` answer/reject; banner window + notification actions | normal (+Bluetooth) | M3 | done (0.3.0) |
 | Call audio on PC | Over Bluetooth HFP (PC as hands-free) | no | PipeWire's native HFP hands-free role; guided BT pairing from the exchanged MAC; WebRTC echo cancellation on the PC microphone; default sink/source left unchanged | normal (+Bluetooth) | M3 | done (0.3.0; verified on one setup, occasional static-like noise open) |
@@ -53,7 +53,7 @@ works on any phone.
 
 ## Photos and files
 
-| Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
+| Feature | Phone Link behaviour | OEM-gated | Tetheron plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | Photos gallery | 2000 most recent photos and screenshots; open, copy, save, share, delete (delete on phone) | no | MediaStore query, lazy thumbnails, infinite scroll, no 2000 cap (configurable); delete with confirm (Android 14 delete request unless `MANAGE_EXTERNAL_STORAGE`) | normal | M2 | done (verified 2026-11-11) |
 | Drag photos to PC apps | Drag from gallery into Explorer/apps | no | `GtkDragSource` with on-demand fetch to a temp file | normal | M2 | done (0.2.0, not yet verified on device) |
@@ -64,7 +64,7 @@ works on any phone.
 
 ## Screen, apps and input
 
-| Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
+| Feature | Phone Link behaviour | OEM-gated | Tetheron plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | Whole-screen mirroring with input | "Phone screen": mirror and control the phone with mouse/keyboard | yes | Shell helper: `SurfaceControl` capture → H.264 → GStreamer in a GTK window; input injection via `InputManager` | enhanced | M4 | done (0.4.0) |
 | Screen off while mirroring ("black screen") | Yes | yes | `SurfaceControl.setDisplayPowerMode` off while streaming | enhanced | M4 | done (0.4.0) |
@@ -75,7 +75,7 @@ works on any phone.
 
 ## Clipboard, hotspot, continuity
 
-| Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
+| Feature | Phone Link behaviour | OEM-gated | Tetheron plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | Clipboard PC to phone | Cross-device copy/paste | yes | `Clipboard` message → `ClipboardManager.setPrimaryClip` | normal | M2 | done (verified 2026-11-11) |
 | Clipboard phone to PC (manual) | n/a on non-OEM phones | - | Quick Settings tile, share-sheet target and a notification action send the current clipboard | normal | M2 | done (0.2.0, not yet verified on device) |
@@ -86,21 +86,21 @@ works on any phone.
 
 ## Device status and controls
 
-| Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
+| Feature | Phone Link behaviour | OEM-gated | Tetheron plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
-| Battery level and charging | Shown in header | no | `Battery` on change; app header + tray; low-battery desktop alert (Tether extra) | normal | M1 | done (verified 2026-11-08) |
+| Battery level and charging | Shown in header | no | `Battery` on change; app header + tray; low-battery desktop alert (Tetheron extra) | normal | M1 | done (verified 2026-11-08) |
 | Signal strength, Wi-Fi, SIM | Shown in header | no | `Connectivity` per SIM + Wi-Fi | normal | M2 | done (verified 2026-11-11) |
 | Media controls | Play/pause/next/prev, volume, album art for active sessions | no | `MediaSessions` → MPRIS player per device so desktop media keys/applets work; volume control | normal | M2 | done (0.2.0; MPRIS verified over D-Bus, not yet with a playing phone) |
 | Do not disturb toggle | Yes | no | `SetDnd` via `NotificationManager.setInterruptionFilter` | normal | M2 | done (verified 2026-11-11) |
 | Phone volume | Yes | no | `SetPhoneVolume` for music/ring/call streams | normal | M2 | done (verified 2026-11-11) |
-| Find my phone / ring | No (not in Phone Link) | - | `RingPhone`: alarm-stream ringtone + vibrate + stop screen (Tether extra) | normal | M2 | done (0.2.0, not yet verified on device) |
+| Find my phone / ring | No (not in Phone Link) | - | `RingPhone`: alarm-stream ringtone + vibrate + stop screen (Tetheron extra) | normal | M2 | done (0.2.0, not yet verified on device) |
 | Wallpaper in header | Phone wallpaper shown as header art | no | Optional; needs storage permission on Android 13+; low priority cosmetic | normal | M2 | planned (deferred from M2) |
 | Start-menu / Mobile devices panel analogue | Windows 11 Start panel: battery, recent photos, messages at a glance | no | GTK device page + tray menu (M1); GNOME Shell extension quick-settings panel (M5) | normal | M1 / M5 | done (verified 2026-11-08) / planned |
 | Device info (model, OS) | Yes | no | `DeviceInfo` shown in device page | normal | M1 | done (verified 2026-11-08) |
 
 ## Phone-side PC controls (Link to Windows app)
 
-| Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
+| Feature | Phone Link behaviour | OEM-gated | Tetheron plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | PC card on phone (name, battery, network) | Yes | no | `PcState` to phone; PC card in the Android app | normal | M5 | planned |
 | Lock PC from phone | Yes | no | `PcCommand{LOCK}` → `loginctl lock-session` / `org.freedesktop.ScreenSaver` | normal | M5 | planned |
@@ -110,12 +110,12 @@ works on any phone.
 
 ## Platform and reach
 
-| Feature | Phone Link behaviour | OEM-gated | Tether plan | Tier | Milestone | Status |
+| Feature | Phone Link behaviour | OEM-gated | Tetheron plan | Tier | Milestone | Status |
 |---|---|---|---|---|---|---|
 | Multiple phones per PC | Yes, switch between phones | no | Daemon is multi-device from M1; UI sidebar lists all paired devices | normal | M1 | done (verified 2026-11-08) |
 | Multiple PCs per phone | Yes | no | Phone keeps one session per paired PC | normal | M1 | done (verified 2026-11-08) |
 | Works away from the LAN | Yes, via Microsoft cloud | no | LAN first; VPN/mesh via manual address today; self-hosted relay in M5 ([ADR-0010](../adr/0010-reachability.md)) | normal | M1 (LAN) / M5 (relay) | done (verified 2026-11-08) / planned |
-| Account-free, no cloud | No (Microsoft account required) | - | No accounts, pinned certificates, no telemetry (Tether extra) | normal | M1 | done (verified 2026-11-08) |
+| Account-free, no cloud | No (Microsoft account required) | - | No accounts, pinned certificates, no telemetry (Tetheron extra) | normal | M1 | done (verified 2026-11-08) |
 | Permission auto-setup | n/a (OEM system app has them) | yes | Shell helper grants notification access, battery allowlist, storage, sensitive notifications | enhanced | M4 | done (0.4.0) |
 | iPhone support | Basic: calls, SMS, notifications over Bluetooth (Windows 11 2023+) | no | Spike: BlueZ ANCS, MAP, PBAP, HFP from the Linux side; no iOS app | normal (Bluetooth) | M5 | planned (spike) |
 | Linux desktops supported | Windows 10/11 only | - | Debian/Ubuntu-family `.deb` (M1), Flatpak (M5); tested on Cinnamon X11; the GNOME Wayland session is not yet verified | - | M1 / M5 | done (verified 2026-11-08) / planned |

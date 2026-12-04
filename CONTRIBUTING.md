@@ -1,6 +1,6 @@
-# Contributing to Tether
+# Contributing to Tetheron
 
-Thanks for helping build a Phone Link for Linux. Code, testing on phones and
+Thanks for helping. Code, testing on phones and
 distributions we do not own, bug reports and documentation are all welcome.
 
 This file is the short version. The full contributor guide is part of the
@@ -8,11 +8,10 @@ documentation, under [`docs/contributing/`](docs/contributing/index.md).
 
 ## Ground rules
 
-- **Clean room.** Do not decompile, disassemble, sniff or otherwise analyse
-  Microsoft Phone Link / Link to Windows binaries or traffic, and do not
-  contribute knowledge obtained that way. Public documentation, screenshots
-  and user-visible behaviour are fine. Open-source code may be reused only
-  under GPL-3.0-compatible licences and must be credited.
+- **Your own work, or openly licensed.** Do not contribute code or knowledge
+  obtained by reverse engineering proprietary software. Open-source code may be
+  reused only under GPL-3.0-compatible licences and must be credited in
+  `NOTICE`.
 - **Licence and DCO.** All contributions are GPL-3.0-or-later. Sign off every
   commit (`git commit -s`) to certify the
   [Developer Certificate of Origin](https://developercertificate.org/). There
@@ -27,11 +26,11 @@ documentation, under [`docs/contributing/`](docs/contributing/index.md).
 
 | You want to | Read |
 |---|---|
-| Build Tether and try it without a phone | [Tutorial: build and run Tether without a phone](docs/contributing/first-build.md) |
+| Build Tetheron and try it without a phone | [Tutorial: build and run Tetheron without a phone](docs/contributing/first-build.md) |
 | Set up the Rust and Android toolchains | [Set up a development environment](docs/contributing/development-environment.md) |
 | Run your build in place of the installed one | [Build, run and install from source](docs/contributing/build-and-run.md) |
 | Run the tests, and test against a real phone safely | [Test your changes](docs/contributing/testing.md) |
-| Find out why something does not work | [Debug Tether](docs/contributing/debugging.md) |
+| Find out why something does not work | [Debug Tetheron](docs/contributing/debugging.md) |
 | Add a message, a capability or a D-Bus method | [Add or change a protocol feature](docs/contributing/change-the-protocol.md) |
 | Find your way around the code | [Repository layout](docs/contributing/repository-layout.md) |
 | Know the conventions | [Code style](docs/contributing/code-style.md) |
@@ -71,7 +70,7 @@ are in [Submit a pull request](docs/contributing/pull-requests.md).
 
 ## Reporting bugs and security issues
 
-Use the [issue templates](https://github.com/Manas-salian/tether/issues/new/choose)
+Use the [issue templates](https://github.com/tetheron/tetheron/issues/new/choose)
 and follow [Report a bug](docs/how-to/report-a-bug.md) for what to include.
 Security issues go through the private process in [`SECURITY.md`](SECURITY.md),
 not the public tracker.

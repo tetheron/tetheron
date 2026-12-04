@@ -1,16 +1,14 @@
 name: Feature request
-description: Something Tether should do
+description: Something Tetheron should do
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
         Please check the
-        [feature table](https://manas-salian.github.io/tether/reference/feature-parity.html)
-        and the [roadmap](https://manas-salian.github.io/tether/roadmap.html)
+        [feature table](https://tetheron.github.io/tetheron/reference/feature-parity.html)
+        and the [roadmap](https://tetheron.github.io/tetheron/roadmap.html)
         first: the feature may be planned, or ruled out for a stated reason.
-        Tether is a clean-room project. Do not describe how Microsoft Phone
-        Link works internally; describe what you want to be able to do.
   - type: textarea
     id: problem
     attributes:
@@ -21,7 +19,7 @@ body:
   - type: textarea
     id: proposal
     attributes:
-      label: What should Tether do?
+      label: What should Tetheron do?
     validations:
       required: true
   - type: textarea

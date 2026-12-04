@@ -1,31 +1,28 @@
 # Build, run and install from source
 
-This page shows how to build each part of Tether and how to run what you
-built, either in place of an installed Tether or beside it.
-
-Before you begin, [set up a development environment](development-environment.md).
+This page shows how to build each part of Tetheron and run what you built, in
+place of an installed copy or beside it. First
+[set up a development environment](development-environment.md).
 
 ## Build the desktop side
 
 All Cargo commands run in `desktop/`.
 
-1. Build everything:
+```sh
+cd desktop
+cargo build --workspace
+```
 
-   ```sh
-   cd desktop
-   cargo build --workspace
-   ```
+The programs are in `target/debug/`:
 
-2. Find the programs in `target/debug/`:
+| Program | Crate | What it is |
+|---|---|---|
+| `tetherd` | `tetherd` | the daemon |
+| `tether` | `tether-gtk` | the GTK app |
+| `tether-cli` | `tether-cli` | the command-line client of the daemon |
 
-   | Program | Crate | What it is |
-   |---|---|---|
-   | `tetherd` | `tetherd` | the daemon |
-   | `tether` | `tether-gtk` | the GTK app |
-   | `tether-cli` | `tether-cli` | the command-line client of the daemon |
-
-To build one crate, name it: `cargo build -p tetherd`. For an optimised
-build, add `--release`; the programs are then in `target/release/`.
+To build one crate, name it: `cargo build -p tetherd`. With `--release` the
+build is optimised and the programs are in `target/release/`.
 
 ### Choose Cargo features
 
@@ -36,8 +33,6 @@ build, add `--release`; the programs are then in `target/release/`.
 | `tether-gtk` | `mock` | off | The `--mock` option: the app runs against a fake daemon inside its own process. |
 | `tetherd` | `audio` | on | Phone audio on the PC, through GStreamer. Without it `PhoneAudioState` is `unsupported`. |
 | `tetherd` | `webcam` | on | Phone as webcam, through GStreamer. Without it `WebcamSetupState` is `unsupported`. |
-
-Examples:
 
 ```sh
 cargo build -p tether-gtk --features mock           # app with the fake daemon
@@ -83,8 +78,8 @@ settings and data in `~/.config/tether` and `~/.local/share/tether`.
 
 4. Use `./target/debug/tether-cli` for the command line. `tether-cli mirror`
    and `tether-cli app` start the `tether` program that lies next to
-   `tether-cli`, so they open the debug app. To make them start a different
-   one, set `TETHER_APP` to its path.
+   `tether-cli`, so they open the debug app. Set `TETHER_APP` to a path to
+   make them start a different one.
 
 `cargo run -p tetherd`, `cargo run -p tether-gtk` and
 `cargo run -p tether-cli -- <command>` do the same and rebuild first.
@@ -98,9 +93,8 @@ settings and data in `~/.config/tether` and `~/.local/share/tether`.
    pkill -x tetherd
    ```
 
-   Use `pkill -x`, which matches the exact program name. Never use
-   `pkill -f`: it matches whole command lines, and it has matched the shell
-   that ran it during work on this project.
+   `pkill -x` matches the exact program name. Never use `pkill -f`: it
+   matches whole command lines, including that of the shell that runs it.
 
 2. Start the installed daemon again:
 
@@ -112,7 +106,7 @@ settings and data in `~/.config/tether` and `~/.local/share/tether`.
 
 ## Run a debug daemon beside the installed one
 
-Use this when the installed Tether should keep serving your phone while you
+Use this when the installed daemon should keep serving your phone while you
 work. The second daemon needs its own bus name, ports and directories.
 
 | Variable | Effect | Default |
@@ -147,20 +141,19 @@ work. The second daemon needs its own bus name, ports and directories.
    TETHER_BUS_NAME=org.tether.Debug ./target/debug/tether-cli devices
    ```
 
-Things to know:
+Set every variable. Without `TETHER_ADB_PORT`, both daemons use the adb
+server on port 5038, and the debug daemon stops that server when it exits.
+Without the `XDG_` variables, both daemons write the same files.
 
-- **Set every variable.** Without `TETHER_ADB_PORT`, both daemons use the adb
-  server on port 5038, and the debug daemon stops that server when it exits.
-  Without the `XDG_` variables, both daemons write the same files.
-- The second daemon has its own identity, so to a phone it is another
-  computer. It announces itself on the network unless its `config.toml` says
-  `discoverable = false`.
-- The GTK app does not read `TETHER_BUS_NAME`. It always talks to
-  `org.tether.Daemon`, and a second `tether` process hands over to the one
-  that is already running. Drive a second daemon with `tether-cli`, or with a
-  [fake phone](testing.md).
-- The [tutorial](first-build.md) is a complete example of this set-up, with a
-  fake phone.
+The second daemon has its own identity, so to a phone it is another computer.
+It announces itself on the network unless its `config.toml` says
+`discoverable = false`.
+
+The GTK app does not read `TETHER_BUS_NAME`. It always talks to
+`org.tether.Daemon`, and a second `tether` process hands over to the one that
+is already running. Drive a second daemon with `tether-cli` or with a
+[fake phone](testing.md). The [tutorial](first-build.md) is a complete example
+of this set-up.
 
 ## Run the app against its fake daemon
 
@@ -169,7 +162,7 @@ cargo run -p tether-gtk --features mock -- --mock
 ```
 
 The mock app has its own application id (`org.tether.Tether.Mock`) and runs
-beside the real app. It does share the real app's settings file
+beside the real app. It shares the real app's settings file
 (`~/.config/tether/gtk.toml`), its autostart switch, and the launcher entries
 that "Pin to desktop" writes. Point it at scratch directories to keep those
 apart:
@@ -203,14 +196,14 @@ All Gradle commands run in `android/`.
    adb shell am start -n org.tether.android/.ui.MainActivity
    ```
 
-`adb install -r` replaces the app and keeps its data. A debug APK installed
-over an earlier debug APK from the same computer therefore keeps the phone's
-identity and its pairing.
+`adb install -r` replaces the app and keeps its data, so a debug APK installed
+over an earlier debug APK from the same computer keeps the phone's identity
+and its pairing.
 
 The debug and the release build have the same application id,
-`org.tether.android`, but different signing keys. Android refuses to install
-one over the other. You must uninstall the app first, and that removes the
-app's data, so you pair again afterwards.
+`org.tether.android`, and different signing keys. Android refuses to install
+one over the other. Uninstall the app first. That removes the app's data, so
+you pair again afterwards.
 
 ### Release APK
 
@@ -219,15 +212,13 @@ app's data, so you pair again afterwards.
 ```
 
 The release build is minified with R8. It is signed only if the build finds a
-keystore: either the environment variables `TETHER_KEYSTORE_PATH`,
-`TETHER_KEYSTORE_PASSWORD`, `TETHER_KEY_ALIAS` and `TETHER_KEY_PASSWORD`, or
-the same values as `storeFile`, `storePassword`, `keyAlias` and `keyPassword`
-in `android/keystore.properties` (ignored by git). Without either, the APK is
-unsigned, and Android does not install an unsigned APK.
+keystore, through four `TETHER_*` environment variables or
+`android/keystore.properties` (see "Sign the APK" in
+[Package and release](release-process.md)). Without one the APK is unsigned,
+and Android does not install an unsigned APK.
 
 A release APK that you sign with your own key cannot replace the project's
-released APK on a phone, for the reason given above. The project's key and
-the release build are covered in [Package and release](release-process.md).
+released APK on a phone, because the keys differ.
 
 ## Build and install the Debian package
 
@@ -263,5 +254,5 @@ the release build are covered in [Package and release](release-process.md).
    ```
 
 The package layout and the maintainer scripts are described in
-[`desktop/packaging/README.md`](https://github.com/Manas-salian/tether/blob/main/desktop/packaging/README.md);
-releases are covered in [Package and release](release-process.md).
+[`desktop/packaging/README.md`](https://github.com/tetheron/tetheron/blob/main/desktop/packaging/README.md).
+Releases are covered in [Package and release](release-process.md).

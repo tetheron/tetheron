@@ -1,29 +1,32 @@
 # Control media and the phone
 
-This guide shows how to control what is playing on the phone, change its
-volume, switch Do Not Disturb, ring the phone to find it, and read its battery,
-SIM and Wi-Fi status from the desktop.
+This guide covers playback and volume on the phone, Do Not Disturb, ringing
+the phone to find it, and its battery, SIM and Wi-Fi status.
 
 Before you begin: the phone is [paired](pair-devices.md) and connected. Media
-controls need notification access on the phone; see
+controls need notification access on the phone. See
 [Grant Android permissions](set-up-android-permissions.md).
 
-The `tether-cli` examples use `5b7a` as the device id. Any unique prefix of the
-id from `tether-cli devices` works.
+The `tether-cli` examples use `5b7a` as the device id. Any unique prefix of
+the id from `tether-cli devices` works.
 
 ![The Overview tab with the status header, connection buttons, the media card and the Calls and Phone screen groups](../images/desktop/overview.png)
 
-## Control playback from the app
+## Control playback
 
 1. Start playback in any media app on the phone.
 2. In the desktop app, select the phone. The **Overview** tab shows a card
    with the title, artist and album art.
-3. Use the **Previous**, **Play / pause** and **Next** buttons, drag the
-   position slider to seek, and drag the volume slider (tooltip **Phone media
-   volume**) to change the phone's media volume.
+3. Use the **Previous**, **Play / pause** and **Next** buttons, and drag the
+   position slider to seek.
 
 The card follows the phone's active media session and disappears when nothing
 is playing.
+
+The keyboard's play/pause, next and previous keys and the desktop's media
+applet work too, without set-up and without the Tetheron app open. The phone
+appears in the applet under its own name. If a media player on the desktop is
+also running, the desktop decides which player the keys control.
 
 From the command line:
 
@@ -34,51 +37,24 @@ tether-cli media 5b7a next
 tether-cli media 5b7a seek 90000
 ```
 
-Without an action, `media` lists the phone's media sessions; the active one is
-marked with `*`. The actions are `play`, `pause`, `toggle`, `next`, `prev`,
-`stop` and `seek` with a position in milliseconds.
+Without an action, `media` lists the phone's media sessions and marks the
+active one with `*`. The actions are `play`, `pause`, `toggle`, `next`,
+`prev`, `stop` and `seek` with a position in milliseconds.
 
-## Use the keyboard media keys
+`playerctl` works as well. The player's name is `tether_` followed by the
+first eight characters of the device id, and it exists only while the phone is
+connected and has a media session:
 
-The daemon presents the phone as a media player to the desktop (an MPRIS
-player), so nothing needs to be configured:
-
-1. Start playback on the phone.
-2. Press the keyboard's play/pause, next or previous key, or use the desktop's
-   media applet. The phone appears there under its own name.
-
-The Tether app does not need to be open. If a media player on the desktop is
-also running, the desktop decides which player the keys control.
-
-## Control playback with `playerctl`
-
-The player's name is `tether_` followed by the first eight characters of the
-device id.
-
-1. Find the name:
-
-   ```sh
-   playerctl --list-all
-   ```
-
-   ```text
-   tether_5b7a19c0
-   ```
-
-2. Address the player by that name:
-
-   ```sh
-   playerctl --player=tether_5b7a19c0 play-pause
-   playerctl --player=tether_5b7a19c0 next
-   playerctl --player=tether_5b7a19c0 metadata
-   ```
-
-The player exists only while the phone is connected and has a media session.
+```sh
+playerctl --list-all
+playerctl --player=tether_5b7a19c0 play-pause
+playerctl --player=tether_5b7a19c0 metadata
+```
 
 ## Change the phone's volume
 
-The slider on the media card sets the media volume. The other streams are
-available from the command line:
+The volume slider on the media card (tooltip **Phone media volume**) sets the
+media volume. The other streams are available from the command line:
 
 ```sh
 tether-cli volume 5b7a
@@ -99,12 +75,10 @@ tether-cli volume 5b7a ring 0
 tether-cli volume 5b7a music 10
 ```
 
-The streams are `music`, `ring`, `call`, `notification` and `alarm`.
-
 ## Switch Do Not Disturb
 
-The phone must allow Tether to change the setting. Once, on the phone: open
-the Tether app, go to **Settings** and tap **Do Not Disturb access** under
+The phone must allow Tetheron to change the setting. Once, on the phone, open
+the Tetheron app, go to **Settings** and tap **Do Not Disturb access** under
 **Special access**. Until then the switch on the desktop is greyed out.
 
 1. On the **Overview** tab, under **Phone**, switch **Do not disturb** on.
@@ -140,20 +114,20 @@ alerts** under **Special access** in the phone app's **Settings** once.
 
 ## Check battery, SIM and Wi-Fi
 
-In the app, the top of the **Overview** tab shows:
+The top of the **Overview** tab shows:
 
-- the battery level, and **Charging** while the phone charges;
-- one entry per SIM with the carrier and the network type; hover for the
-  signal strength;
-- the Wi-Fi network name;
-- **Airplane mode** while it is on.
+- the battery level, and **Charging** while the phone charges
+- one entry per SIM with the carrier and the network type. Hover for the
+  signal strength.
+- the Wi-Fi network name
+- **Airplane mode** while it is on
+
+If the SIM entries are missing, grant **Signal and SIM status** in the phone
+app's **Settings**.
 
 The tray icon's tooltip shows the connected phone and its battery level. The
 daemon posts a desktop notification once per discharge when the phone drops to
 15 % or below while it is not charging.
-
-If the SIM entries are missing, grant **Signal and SIM status** in the phone
-app's **Settings**.
 
 From the command line, `devices` has the battery level (a `+` marks charging)
 and `status` has the rest:
@@ -186,7 +160,7 @@ ringing:       false
 
 - [Command-line tools](../reference/cli.md) lists every option of the commands
   used here.
-- [D-Bus API](../reference/dbus-api.md) describes the MPRIS player and the
+- [D-Bus API](../reference/dbus-api.md) describes the media player and the
   status properties.
 - [Make and receive calls](make-calls.md) covers pausing desktop media during
   calls.

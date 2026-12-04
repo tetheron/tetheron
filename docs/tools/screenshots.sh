@@ -270,7 +270,7 @@ launch() {
         "$@" "$SHOTS_SCRATCH/tether" --mock >"$SHOTS_SCRATCH/app.log" 2>&1 &
     app_pid=$!
     app_t0=$(date +%s)
-    main=$(wait_window '^Tether$') || {
+    main=$(wait_window '^Tetheron$') || {
         cat "$SHOTS_SCRATCH/app.log" >&2
         die "the mock app did not show its window (built without --features mock?)"
     }

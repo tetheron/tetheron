@@ -1,11 +1,8 @@
 # Configuration and files
 
-This page lists every setting of Tether, every file and directory it reads
-or writes on the desktop, how the daemon is started, the network ports it
-uses and what the Android app stores.
-
-Entries marked **0.5.0** are not part of the latest release (0.4.1). They
-ship with the next release.
+The settings of Tetheron, the files it reads and writes on the desktop, the
+service, the network ports and the data of the Android app. Entries marked
+**0.5.0** ship with the next release. The latest release is 0.4.1.
 
 ## Settings of the daemon: `config.toml`
 
@@ -137,7 +134,7 @@ With `adb_server = "shared"` the daemon uses your own adb key in
 
 ### Logs
 
-Tether writes no log files. `tetherd` and `tether` log to standard error.
+Tetheron writes no log files. `tetherd` and `tether` log to standard error.
 When the daemon runs as the systemd user unit, the journal collects its
 output:
 
@@ -180,7 +177,7 @@ The set-up picks the first free device number from `/dev/video42` to
 
 ### systemd user unit
 
-`tetherd.service` is a systemd *user* unit. The package enables it for all
+`tetherd.service` is a systemd user unit. The package enables it for all
 users, so the daemon starts with each user's session.
 
 | Property | Value |
@@ -223,9 +220,7 @@ interfaces are described in [D-Bus API](dbus-api.md).
 | chosen by the system | TCP | loopback only | Listener that the shell helper reaches through `adb reverse` |
 
 The `port` key changes both 7360 entries on the desktop. The Android app
-always uses 7360.
-
-The connection, discovery and pairing are specified in
+always uses 7360. The connection, discovery and pairing are specified in
 [Wire protocol](protocol.md).
 
 ### Firewall profile
@@ -246,12 +241,7 @@ you allow it:
 sudo ufw allow Tether
 ```
 
-mDNS is not part of the profile.
-
 ## Data of the Android app
-
-The Android app keeps its data in its private app storage, apart from
-received files.
 
 | Item | Location | Content |
 |---|---|---|
@@ -262,8 +252,9 @@ received files.
 | Temporary files | `cache/mms/`, `cache/outgoing-mms/`, `cache/outgoing/` | MMS being sent and files shared to a desktop |
 | Received files | `Download/Tether/` on shared storage | Files sent from a desktop |
 
-The app excludes its data from Android backups (`allowBackup="false"`).
-Uninstalling the app removes everything except the received files.
+All items except the received files are in the app's private storage and
+are removed when the app is uninstalled. The app excludes its data from
+Android backups (`allowBackup="false"`).
 
 ### Settings of the Android app
 
