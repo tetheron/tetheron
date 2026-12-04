@@ -60,7 +60,7 @@
     <category>Network</category>
   </categories>
   <releases>
-    <release version="0.5.0" date="2026-12-04">
+    <release version="0.5.0" date="2026-12-05">
       <description>
         <p>Phone as webcam: the phone's camera as a virtual camera for call apps, over USB or Wi-Fi. The project is now called Tetheron. An install script for Fedora, Arch Linux and other distributions.</p>
       </description>

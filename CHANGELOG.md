@@ -8,7 +8,7 @@ major feature release and may change the wire protocol additively).
 
 ## [Unreleased]
 
-## [0.5.0] - 2026-12-04
+## [0.5.0] - 2026-12-05
 
 Milestone 4, part 3: phone as webcam. Protocol v1, additive (helper ability
 `camera`, camera messages in the shell helper protocol).
