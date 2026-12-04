@@ -15,15 +15,14 @@ The repository holds two programs:
 - the Android app (`android/`, Kotlin and Jetpack Compose, Android 14 or newer)
 - the Linux side (`desktop/`, Rust): the daemon `tetherd`, the GTK4/libadwaita
   app `tether` and the command-line client `tether-cli`, shipped as one `.deb`
-  and, from 0.5.0, as a tarball with an install script for other
-  distributions
+  and as a tarball with an install script for other distributions
 
 The project was called Tether until December 2026. Programs, package names and
 D-Bus names still use `tether`.
 
-The latest release is **0.4.1**; see the
+The latest release is **0.5.0**; see the
 [releases page](https://github.com/tetheron/tetheron/releases) and the
-[changelog](CHANGELOG.md). Phone as webcam is finished and ships with 0.5.0.
+[changelog](CHANGELOG.md).
 
 ## Documentation
 
@@ -40,7 +39,7 @@ The documentation is in [`docs/`](docs/SUMMARY.md) and on
 
 ## Features
 
-| Area | Available now (0.4.1) | Later |
+| Area | Available now (0.5.0) | Later |
 |---|---|---|
 | Notifications | mirror, actions, inline reply, dismiss sync, icons, unread badge | per-app badges, quiet hours |
 | Messages | SMS/MMS threads with full history, live updates, send SMS and MMS with attachments, dual SIM, search, desktop notifications with reply | RCS (no public API) |
@@ -50,7 +49,7 @@ The documentation is in [`docs/`](docs/SUMMARY.md) and on
 | Clipboard | automatic two-way sync | |
 | Device status | battery, charging, low-battery alert, SIM carrier and signal, Wi-Fi, DND toggle, find my phone, model/OS, tray | |
 | Calls | answer/decline/hang up/mute from the PC, dialer, call log with missed-call badge, ringtone and media pause; call audio through the PC over Bluetooth hands-free with echo cancellation; switch audio between PC, phone and loudspeaker (one-time adb grant) | in-call keypad (no API for non-dialer apps) |
-| Screen (one-time adb set-up) | phone screen in a window with mouse and keyboard, screen off while mirroring, phone apps in their own windows, pin apps to the desktop, phone audio on the PC; next release: phone as webcam (a virtual camera for call apps, over USB or Wi-Fi) | |
+| Screen (one-time adb set-up) | phone screen in a window with mouse and keyboard, screen off while mirroring, phone apps in their own windows, pin apps to the desktop, phone audio on the PC, phone as webcam (a virtual camera for call apps, over USB or Wi-Fi) | |
 | Reach | same LAN (or VPN/mesh via manual address) | self-hosted relay |
 
 
@@ -76,7 +75,7 @@ sudo ufw allow Tether        # only if ufw is enabled
 
 ### Fedora, Arch Linux and other distributions
 
-From release 0.5.0 there is a tarball with an install script,
+For other distributions there is a tarball with an install script,
 `tether-<version>-linux-x86_64.tar.gz`. It needs glibc 2.39, GTK 4.14 and
 libadwaita 1.5 or newer (Fedora 40+, Arch Linux). Install the dependencies
 first.

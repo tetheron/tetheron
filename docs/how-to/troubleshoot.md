@@ -233,7 +233,7 @@ only **Open on phone**.
 | Calls, Bluetooth pairing, call audio | [Make and receive calls](make-calls.md) |
 | Wireless debugging, USB debugging, adb | [Set up the enhanced tier](set-up-enhanced-tier.md) |
 | Phone screen, app windows, phone audio | [Mirror the screen and open phone apps](mirror-screen-and-apps.md) |
-| Phone as webcam (next release, 0.5.0) | [Use the phone as a webcam](use-phone-as-webcam.md) |
+| Phone as webcam | [Use the phone as a webcam](use-phone-as-webcam.md) |
 
 The [frequently asked questions](../explanation/faq.md) answer what Tetheron
 can and cannot do.

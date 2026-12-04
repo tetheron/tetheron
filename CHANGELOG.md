@@ -8,6 +8,8 @@ major feature release and may change the wire protocol additively).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
 Milestone 4, part 3: phone as webcam. Protocol v1, additive (helper ability
 `camera`, camera messages in the shell helper protocol).
 
@@ -206,6 +208,7 @@ capabilities; 0.1.x peers keep working with the M1 feature set).
 Milestone 1: pairing (SAS and QR), notification mirroring with actions,
 replies and dismiss sync, battery status, `.deb` packaging.
 
+[0.5.0]: https://github.com/tetheron/tetheron/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/tetheron/tetheron/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/tetheron/tetheron/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/tetheron/tetheron/compare/v0.2.0...v0.3.0

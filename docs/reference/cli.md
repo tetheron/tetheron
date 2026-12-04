@@ -12,8 +12,7 @@ The desktop package installs three programs:
 ([D-Bus API](dbus-api.md)). All three read
 [environment variables](#environment-variables).
 
-Entries marked **0.5.0** ship with the next release. The latest release is
-0.4.1.
+Entries marked **0.5.0** are new in that release, which is the latest.
 
 ## `tether-cli`
 

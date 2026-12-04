@@ -1,9 +1,5 @@
 # Use the phone as a webcam
 
-> [!NOTE]
-> This feature is not in a release yet. It is planned for Tetheron 0.5.0. The
-> latest release, 0.4.1, does not have it.
-
 The phone's camera becomes available to video call apps and browsers on the
 desktop as a camera named **Tether Phone Camera**.
 

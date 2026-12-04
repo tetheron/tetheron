@@ -23,16 +23,15 @@ With the phone paired, the desktop gets:
 After a one-time set-up over adb, the
 [enhanced tier](explanation/privilege-tiers.md) adds the phone's screen in a
 window with mouse and keyboard, phone apps in windows of their own, and the
-phone's audio on the desktop. The phone's camera as a webcam comes with the
-next release, 0.5.0.
+phone's audio on the desktop, and the phone's camera as a webcam.
 
-The current release is 0.4.1. The
+The current release is 0.5.0. The
 [feature list](reference/feature-parity.md) says what each feature needs.
 
 ## What you need
 
 - A desktop running Ubuntu 24.04 or newer, Linux Mint 22 or newer, or Debian
-  13 or newer. From release 0.5.0 there is also a tarball with an install
+  13 or newer. There is also a tarball with an install
   script for Fedora, Arch Linux and other distributions. See
   [Supported platforms](reference/supported-platforms.md).
 - A phone running Android 14 or newer.

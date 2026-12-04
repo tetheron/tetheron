@@ -7,7 +7,9 @@
 > frames and statistics only; never save or view camera frames.
 > Checked by the user: webcam in a call app, over USB and over Wireless
 > debugging. Open: the polkit set-up from the installed package, `persist`,
-> locked phone, camera privacy switch. Not released yet (next: 0.5.0).
+> locked phone, camera privacy switch. Released as 0.5.0 on 2026-12-04,
+> together with the rename to Tetheron and the tarball with an install
+> script for Fedora and Arch (untested there).
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,
@@ -23,9 +25,10 @@ every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,
 | 0.3.0 | 2026-11-15 | M3: calls, call log, Bluetooth call audio on the PC |
 | 0.4.0 | 2026-11-16 | M4.1 + M4.2: enhanced tier (adb), phone screen, app windows, phone audio |
 | 0.4.1 | 2026-11-16 | New app logo on desktop and Android |
+| 0.5.0 | 2026-12-04 | M4.3: phone as webcam; renamed to Tetheron; tarball with install script |
 
-Next: the open checks of M4.2 (below), then **M4.3 phone as webcam**
-(`CameraStart`, v4l2loopback; ADR-0018), then M5.
+Next: the open checks of M4.2 and M4.3 (below and in the note above), the
+issues on GitHub, then M5.
 
 Machine and phone: Linux Mint 22.2, Cinnamon/X11, NVIDIA GPU (no VA-API
 decoder), PipeWire 1.0.5, adb 35.0.0. Galaxy A55 (SM-A556E), Android 16 /

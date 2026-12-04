@@ -31,8 +31,7 @@ follows one notification from the phone to the desktop and back.
                                     + media streams
 ```
 
-The webcam path ships with 0.5.0. Everything else in the diagram is in
-0.4.1.
+The webcam path is new in 0.5.0.
 
 ## One repository, one protocol definition
 

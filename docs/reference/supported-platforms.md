@@ -1,8 +1,8 @@
 # Supported platforms
 
 The systems Tetheron runs on, what each feature needs, and what has been
-tested. Entries marked **0.5.0** ship with the next release. The latest
-release is 0.4.1.
+tested. Entries marked **0.5.0** are new in that release, which is the
+latest.
 
 ## Tested on
 

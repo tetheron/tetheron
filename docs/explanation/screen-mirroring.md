@@ -5,7 +5,7 @@ reach the desktop through the shell helper, a program that the daemon starts
 on the phone through adb. All four features therefore belong to the enhanced
 tier, and none of them has a normal-tier variant.
 [About privilege tiers and adb](privilege-tiers.md) explains the helper and
-why it is needed. The webcam comes with the next release, 0.5.0.
+why it is needed. The webcam is new in 0.5.0.
 
 For the steps, see
 [Mirror the screen and open phone apps](../how-to/mirror-screen-and-apps.md)

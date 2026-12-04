@@ -21,7 +21,7 @@ The enhanced tier adds what Android does not allow an ordinary app:
 - opening single apps on displays of their own, shown as windows on the
   desktop
 - capturing the phone's audio and playing it on the desktop
-- using the phone's camera as a webcam (next release, 0.5.0)
+- using the phone's camera as a webcam
 - reading the phone's clipboard in the background
 - switching on permissions for the app that Android otherwise hides behind
   several settings screens, or does not offer to the user at all

@@ -2,7 +2,7 @@
 
 The settings of Tetheron, the files it reads and writes on the desktop, the
 service, the network ports and the data of the Android app. Entries marked
-**0.5.0** ship with the next release. The latest release is 0.4.1.
+**0.5.0** are new in that release, which is the latest.
 
 ## Settings of the daemon: `config.toml`
 

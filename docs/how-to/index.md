@@ -43,7 +43,7 @@ explains what that connection allows.
   and control the phone's screen, open phone apps in their own windows, play
   the phone's audio.
 - [Use the phone as a webcam](use-phone-as-webcam.md): use the phone's camera
-  in call apps on the desktop (next release, 0.5.0).
+  in call apps on the desktop.
 
 ## Command line and problems
 

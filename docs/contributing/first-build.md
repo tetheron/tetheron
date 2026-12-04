@@ -170,7 +170,7 @@ lines we see these (timestamps left out, and the id and the name are those of
 your computer):
 
 ```text
- INFO tetherd: tetherd 0.4.1 starting as "my-computer" (config /home/me/tether-tutorial/config/tether/config.toml)
+ INFO tetherd: tetherd 0.5.0 starting as "my-computer" (config /home/me/tether-tutorial/config/tether/config.toml)
  INFO tether_core::core: tether core: id 8baf3454… name "my-computer" listening on TCP port 7362
  WARN tetherd::features::enhance: enhanced tier unavailable: adb_path "/nonexistent/adb" is not an executable
  INFO tetherd: D-Bus: owning org.tether.Debug

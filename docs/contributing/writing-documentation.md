@@ -98,7 +98,7 @@ kind has its own directory and its own rules.
 - Quote user interface text as the app shows it, including labels that still
   say Tether (**Welcome to Tether**).
 - The launcher entry, window title, tray entry and Android app label are
-  **Tetheron** from the next release. Where a step names one, write
+  **Tetheron** from 0.5.0. Where a step names one, write
   **Tetheron** and, at most once per page, add "(**Tether** in 0.4.1 and
   earlier)".
 - Describe Tetheron by what it does: it connects an Android phone to a Linux

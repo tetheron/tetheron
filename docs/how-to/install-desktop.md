@@ -2,7 +2,7 @@
 
 Tetheron for the desktop is published on the
 [releases page](https://github.com/tetheron/tetheron/releases) as a Debian
-package and, from release 0.5.0, as a tarball with an install script for
+package and as a tarball with an install script for
 other distributions. Both contain the daemon `tetherd`, the app `tether` and
 the command-line tool `tether-cli`.
 
@@ -23,7 +23,7 @@ On a system that fits neither,
 
 1. Download `tether_<version>-1_amd64.deb` from the
    [releases page](https://github.com/tetheron/tetheron/releases).
-   `<version>` is the release number, for example `0.4.1`.
+   `<version>` is the release number, for example `0.5.0`.
 
 2. Install it with `apt`, which also installs the packages it depends on
    (among them `avahi-daemon` for discovery and `adb` for installing the
@@ -33,13 +33,13 @@ On a system that fits neither,
    sudo apt install ./tether_<version>-1_amd64.deb
    ```
 
-Phone as webcam, which ships with the next release (0.5.0), also needs the
+Phone as webcam also needs the
 `v4l2loopback` kernel module. The package suggests it but does not install
 it. [Use the phone as a webcam](use-phone-as-webcam.md) has the steps.
 
 ## Install from the tarball on Fedora, Arch Linux and others
 
-The tarball is published from release 0.5.0. Its install script copies the
+The tarball is published from release 0.5.0 on. Its install script copies the
 programs to `/usr/local` and does not install distribution packages, so you
 install those first.
 

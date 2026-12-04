@@ -28,7 +28,7 @@ Samsung's. Other phones name them slightly differently.
 
 4. On the desktop, download `tether-android-<version>.apk` from the
    [releases page](https://github.com/tetheron/tetheron/releases).
-   `<version>` is the release number, for example `0.4.1`.
+   `<version>` is the release number, for example `0.5.0`.
 
 5. In a terminal, check that adb sees the phone:
 
