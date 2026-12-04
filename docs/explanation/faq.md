@@ -39,7 +39,9 @@ not work with Microsoft's Phone Link or Link to Windows apps.
 ### Does it work on my distribution?
 
 There is a package for Ubuntu 24.04 and newer, Linux Mint 22 and newer, and
-Debian 13 and newer. On other distributions you can
+Debian 13 and newer. From release 0.5.0 there is a tarball with an install
+script for other distributions that have GTK 4.14 and libadwaita 1.5, such
+as Fedora 40 and newer and Arch Linux. Elsewhere you can
 [build from source](../contributing/build-and-run.md) until the planned
 Flatpak exists. See [Supported platforms](../reference/supported-platforms.md).
 

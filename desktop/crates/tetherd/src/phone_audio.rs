@@ -218,10 +218,10 @@ mod gst_out {
         pub fn open(stream_name: &str, meta: &pb::AudioMeta) -> Result<Self, String> {
             gst::init().map_err(|e| format!("GStreamer: {e}"))?;
             if gst::ElementFactory::find("opusdec").is_none() {
-                return Err(
-                    "The GStreamer Opus decoder is missing (install gstreamer1.0-plugins-base)"
-                        .into(),
-                );
+                return Err(format!(
+                    "The GStreamer Opus decoder is missing (install {})",
+                    tether_distro::family().what_to_install(tether_distro::Component::GstBase)
+                ));
             }
             let mut last = "no audio sink element is installed".to_string();
             for (factory, desc) in SINKS {

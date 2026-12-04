@@ -31,7 +31,8 @@ current Wayland clipboard. `send` fails when **Sync clipboard** does not allow
 the desktop-to-phone direction.
 
 On X11, sync continues while the app is closed if `xclip` is installed
-(`sudo apt install xclip`). The daemon uses it in place of the app.
+(package `xclip` on Debian, Fedora and Arch Linux). The daemon uses it in
+place of the app.
 
 ## Send the phone's clipboard to the desktop
 

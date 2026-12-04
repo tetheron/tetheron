@@ -1,7 +1,8 @@
 # Desktop packaging
 
 Everything needed to turn the Cargo workspace into the single Debian package
-`tether` ([ADR-0008](../../docs/adr/0008-distribution.md)). The package metadata
+`tether` and into the tarball for distributions without one
+([ADR-0008](../../docs/adr/0008-distribution.md)). The package metadata
 lives in `[package.metadata.deb]` at the end of
 [`../crates/tetherd/Cargo.toml`](../crates/tetherd/Cargo.toml); the files here
 are the non-Rust assets and maintainer scripts it references.
@@ -16,6 +17,9 @@ are the non-Rust assets and maintainer scripts it references.
 | `debian/postinst`, `prerm`, `postrm` | package control | enable/disable the user unit globally, `ufw app update`, cache refresh; never fail the install |
 | `wireplumber/51-tether.lua`, `51-tether.conf`, `README.md` | `/usr/share/doc/tether/wireplumber/` | optional WirePlumber 0.4/0.5 drop-ins pinning the `hfp_hf` role and mSBC for call audio; documentation only, never copied into a config directory |
 | `build-deb.sh` | - | `cargo build --release --workspace && cargo deb -p tetherd --no-build` |
+| `build-tarball.sh` | - | builds `target/tarball/tether-<version>-linux-<arch>.tar.gz` from the same files; `--no-build` skips `cargo build` |
+| `tarball/install.sh` | tarball root, and `<prefix>/bin/tether-uninstall` | install script of the tarball: dependency check, install, update, uninstall |
+| `tarball/README.md` | tarball root | short instructions |
 
 Assets that come from the GTK crate (`../crates/tether-gtk/data/`): desktop entry
 `org.tether.Tether.desktop`, scalable icon
@@ -53,10 +57,52 @@ Checks worth running on a built package: `lintian tether_*.deb`,
 `dpkg-deb -c tether_*.deb`, and `systemd-analyze --user verify
 /usr/lib/systemd/user/tetherd.service` after installation.
 
+## Tarball for Fedora, Arch and other distributions
+
+```sh
+desktop/packaging/build-tarball.sh          # or --no-build after build-deb.sh
+tar -xzf desktop/target/tarball/tether-*.tar.gz && cd tether-*/
+./install.sh --check                        # dependencies only
+sudo ./install.sh                           # under /usr/local
+sudo /usr/local/bin/tether-uninstall
+```
+
+`install.sh` does by hand what `dpkg` and the maintainer scripts do for the
+`.deb`:
+
+- It checks with `ldd -r` that the three programs can start (missing
+  libraries, glibc, GTK or libadwaita too old) and stops if not. It warns
+  about missing run-time tools and GStreamer plug-ins and prints the `dnf` or
+  `pacman` command. It never runs a package manager.
+- It installs under `--prefix` (default `/usr/local`) and rewrites
+  `/usr/bin/tetherd` in the unit and the D-Bus activation file. systemd
+  reads `/usr/local/lib/systemd/user` and the session bus reads
+  `/usr/local/share/dbus-1/services`.
+- Three files ignore the prefix: `tether-webcam-setup` goes to
+  `/usr/libexec/tether/` because `tetherd` has that path compiled in, the
+  polkit action goes to `/usr/share/polkit-1/actions/`, and the ufw profile
+  goes to `/etc/ufw/applications.d/` when that directory exists. The first
+  two are skipped with a message when `/usr` is read-only.
+- It runs `systemctl --global enable tetherd.service`, `restorecon` on the
+  installed files where SELinux is in use, and the cache refreshes of
+  `postinst`. None of these can fail the installation.
+- It refuses to install while `/usr/bin/tetherd` from a package exists.
+- `DESTDIR=<dir>` stages the files and skips everything that touches the
+  running system. Use it to test changes without root.
+
+The file list is the function `payload` in `install.sh`. `build-tarball.sh`
+fails when a listed file is missing from the tarball. Keep `payload`, the
+`put` lines in `build-tarball.sh` and the `assets` list of the `.deb` in
+step. The Fedora and Arch package lists at the top of `install.sh` are
+repeated in `tarball/README.md`, the top-level `README.md` and
+`docs/how-to/install-desktop.md`. The names the programs show in their own
+hints are in `../crates/tether-distro/src/lib.rs`.
+
 ## Distribution
 
-The `.deb` is attached to GitHub releases of `tetheron/tetheron`; there is no
-apt repository (ADR-0008, amendment of 2026-12-04). The release steps are in
+The `.deb` and the tarball are attached to GitHub releases of
+`tetheron/tetheron`; there is no apt repository (ADR-0008, amendments of
+2026-12-04). The release steps are in
 `docs/contributing/release-process.md`.
 
 ## Flatpak (M5)

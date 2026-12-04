@@ -109,10 +109,14 @@ rejected because neither can install the unit and D-Bus files, and Snap is
 disabled by default on Linux Mint.
 
 Until the Flatpak exists, only the Debian and Ubuntu family has a package.
-On other distributions you have to
-[build from source](../contributing/build-and-run.md).
+For other distributions, such as Fedora and Arch Linux, releases from 0.5.0
+carry a tarball with the same programs and an install script. The script
+puts the unit, the activation file and the rest under `/usr/local` and
+enables the daemon. It cannot declare dependencies, so you install the
+distribution's packages yourself, and it tells you which are missing.
+Updates are manual in both forms.
 [Install Tetheron on Linux](../how-to/install-desktop.md) has the steps for
-the package.
+both.
 
 ## Why Tetheron is not your SMS app
 

@@ -27,6 +27,13 @@ builds without Rust. For a guided first run, follow the
    | `libgstreamer1.0-dev`, `libgstreamer-plugins-base1.0-dev` | the mirror window of the app (feature `mirror`) and phone audio and webcam in the daemon (features `audio`, `webcam`) |
    | `gstreamer1.0-plugins-base`, `-good`, `-bad`, `-libav`, `-gl` | running the mirror window and phone audio. The decoder tests skip a decoder that is not installed |
 
+   On Fedora, the same libraries are in `gtk4-devel libadwaita-devel
+   dbus-devel gcc pkgconf-pkg-config gstreamer1-devel
+   gstreamer1-plugins-base-devel`. On Arch Linux they are in `base-devel
+   gtk4 libadwaita dbus gstreamer gst-plugins-base`. The run-time plug-ins
+   are the ones in [Install Tetheron on Linux](../how-to/install-desktop.md).
+   CI builds on Ubuntu only.
+
    You do not need `protoc`. The Rust build compiles the `.proto` files with
    `protox`.
 

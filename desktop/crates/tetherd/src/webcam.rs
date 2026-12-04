@@ -470,9 +470,10 @@ mod gst_out {
     pub fn sink_available() -> Result<(), String> {
         gst::init().map_err(|e| format!("GStreamer could not start: {e}"))?;
         if !has_factory("v4l2sink") {
-            return Err(
-                "The GStreamer V4L2 output is missing (install gstreamer1.0-plugins-good)".into(),
-            );
+            return Err(format!(
+                "The GStreamer V4L2 output is missing (install {})",
+                tether_distro::family().what_to_install(tether_distro::Component::GstGood)
+            ));
         }
         Ok(())
     }
@@ -820,15 +821,18 @@ mod gst_out {
         fn build_first(&mut self) -> Result<(), String> {
             self.stage = None;
             if !has_factory("h264parse") {
-                return Err(
-                    "The video parser is not installed (install gstreamer1.0-plugins-bad)".into(),
-                );
+                return Err(format!(
+                    "The video parser is not installed (install {})",
+                    tether_distro::family().what_to_install(tether_distro::Component::GstBad)
+                ));
             }
             let device = self.device()?;
             self.applied = self.orientation.get();
             let preferred = std::env::var(DECODER_ENV).ok();
-            let mut last =
-                "No H.264 video decoder is installed (install gstreamer1.0-libav)".to_string();
+            let mut last = format!(
+                "No H.264 video decoder is installed (install {})",
+                tether_distro::family().what_to_install(tether_distro::Component::H264Decoder)
+            );
             for name in decoder_order(preferred.as_deref()) {
                 if self.excluded.contains(&name) || !has_factory(&name) {
                     continue;

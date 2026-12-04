@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
     "crates/tether-proto",
+    "crates/tether-distro",
     "crates/tether-core",
     "crates/tetherd",
     "crates/tether-cli",
@@ -19,6 +20,7 @@ rust-version = "1.85"
 [workspace.dependencies]
 tether-proto = { path = "crates/tether-proto" }
 tether-core = { path = "crates/tether-core" }
+tether-distro = { path = "crates/tether-distro" }
 tokio = { version = "1", features = ["full"] }
 prost = "0.13"
 prost-build = "0.13"

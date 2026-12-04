@@ -23,6 +23,8 @@ Not tested, which does not mean known to fail:
 
 - Other distributions, Wayland sessions, other desktop environments,
   `arm64`.
+- The tarball and its install script on Fedora and Arch Linux. The script
+  was run on Linux Mint only.
 - VA-API decoders (Intel, AMD), other Bluetooth adapters, a Bluetooth
   headset as the call audio device, WirePlumber 0.5.
 - Android 14 and 15 on a device, and phones of other manufacturers.
@@ -38,17 +40,26 @@ Not tested, which does not mean known to fail:
 
 ### Distributions and architecture
 
-The desktop side is one Debian package, `tether`, for x86-64 (`amd64`). It
-is published on the
+The desktop side is published for x86-64 (`amd64`) in two forms: a Debian
+package, `tether`, and from release 0.5.0 a tarball with an install script,
+`tether-<version>-linux-x86_64.tar.gz`. Both are on the
 [GitHub releases page](https://github.com/tetheron/tetheron/releases) and
 nowhere else.
 
 | Distribution | Status |
 |---|---|
-| Linux Mint 22.x (Ubuntu 24.04 base) | Supported |
-| Ubuntu 24.04 and newer, and derivatives | Supported. The package is built on Ubuntu 24.04. |
-| Debian 13 and newer | Supported |
-| Other distributions (Fedora, Arch, …) and `arm64` | No package. [Build from source](../contributing/build-and-run.md). |
+| Linux Mint 22.x (Ubuntu 24.04 base) | Supported, Debian package |
+| Ubuntu 24.04 and newer, and derivatives | Supported, Debian package. The package is built on Ubuntu 24.04. |
+| Debian 13 and newer | Supported, Debian package |
+| Fedora 40 and newer | Tarball (0.5.0). Not tested. |
+| Arch Linux and derivatives | Tarball (0.5.0). Not tested. |
+| Other distributions with systemd, glibc 2.39, GTK 4.14 and libadwaita 1.5, or newer | Tarball (0.5.0). You find the dependencies' package names yourself. |
+| Older distributions and `arm64` | Nothing published. [Build from source](../contributing/build-and-run.md). |
+
+The programs in the tarball are the ones in the Debian package. They are
+built on Ubuntu 24.04 and need at least its versions of glibc, GTK and
+libadwaita. [Install Tetheron on Linux](../how-to/install-desktop.md) has
+the steps for both forms.
 
 A Flatpak is planned ([Roadmap](../roadmap.md)).
 
@@ -99,6 +110,27 @@ environment.
 
 `apt` installs dependencies and, unless told otherwise, recommended
 packages. It does not install suggested packages.
+
+The tarball's install script installs no packages. It checks for them and
+prints the install command. These are the packages of Fedora and Arch Linux
+that match the Debian ones. A message of the app or the daemon that names a
+missing package uses the name for the distribution it runs on (0.5.0), read
+from `/etc/os-release`. On a distribution outside these three families it
+describes the component.
+
+| Debian package | Fedora | Arch Linux |
+|---|---|---|
+| `libgtk-4-1`, `libadwaita-1-0` | `gtk4`, `libadwaita` | `gtk4`, `libadwaita` |
+| `avahi-daemon` | `avahi` | `avahi` |
+| `adb` | `android-tools` | `android-tools` |
+| `pipewire-bin`, `libspa-0.2-bluetooth` | `pipewire`, `pipewire-utils` | `pipewire`, `pipewire-audio` |
+| `wireplumber`, `bluez` | `wireplumber`, `bluez` | `wireplumber`, `bluez` |
+| `gstreamer1.0-plugins-base`, `gstreamer1.0-gl` | `gstreamer1-plugins-base` | `gst-plugins-base` |
+| `gstreamer1.0-plugins-good` | `gstreamer1-plugins-good` | `gst-plugins-good` |
+| `gstreamer1.0-plugins-bad` | `gstreamer1-plugins-bad-free` | `gst-plugins-bad` |
+| `gstreamer1.0-libav` | `gstreamer1-plugin-openh264` (decoder `openh264dec`) | `gst-libav` |
+| `ufw` | `firewalld` is the default firewall. No profile is installed for it. | `ufw` |
+| `v4l2loopback-dkms`, `v4l2loopback-utils` (0.5.0) | `akmod-v4l2loopback` from RPM Fusion Free | `v4l2loopback-dkms`, `v4l2loopback-utils`, kernel headers |
 
 ### What each feature needs
 

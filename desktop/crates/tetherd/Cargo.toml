@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 tether-core.workspace = true
 tether-proto.workspace = true
+tether-distro.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 zbus.workspace = true

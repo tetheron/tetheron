@@ -253,6 +253,19 @@ released APK on a phone, because the keys differ.
    systemctl --user restart tetherd
    ```
 
+## Build the tarball for other distributions
+
+```sh
+desktop/packaging/build-tarball.sh
+```
+
+The script builds the release programs and writes
+`desktop/target/tarball/tether-<version>-linux-<arch>.tar.gz`. Unpack it and
+run `sudo ./install.sh` to install your build under `/usr/local`, as
+[Install Tetheron on Linux](../how-to/install-desktop.md) describes for a
+release. The programs need the GTK, libadwaita and glibc versions of the
+machine that built them, or newer.
+
 The package layout and the maintainer scripts are described in
 [`desktop/packaging/README.md`](https://github.com/tetheron/tetheron/blob/main/desktop/packaging/README.md).
 Releases are covered in [Package and release](release-process.md).

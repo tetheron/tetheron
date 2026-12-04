@@ -79,28 +79,41 @@ pub fn available_decoders(software_only: bool) -> Vec<String> {
 /// A precise message when a required plugin is not installed, instead of a
 /// pipeline error later.
 pub fn missing_plugins() -> Option<String> {
-    if !has_factory("h264parse") {
-        return Some(
-            "The video parser is not installed. Install the package \
-             “gstreamer1.0-plugins-bad”."
-                .into(),
-        );
-    }
-    if available_decoders(false).is_empty() {
-        return Some(
-            "No H.264 video decoder is installed. Install the package “gstreamer1.0-libav” \
-             or “gstreamer1.0-plugins-bad”."
-                .into(),
-        );
-    }
-    if !has_factory("appsrc") {
-        return Some(
-            "A basic video component is not installed. Install the package \
-             “gstreamer1.0-plugins-base”."
-                .into(),
-        );
-    }
-    None
+    missing_plugins_message(
+        tether_distro::family(),
+        has_factory("h264parse"),
+        !available_decoders(false).is_empty(),
+        has_factory("appsrc"),
+    )
+}
+
+/// The wording of [`missing_plugins`], with this distribution's package
+/// names.
+fn missing_plugins_message(
+    family: tether_distro::Family,
+    parser: bool,
+    decoder: bool,
+    appsrc: bool,
+) -> Option<String> {
+    use tether_distro::Component;
+    let (what, component) = if !parser {
+        ("The video parser is not installed.", Component::GstBad)
+    } else if !decoder {
+        // The hardware decoders come with the parser's package; what is
+        // left to install is a software decoder.
+        (
+            "No H.264 video decoder is installed.",
+            Component::H264Decoder,
+        )
+    } else if !appsrc {
+        (
+            "A basic video component is not installed.",
+            Component::GstBase,
+        )
+    } else {
+        return None;
+    };
+    Some(format!("{what} {}", family.install_sentence(component)))
 }
 
 /// Sizes of the frames that came out of the decoder (tests only).
@@ -710,9 +723,35 @@ mod tests {
         if has_factory("h264parse") && !available_decoders(false).is_empty() {
             assert_eq!(missing_plugins(), None);
         } else {
-            assert!(missing_plugins().unwrap().contains("gstreamer1.0-"));
+            assert!(missing_plugins().unwrap().contains("Install "));
         }
         // The static sink is registered in-process.
         assert!(has_factory("gtk4paintablesink"));
+    }
+
+    #[test]
+    fn missing_plugins_name_the_distribution_package() {
+        use tether_distro::Family;
+        assert_eq!(
+            missing_plugins_message(Family::Debian, true, true, true),
+            None
+        );
+        assert_eq!(
+            missing_plugins_message(Family::Debian, false, false, true).unwrap(),
+            "The video parser is not installed. Install the package “gstreamer1.0-plugins-bad”."
+        );
+        assert_eq!(
+            missing_plugins_message(Family::Fedora, true, false, true).unwrap(),
+            "No H.264 video decoder is installed. Install the package \
+             “gstreamer1-plugin-openh264”."
+        );
+        assert_eq!(
+            missing_plugins_message(Family::Arch, true, true, false).unwrap(),
+            "A basic video component is not installed. Install the package “gst-plugins-base”."
+        );
+        assert_eq!(
+            missing_plugins_message(Family::Other, false, true, true).unwrap(),
+            "The video parser is not installed. Install the GStreamer bad plug-ins."
+        );
     }
 }

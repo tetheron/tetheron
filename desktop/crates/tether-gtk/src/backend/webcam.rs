@@ -13,9 +13,12 @@ pub const ABILITY_CAMERA: &str = "camera";
 /// The name call apps show for the virtual camera.
 pub const CAMERA_LABEL: &str = "Tether Phone Camera";
 
-/// What the set-up dialog offers to copy when the kernel module is missing
-/// (the packages the Debian package suggests).
-pub const INSTALL_COMMAND: &str = "sudo apt install v4l2loopback-dkms v4l2loopback-utils";
+/// What the set-up dialog offers to copy when the kernel module is missing:
+/// this distribution's command for the `v4l2loopback` packages. `None` on a
+/// distribution whose package manager is not known.
+pub fn install_command() -> Option<&'static str> {
+    tether_distro::family().v4l2loopback_command()
+}
 
 // --- The machine's virtual camera device ------------------------------------------
 
@@ -121,15 +124,21 @@ pub enum BootChoice {
 pub struct SetupView {
     pub title: &'static str,
     pub description: String,
-    /// Show [`INSTALL_COMMAND`] with a copy button.
+    /// Show [`install_command`] with a copy button.
     pub show_command: bool,
     /// Offer "Set up" (`load` / `persist`).
     pub can_set_up: bool,
     pub boot: BootChoice,
 }
 
-/// The set-up dialog's content for the machine's state.
+/// The set-up dialog's content for the machine's state, on this
+/// distribution.
 pub fn setup_view(setup: &WebcamSetup) -> SetupView {
+    setup_view_for(setup, tether_distro::family())
+}
+
+/// [`setup_view`] for a given distribution family.
+pub fn setup_view_for(setup: &WebcamSetup, family: tether_distro::Family) -> SetupView {
     let boot_when_missing = if setup.persistent {
         BootChoice::Disable
     } else {
@@ -153,11 +162,26 @@ pub fn setup_view(setup: &WebcamSetup) -> SetupView {
         },
         WebcamSetupState::NotInstalled => SetupView {
             title: "One package is missing",
-            description: "The virtual camera needs the kernel module “v4l2loopback”, which is \
-                          not installed for the running system. Install it with this command \
-                          in a terminal, then check again."
-                .to_owned(),
-            show_command: true,
+            description: {
+                let mut text = String::from(
+                    "The virtual camera needs the kernel module “v4l2loopback”, which is \
+                     not installed for the running system. ",
+                );
+                if family.v4l2loopback_command().is_some() {
+                    text.push_str("Install it with this command in a terminal, then check again.");
+                } else {
+                    text.push_str(
+                        "Install it with your distribution's package manager, then check again.",
+                    );
+                }
+                let note = family.v4l2loopback_note();
+                if !note.is_empty() {
+                    text.push(' ');
+                    text.push_str(note);
+                }
+                text
+            },
+            show_command: family.v4l2loopback_command().is_some(),
             can_set_up: false,
             boot: boot_when_missing,
         },
@@ -629,9 +653,23 @@ mod tests {
 
     #[test]
     fn set_up_view_per_state() {
-        let v = setup_view(&setup(WebcamSetupState::NotInstalled));
+        use tether_distro::Family;
+        let missing = setup(WebcamSetupState::NotInstalled);
+        let v = setup_view_for(&missing, Family::Debian);
         assert!(v.show_command && !v.can_set_up);
         assert_eq!(v.boot, BootChoice::Hidden);
+        assert!(v.description.ends_with("then check again."));
+        // Fedora and Arch add what the command alone does not say.
+        let v = setup_view_for(&missing, Family::Fedora);
+        assert!(v.show_command && v.description.contains("RPM Fusion"));
+        let v = setup_view_for(&missing, Family::Arch);
+        assert!(v.show_command && v.description.contains("linux-headers"));
+        // No command to copy where the package manager is not known.
+        let v = setup_view_for(&missing, Family::Other);
+        assert!(!v.show_command && !v.can_set_up);
+        assert!(v
+            .description
+            .contains("your distribution's package manager"));
 
         for s in [WebcamSetupState::NotLoaded, WebcamSetupState::NoDevice] {
             let v = setup_view(&setup(s));

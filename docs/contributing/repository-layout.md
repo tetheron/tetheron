@@ -51,7 +51,7 @@ Kotlin types by the Wire Gradle plugin. Behaviour is specified in the
 
 ## `desktop/`
 
-A Cargo workspace (`desktop/Cargo.toml`) with five crates under
+A Cargo workspace (`desktop/Cargo.toml`) with six crates under
 `desktop/crates/` and the packaging files under `desktop/packaging/`.
 `Cargo.lock` is committed.
 
@@ -67,6 +67,7 @@ tether-proto   generated types, no dependency on other crates
      |
      `-- tether-gtk    the desktop app, uses tether-proto only
 
+tether-distro  no dependency on other crates, used by tetherd and tether-gtk
 tether-cli     no dependency on other crates
 ```
 
@@ -81,6 +82,12 @@ video connection.
 |---|---|
 | `build.rs` | compiles the `.proto` files with `protox` and `prost-build`, from an explicit list of files |
 | `src/lib.rs` | module `v1` (generated), `PROTOCOL_VERSION`, `DEFAULT_PORT`, `ALPN`, `MDNS_SERVICE` |
+
+### `tether-distro`
+
+| Path | Contents |
+|---|---|
+| `src/lib.rs` | `family()`: the distribution family (Debian, Fedora, Arch or other) from `/etc/os-release`. The package names and install commands that hints of the daemon and the app show for each family |
 
 ### `tether-core`
 
@@ -184,12 +191,16 @@ features: `tray` and `mirror` (default), `mock` (the in-process fake daemon,
 ### `desktop/packaging/`
 
 Everything that turns the workspace into the single Debian package `tether`
+and into the tarball for other distributions
 ([ADR-0008](../adr/0008-distribution.md)). The package metadata is in
 `[package.metadata.deb]` at the end of `desktop/crates/tetherd/Cargo.toml`.
 
 | Path | Contents |
 |---|---|
 | `build-deb.sh` | builds the release binaries and the `.deb` |
+| `build-tarball.sh` | builds the release binaries and `tether-<version>-linux-<arch>.tar.gz` |
+| `tarball/install.sh` | the install script inside the tarball: dependency check, install, uninstall |
+| `tarball/README.md` | the short instructions inside the tarball |
 | `debian/postinst`, `prerm`, `postrm` | maintainer scripts |
 | `systemd/tetherd.service` | the systemd user unit |
 | `dbus/org.tether.Daemon.service` | session bus activation |
@@ -270,7 +281,7 @@ resources under `android/app/src/main/res/`, unit tests under
 
 | Path | Contents |
 |---|---|
-| `workflows/desktop.yml` | `fmt`, `clippy` and tests on every change to `desktop/` or `proto/`. Builds the `.deb` on a `v*` tag |
+| `workflows/desktop.yml` | `fmt`, `clippy` and tests on every change to `desktop/` or `proto/`. Builds the `.deb` and the tarball on a `v*` tag |
 | `workflows/android.yml` | unit tests and debug APK on every change to `android/` or `proto/`. Builds the signed release APK on a `v*` tag |
 | `workflows/docs.yml` | checks links, builds this site, publishes it from `main` |
 | `ISSUE_TEMPLATE/` | `bug_report.yml`, `feature_request.yml`, `config.yml` |

@@ -17,6 +17,7 @@ You need:
 - Administrator rights on the desktop, once, to create the virtual camera.
 - The kernel module `v4l2loopback`. The Tetheron package suggests it but does
   not install it, because it brings a compiler and kernel headers with it.
+  The tarball's install script does not install it either.
 
 In the commands, replace `<id>` with the device id, or a unique prefix of it,
 from `tether-cli devices`.
@@ -31,6 +32,12 @@ phone's picture. You set it up once per desktop.
    ```sh
    sudo apt install v4l2loopback-dkms v4l2loopback-utils
    ```
+
+   On Fedora, enable [RPM Fusion Free](https://rpmfusion.org/Configuration)
+   and run `sudo dnf install akmod-v4l2loopback`. On Arch Linux, run
+   `sudo pacman -S --needed v4l2loopback-dkms v4l2loopback-utils
+   linux-headers`, with the headers package of the kernel you run. The
+   **Virtual camera** dialog shows the command for your distribution.
 
 2. In the Tetheron app, select the phone and open the **Overview** tab.
 3. In the group **Webcam**, press **Set up…** in the row **Virtual camera**.

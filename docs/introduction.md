@@ -32,7 +32,9 @@ The current release is 0.4.1. The
 ## What you need
 
 - A desktop running Ubuntu 24.04 or newer, Linux Mint 22 or newer, or Debian
-  13 or newer. See [Supported platforms](reference/supported-platforms.md).
+  13 or newer. From release 0.5.0 there is also a tarball with an install
+  script for Fedora, Arch Linux and other distributions. See
+  [Supported platforms](reference/supported-platforms.md).
 - A phone running Android 14 or newer.
 - Both devices on the same network, or on the same VPN.
 - Bluetooth on both devices, if you want call audio on the computer.

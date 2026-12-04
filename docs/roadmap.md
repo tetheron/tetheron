@@ -27,7 +27,7 @@ Research (three parallel agents, Nov 2026) and the Q&A below fixed the strategy.
 | 0005 | Android background | Foreground service type `connectedDevice` (prerequisite `CHANGE_WIFI_MULTICAST_STATE`), self-managed CDM association after pairing, battery-optimisation exemption requested in onboarding, Samsung "never sleeping apps" guidance. No wake locks except during transfers. |
 | 0006 | Linux process model | `tetherd` (systemd user service, owns transport, exposes D-Bus `org.tether.Daemon`), `tether` (GTK4/libadwaita app, D-Bus client), `tether-cli`. Desktop notifications via `org.freedesktop.Notifications`; tray via StatusNotifierItem. |
 | 0007 | Privilege tiers | Normal tier (no adb) and Enhanced tier (shell helper launched by desktop over adb; our APK's dex doubles as the `app_process` server). Enhanced unlocks mirroring, app streaming, clipboard read, permission auto-grants, OTP notifications, phone audio. Every feature declares its tier. |
-| 0008 | Distribution | Android: APK on GitHub releases, never Play. Linux: `.deb` on GitHub releases first, Flatpak later (amended 2026-12-04; no F-Droid or apt repository for now). |
+| 0008 | Distribution | Android: APK on GitHub releases, never Play. Linux: `.deb` on GitHub releases first, Flatpak later (amended 2026-12-04; no F-Droid or apt repository for now; a tarball with an install script for Fedora, Arch and others). |
 | 0009 | Licence | GPL-3.0-or-later for everything. |
 | 0010 | Reachability | LAN first; transport path-agnostic; self-hostable relay in a later milestone. |
 | 0011 | SMS | Non-default SMS app (read/send/receive; no mark-read/delete), like Phone Link. |

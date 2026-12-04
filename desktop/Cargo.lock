@@ -2653,6 +2653,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "tether-distro"
+version = "0.4.1"
+
+[[package]]
 name = "tether-gtk"
 version = "0.4.1"
 dependencies = [
@@ -2671,6 +2675,7 @@ dependencies = [
  "prost",
  "qrcode",
  "serde",
+ "tether-distro",
  "tether-proto",
  "thiserror 2.0.21",
  "tokio",
@@ -2709,6 +2714,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tether-core",
+ "tether-distro",
  "tether-proto",
  "tokio",
  "tokio-util",

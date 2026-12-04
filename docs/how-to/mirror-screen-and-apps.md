@@ -205,7 +205,7 @@ Without `on` or `off` the command prints the state.
 
 | What you see | Remedy |
 |---|---|
-| A banner in the window says that a video parser or decoder is not installed, or **The video cannot be shown** | Install the package the banner names. The Tetheron `.deb` recommends `gstreamer1.0-plugins-bad` and `gstreamer1.0-libav` for this. |
+| A banner in the window says that a video parser or decoder is not installed, or **The video cannot be shown** | Install the package the banner names. The Tetheron `.deb` recommends `gstreamer1.0-plugins-bad` and `gstreamer1.0-libav` for this. On Fedora and Arch Linux the banner names that distribution's package ([Supported platforms](../reference/supported-platforms.md#package-dependencies)). |
 | The picture is garbled or missing | Open **Preferences** and switch on **Decode video without the graphics card** in the group **Phone screen**, then open the window again. |
 | **This phone cannot show apps in their own windows.** | The phone's Android build cannot create extra displays for the helper. Use **Open on the phone screen**. |
 | A banner on the **Apps** tab asks for the set-up | The enhanced tier is not set up or not ready. See [Set up the enhanced tier](set-up-enhanced-tier.md). |

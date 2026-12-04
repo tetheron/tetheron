@@ -15,6 +15,8 @@ The repository holds two programs:
 - the Android app (`android/`, Kotlin and Jetpack Compose, Android 14 or newer)
 - the Linux side (`desktop/`, Rust): the daemon `tetherd`, the GTK4/libadwaita
   app `tether` and the command-line client `tether-cli`, shipped as one `.deb`
+  and, from 0.5.0, as a tarball with an install script for other
+  distributions
 
 The project was called Tether until December 2026. Programs, package names and
 D-Bus names still use `tether`.
@@ -58,16 +60,65 @@ explains the split.
 
 ## Install
 
-Both packages are on the
+The desktop packages and the Android app are on the
 [releases page](https://github.com/tetheron/tetheron/releases).
 
-On the desktop (Ubuntu 24.04+, Linux Mint 22+, Debian 13+):
+### Debian, Ubuntu, Linux Mint
+
+On Ubuntu 24.04+, Linux Mint 22+ and Debian 13+, install the `.deb`. `apt`
+installs its dependencies:
 
 ```sh
 sudo apt install ./tether_<version>-1_amd64.deb
 systemctl --user daemon-reload && systemctl --user enable --now tetherd.service
 sudo ufw allow Tether        # only if ufw is enabled
 ```
+
+### Fedora, Arch Linux and other distributions
+
+From release 0.5.0 there is a tarball with an install script,
+`tether-<version>-linux-x86_64.tar.gz`. It needs glibc 2.39, GTK 4.14 and
+libadwaita 1.5 or newer (Fedora 40+, Arch Linux). Install the dependencies
+first.
+
+Fedora:
+
+```sh
+sudo dnf install gtk4 libadwaita avahi android-tools pipewire pipewire-utils \
+  wireplumber bluez gstreamer1-plugins-base gstreamer1-plugins-good \
+  gstreamer1-plugins-bad-free gstreamer1-plugin-openh264
+```
+
+Arch Linux:
+
+```sh
+sudo pacman -S --needed gtk4 libadwaita avahi android-tools pipewire pipewire-audio \
+  wireplumber bluez gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav
+sudo systemctl enable --now avahi-daemon.service bluetooth.service
+```
+
+Then unpack the tarball and run the script. It checks the dependencies,
+installs under `/usr/local` and enables the daemon:
+
+```sh
+tar -xzf tether-<version>-linux-x86_64.tar.gz
+cd tether-<version>-linux-x86_64
+sudo ./install.sh
+systemctl --user daemon-reload && systemctl --user enable --now tetherd.service
+```
+
+If `firewalld` is running, open the ports:
+
+```sh
+sudo firewall-cmd --permanent --add-port=7360/tcp --add-port=7360/udp --add-service=mdns
+sudo firewall-cmd --reload
+```
+
+`sudo /usr/local/bin/tether-uninstall` removes it again. The
+[install guide](docs/how-to/install-desktop.md) lists the optional packages,
+among them the kernel module for phone as webcam.
+
+### Phone
 
 On the phone (Android 14 or newer), switch on USB debugging, connect the
 cable and install the app from the desktop:

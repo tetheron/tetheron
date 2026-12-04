@@ -1,21 +1,25 @@
 # Install Tetheron on Linux
 
-Tetheron for the desktop is one Debian package, `tether`, published on the
-[releases page](https://github.com/tetheron/tetheron/releases). It contains
-the daemon `tetherd`, the app `tether` and the command-line tool
-`tether-cli`.
+Tetheron for the desktop is published on the
+[releases page](https://github.com/tetheron/tetheron/releases) as a Debian
+package and, from release 0.5.0, as a tarball with an install script for
+other distributions. Both contain the daemon `tetherd`, the app `tether` and
+the command-line tool `tether-cli`.
 
 ## Before you begin
 
-- You need Ubuntu 24.04, Linux Mint 22 or Debian 13, or a newer version of one
-  of them, on a 64-bit Intel or AMD processor (`amd64`). See
-  [Supported platforms](../reference/supported-platforms.md).
-- You need `sudo` rights.
+- You need a 64-bit Intel or AMD processor (`x86_64`, `amd64`) and `sudo`
+  rights.
+- For the Debian package you need Ubuntu 24.04, Linux Mint 22 or Debian 13,
+  or a newer version of one of them.
+- For the tarball you need a distribution with systemd, glibc 2.39, GTK 4.14
+  and libadwaita 1.5, or newer versions. Fedora 40 and newer and Arch Linux
+  have them. See [Supported platforms](../reference/supported-platforms.md).
 
-On another distribution,
+On a system that fits neither,
 [build from source](../contributing/build-and-run.md).
 
-## Install the package
+## Install the package on Debian, Ubuntu and Linux Mint
 
 1. Download `tether_<version>-1_amd64.deb` from the
    [releases page](https://github.com/tetheron/tetheron/releases).
@@ -33,9 +37,82 @@ Phone as webcam, which ships with the next release (0.5.0), also needs the
 `v4l2loopback` kernel module. The package suggests it but does not install
 it. [Use the phone as a webcam](use-phone-as-webcam.md) has the steps.
 
+## Install from the tarball on Fedora, Arch Linux and others
+
+The tarball is published from release 0.5.0. Its install script copies the
+programs to `/usr/local` and does not install distribution packages, so you
+install those first.
+
+1. Install the packages Tetheron needs.
+
+   On Fedora:
+
+   ```sh
+   sudo dnf install gtk4 libadwaita avahi android-tools pipewire pipewire-utils \
+     wireplumber bluez gstreamer1-plugins-base gstreamer1-plugins-good \
+     gstreamer1-plugins-bad-free gstreamer1-plugin-openh264
+   ```
+
+   `gstreamer1-plugin-openh264` is the H.264 decoder for the phone screen. It
+   comes from the repository `fedora-cisco-openh264`, which Fedora
+   Workstation enables by default. If `dnf` does not find the package,
+   enable that repository first.
+
+   On Arch Linux, and on distributions based on it:
+
+   ```sh
+   sudo pacman -S --needed gtk4 libadwaita avahi android-tools pipewire pipewire-audio \
+     wireplumber bluez gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav
+   ```
+
+   On another distribution, install its packages for the same components.
+   [Supported platforms](../reference/supported-platforms.md#package-dependencies)
+   lists what each one is for.
+
+2. Start Avahi and Bluetooth if they are not running. Fedora Workstation
+   starts both by default. Arch Linux does not:
+
+   ```sh
+   sudo systemctl enable --now avahi-daemon.service bluetooth.service
+   ```
+
+3. Download `tether-<version>-linux-x86_64.tar.gz` from the
+   [releases page](https://github.com/tetheron/tetheron/releases) and unpack
+   it:
+
+   ```sh
+   tar -xzf tether-<version>-linux-x86_64.tar.gz
+   cd tether-<version>-linux-x86_64
+   ```
+
+4. Run the install script:
+
+   ```sh
+   sudo ./install.sh
+   ```
+
+   The script first checks that the libraries and programs from step 1 are
+   there. It stops if a program in the tarball could not start, and prints
+   the install command for anything else that is missing. `./install.sh
+   --check` runs the check alone, without `sudo`.
+
+The script enables the daemon for every user, as the Debian package does.
+`./install.sh --help` lists its options. The reference page
+[Configuration and files](../reference/configuration.md#files-installed-by-the-tarball)
+lists the files it installs.
+
+These packages are optional:
+
+| Used for | Fedora | Arch Linux |
+|---|---|---|
+| Clipboard sync while the app is closed | `xclip` (X11) or `wl-clipboard` (Wayland) | `xclip` or `wl-clipboard` |
+| **Stay on top** and the call banner above other windows, on X11 | `wmctrl` | `wmctrl` |
+| The ringtone for incoming calls | `sound-theme-freedesktop` | `sound-theme-freedesktop` |
+| Phone as webcam | `akmod-v4l2loopback`, from [RPM Fusion Free](https://rpmfusion.org/Configuration) | `v4l2loopback-dkms`, `v4l2loopback-utils` and the headers of your kernel, such as `linux-headers` |
+
 ## Start the daemon
 
-The package enables the daemon for every user. It starts when you log in, and
+The installation enables the daemon for every user. It starts when you log in, and
 on demand when the app or `tether-cli` needs it. A session that was already
 running during the installation does not know about the daemon yet.
 
@@ -63,12 +140,19 @@ If the app shows **Tether service is not running**, click **Start service**.
 The phone connects to the desktop on TCP port 7360. Discovery uses UDP port
 7360 and UDP port 5353. If no firewall is active, skip this section.
 
-If `ufw` is enabled, allow the application profile that the package installs,
+If `ufw` is enabled, allow the application profile that Tetheron installs,
 and local network discovery:
 
 ```sh
 sudo ufw allow Tether
 sudo ufw allow mdns
+```
+
+If `firewalld` is running, as on Fedora, open the ports in the active zone:
+
+```sh
+sudo firewall-cmd --permanent --add-port=7360/tcp --add-port=7360/udp --add-service=mdns
+sudo firewall-cmd --reload
 ```
 
 With another firewall, allow inbound TCP 7360, UDP 7360 and UDP 5353 from
@@ -125,18 +209,29 @@ and path.
 
 ## Update
 
-1. Download the newer `.deb` from the
+1. Download the newer `.deb` or tarball from the
    [releases page](https://github.com/tetheron/tetheron/releases).
 
-2. Install it over the old one and restart the daemon:
+2. Install it over the old one. With the Debian package:
 
    ```sh
    sudo apt install ./tether_<version>-1_amd64.deb
+   ```
+
+   With the tarball, unpack it and run its install script:
+
+   ```sh
+   sudo ./install.sh
+   ```
+
+3. Restart the daemon:
+
+   ```sh
    systemctl --user daemon-reload
    systemctl --user restart tetherd.service
    ```
 
-3. Quit the app (**Quit** in the main menu or in the tray menu) and open it
+4. Quit the app (**Quit** in the main menu or in the tray menu) and open it
    again.
 
 Pairings and settings are kept. Update the
@@ -150,16 +245,30 @@ Pairings and settings are kept. Update the
 2. If you switched on **Start Tether in background at login**, switch it off
    in **Preferences**. This removes the autostart entry.
 
-3. Remove the package:
+3. Remove the programs. With the Debian package:
 
    ```sh
    sudo apt remove tether
    ```
 
-4. If you allowed Tetheron in `ufw`, delete the rule:
+   After an installation from the tarball:
+
+   ```sh
+   systemctl --user stop tetherd.service
+   sudo /usr/local/bin/tether-uninstall
+   ```
+
+4. If you allowed Tetheron in the firewall, delete the rule. For `ufw`:
 
    ```sh
    sudo ufw delete allow Tether
+   ```
+
+   For `firewalld`:
+
+   ```sh
+   sudo firewall-cmd --permanent --remove-port=7360/tcp --remove-port=7360/udp
+   sudo firewall-cmd --reload
    ```
 
 Your data stays in place. To delete this desktop's identity, the list of

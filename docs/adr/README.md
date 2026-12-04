@@ -21,7 +21,7 @@ typo fixes and cross-links. See [Submit a pull request](../contributing/pull-req
 | [0005](0005-android-background-model.md) | Android background model: `connectedDevice` FGS and CompanionDeviceManager | accepted |
 | [0006](0006-linux-process-model.md) | Linux process model: `tetherd` + D-Bus + GTK app + CLI | accepted |
 | [0007](0007-privilege-tiers.md) | Privilege tiers: normal vs enhanced (adb shell helper) | accepted (amended 2026-12-04) |
-| [0008](0008-distribution.md) | Distribution: sideload; `.deb` first, Flatpak later | accepted (amended 2026-12-04: GitHub releases only) |
+| [0008](0008-distribution.md) | Distribution: sideload; `.deb` first, Flatpak later | accepted (amended 2026-12-04: GitHub releases only; tarball with install script for other distributions) |
 | [0009](0009-licence.md) | Licence: GPL-3.0-or-later | accepted |
 | [0010](0010-reachability.md) | Reachability: LAN first, path-agnostic transport, relay later | accepted |
 | [0011](0011-sms-non-default-app.md) | SMS: Tether is a non-default SMS app | accepted |

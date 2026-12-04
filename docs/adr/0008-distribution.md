@@ -1,6 +1,6 @@
 # ADR-0008: Distribution: sideload + own F-Droid repo; `.deb` first, Flatpak later
 
-- Status: accepted (amended 2026-12-04)
+- Status: accepted (amended twice on 2026-12-04)
 - Date: 2026-11-08
 - Deciders: maintainer
 - Tags: `packaging`, `android`, `linux`, `release`
@@ -119,3 +119,45 @@ Running our own repositories means keeping signing keys and an index online
 and current for every release. That is not worth it for a project of this
 size yet; the question can be reopened when there are users asking for
 automatic updates.
+
+## Amendment (2026-12-04): a tarball with an install script for other distributions
+
+The decision left Fedora and Arch users to build from source until the
+Flatpak. Building needs the Rust toolchain and the development headers, and
+it leaves the unit, the D-Bus activation file, the polkit action and the
+desktop entry for the user to place by hand.
+
+- **Linux:** each release also carries
+  `tether-<version>-linux-x86_64.tar.gz`: the three release programs that go
+  into the `.deb`, the same data files, and `install.sh`
+  (`desktop/packaging/build-tarball.sh`, `desktop/packaging/tarball/`).
+- The script installs under `/usr/local`, enables the user unit globally and
+  installs a copy of itself as `tether-uninstall`. It checks dependencies
+  and prints the `dnf` or `pacman` command. It does not run a package
+  manager.
+- The `.deb` stays the supported form for the Debian family. The tarball is
+  offered for Fedora 40 and newer and for Arch Linux, untested by the
+  project at the time of writing.
+
+Considered and not chosen:
+
+- **An RPM and a PKGBUILD.** They would declare dependencies and remove
+  cleanly through the package manager. Each needs a build and a test
+  environment the project does not have, and an RPM is tied to a Fedora
+  release. A tarball covers both families with one artefact. Either can be
+  added when someone maintains it.
+- **Installing dependencies from the script.** A script run as root that
+  calls `dnf` or `pacman` with a list that may be out of date is harder to
+  trust and to debug than a command the user reads and runs.
+- **Static or bundled libraries.** GTK and GStreamer have to match the
+  desktop's own. The tarball links to the system's libraries and requires
+  versions at least as new as those of the build machine (Ubuntu 24.04:
+  glibc 2.39, GTK 4.14, libadwaita 1.5).
+
+Consequences: files under `/usr/local` are not tracked by a package manager,
+so updates and removal go through the script. The webcam helper and the
+polkit action must still go to `/usr`, because the daemon and polkit look
+there. On systems with a read-only `/usr` they are not installed and the
+virtual camera cannot be created. The app's and the daemon's hints for
+missing packages have to know three sets of package names; they take them
+from the crate `tether-distro`, which reads `/etc/os-release`.

@@ -19,7 +19,7 @@ use gtk::glib;
 
 use crate::application::TetherApplication;
 use crate::backend::webcam::{
-    is_cancelled, set_up_action, setup_view, BootChoice, CAMERA_LABEL, INSTALL_COMMAND,
+    install_command, is_cancelled, set_up_action, setup_view, BootChoice, CAMERA_LABEL,
 };
 use crate::backend::{WebcamSetupAction, WebcamSetupState};
 use crate::models::DeviceObject;
@@ -142,7 +142,9 @@ impl WebcamSetupDialog {
         imp.command_box.set_spacing(6);
         imp.command_box.add_css_class("card");
         imp.command_box.add_css_class("webcam-command");
-        let command = gtk::Label::new(Some(INSTALL_COMMAND));
+        // The box is hidden where there is no command for this distribution.
+        let install_command = install_command().unwrap_or_default();
+        let command = gtk::Label::new(Some(install_command));
         command.add_css_class("monospace");
         command.set_selectable(true);
         command.set_wrap(true);
@@ -156,7 +158,7 @@ impl WebcamSetupDialog {
         imp.copy.add_css_class("flat");
         let d = self.clone();
         imp.copy.connect_clicked(move |button| {
-            d.clipboard().set_text(INSTALL_COMMAND);
+            d.clipboard().set_text(install_command);
             // Say so on the button: a toast would sit behind this dialog.
             button.set_icon_name("object-select-symbolic");
             button.set_tooltip_text(Some("Copied"));

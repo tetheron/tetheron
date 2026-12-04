@@ -21,7 +21,7 @@ You need:
 
 - The phone [paired](pair-devices.md) and connected to this desktop.
 - `adb` version 34.0.0 or newer on the desktop. The Tetheron `.deb` depends on
-  the `adb` package. To check, open **Preferences** from the main menu of the
+  the `adb` package. On Fedora and Arch Linux it is in `android-tools`. To check, open **Preferences** from the main menu of the
   Tetheron app and look at **Developer connection tool (adb)** in the group
   **Phone screen**.
 - For USB: a USB data cable.

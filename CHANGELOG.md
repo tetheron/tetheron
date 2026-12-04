@@ -27,6 +27,18 @@ Milestone 4, part 3: phone as webcam. Protocol v1, additive (helper ability
   QR…".
 
 ### Added
+- **Install script for Fedora, Arch Linux and other distributions**: releases
+  carry `tether-<version>-linux-x86_64.tar.gz` beside the `.deb`. Its
+  `install.sh` checks the dependencies, prints the `dnf` or `pacman` command
+  for what is missing, installs the programs under `/usr/local` and enables
+  the daemon. `sudo /usr/local/bin/tether-uninstall` removes them. Needs
+  glibc 2.39, GTK 4.14 and libadwaita 1.5 or newer. Not yet tested on Fedora
+  or Arch.
+- Hints for a missing package name the package of the distribution in use:
+  the install command in the **Virtual camera** dialog (`apt`, `dnf` or
+  `pacman`) and the GStreamer packages in the phone screen window's banner
+  and in the daemon's messages. Debian, Fedora and Arch families are known;
+  elsewhere the hint describes the component.
 - **Phone as webcam**: "Use as webcam" on the Overview tab makes the
   phone's camera a virtual camera ("Tether Phone Camera") that call apps and
   browsers list like any webcam. Works over USB and over Wireless debugging.

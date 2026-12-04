@@ -7,7 +7,10 @@ desktop. It takes about twenty minutes.
 ## What you need
 
 - A desktop running Ubuntu 24.04, Linux Mint 22 or Debian 13, or a newer
-  version of one of them, on a 64-bit Intel or AMD processor.
+  version of one of them, on a 64-bit Intel or AMD processor. On Fedora or
+  Arch Linux, do step 1 with
+  [Install Tetheron on Linux](../how-to/install-desktop.md) and continue
+  here with step 2.
 - A phone running Android 14 or newer.
 - A USB data cable between the phone and the desktop.
 - Both devices on the same Wi-Fi or wired network. A guest Wi-Fi network does

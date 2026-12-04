@@ -45,6 +45,7 @@ async-trait.workspace = true
 async-channel.workspace = true
 ksni = { workspace = true, optional = true }
 tether-proto.workspace = true
+tether-distro.workspace = true
 prost.workspace = true
 gst = { package = "gstreamer", version = "0.23", optional = true }
 gst-app = { package = "gstreamer-app", version = "0.23", optional = true, features = ["v1_20"] }

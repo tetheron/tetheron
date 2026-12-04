@@ -160,6 +160,25 @@ The level is set with `RUST_LOG`
 | `/usr/libexec/tether/tether-webcam-setup` (0.5.0) | Script that creates the virtual camera; run as root through `pkexec` |
 | `/usr/share/polkit-1/actions/org.tether.webcam-setup.policy` (0.5.0) | polkit action `org.tether.webcam-setup` for that script; asks for an administrator password every time |
 
+### Files installed by the tarball
+
+The install script of the tarball (0.5.0) installs the same files under
+`/usr/local`, or under the directory given with `--prefix`. In the unit and
+in the D-Bus activation file it replaces `/usr/bin/tetherd` with the
+daemon's installed path.
+
+| Path | Content |
+|---|---|
+| `/usr/local/bin/tetherd`, `tether`, `tether-cli` | The three programs |
+| `/usr/local/bin/tether-uninstall` | A copy of the install script. Run as root, it removes the files in this table. |
+| `/usr/local/lib/systemd/user/tetherd.service` | systemd user unit |
+| `/usr/local/share/dbus-1/services/org.tether.Daemon.service` | D-Bus activation file |
+| `/usr/local/share/applications/`, `icons/`, `metainfo/` | Desktop entry, app icon and AppStream metadata, under the names the package uses |
+| `/usr/local/share/doc/tether/` | `LICENSE`, `NOTICE` and the optional WirePlumber configuration |
+| `/usr/libexec/tether/tether-webcam-setup` | Script that creates the virtual camera. Always at this path, which the daemon expects. Not installed when `/usr` is read-only. |
+| `/usr/share/polkit-1/actions/org.tether.webcam-setup.policy` | polkit action for that script. Always at this path, where polkit reads actions. |
+| `/etc/ufw/applications.d/tether` | `ufw` application profile `Tether`. Installed only when that directory exists. |
+
 ### Files written by the virtual camera set-up (0.5.0)
 
 `tether-cli webcam-setup persist` and the **Create it at every start** choice in
@@ -177,13 +196,14 @@ The set-up picks the first free device number from `/dev/video42` to
 
 ### systemd user unit
 
-`tetherd.service` is a systemd user unit. The package enables it for all
-users, so the daemon starts with each user's session.
+`tetherd.service` is a systemd user unit. The package and the tarball's
+install script enable it for all users, so the daemon starts with each
+user's session.
 
 | Property | Value |
 |---|---|
 | Type | `dbus`, bus name `org.tether.Daemon` |
-| Command | `/usr/bin/tetherd` |
+| Command | `/usr/bin/tetherd` (package), `/usr/local/bin/tetherd` (tarball) |
 | Start | `WantedBy=default.target`, `After=graphical-session.target` |
 | Stop | With the graphical session (`PartOf=graphical-session.target`) |
 | Restart | `on-failure`, after 2 s |
@@ -225,7 +245,8 @@ always uses 7360. The connection, discovery and pairing are specified in
 
 ### Firewall profile
 
-The package installs the `ufw` application profile `Tether`:
+The package installs the `ufw` application profile `Tether`. The tarball's
+install script installs it when `ufw` is present:
 
 ```text
 [Tether]
@@ -234,7 +255,7 @@ description=Tether phone link: TLS control connection and discovery beacon. mDNS
 ports=7360/tcp|7360/udp
 ```
 
-The package does not change firewall rules. The profile takes effect when
+Neither changes firewall rules. The profile takes effect when
 you allow it:
 
 ```sh
