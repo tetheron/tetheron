@@ -73,6 +73,21 @@ systemctl --user daemon-reload && systemctl --user enable --now tetherd.service
 sudo ufw allow Tether        # only if ufw is enabled
 ```
 
+### Arch Linux
+
+On Arch Linux, install
+[`tetheron-bin`](https://aur.archlinux.org/packages/tetheron-bin) from the
+AUR. It is maintained outside this project, repackages the tarball under
+`/usr` and pulls in the dependencies. With an AUR helper such as `yay`:
+
+```sh
+yay -S tetheron-bin
+sudo systemctl enable --now avahi-daemon.service bluetooth.service
+systemctl --user daemon-reload && systemctl --user enable --now tetherd.service
+```
+
+The tarball below works on Arch Linux too.
+
 ### Fedora, Arch Linux and other distributions
 
 For other distributions there is a tarball with an install script,

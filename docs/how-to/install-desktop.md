@@ -37,6 +37,37 @@ Phone as webcam also needs the
 `v4l2loopback` kernel module. The package suggests it but does not install
 it. [Use the phone as a webcam](use-phone-as-webcam.md) has the steps.
 
+## Install from the AUR on Arch Linux
+
+On Arch Linux, and on distributions based on it, the AUR package
+[`tetheron-bin`](https://aur.archlinux.org/packages/tetheron-bin) is the
+simplest way. It is maintained outside this project. It repackages the
+tarball under `/usr`, and `pacman` installs the packages it depends on.
+
+1. Install it with an AUR helper such as `yay`:
+
+   ```sh
+   yay -S tetheron-bin
+   ```
+
+   Without a helper, build it with `makepkg`:
+
+   ```sh
+   git clone https://aur.archlinux.org/tetheron-bin.git
+   cd tetheron-bin
+   makepkg -si
+   ```
+
+2. Start Avahi and Bluetooth. Arch Linux does not start them by default:
+
+   ```sh
+   sudo systemctl enable --now avahi-daemon.service bluetooth.service
+   ```
+
+The package does not enable the daemon. [Start the daemon](#start-the-daemon)
+has the command. For phone as webcam, install the optional packages listed at
+the end of the next section.
+
 ## Install from the tarball on Fedora, Arch Linux and others
 
 The tarball is published from release 0.5.0 on. Its install script copies the
@@ -224,6 +255,9 @@ and path.
    sudo ./install.sh
    ```
 
+   With the AUR package, update it with your AUR helper, for example
+   `yay -Syu`, instead of downloading it.
+
 3. Restart the daemon:
 
    ```sh
@@ -256,6 +290,13 @@ Pairings and settings are kept. Update the
    ```sh
    systemctl --user stop tetherd.service
    sudo /usr/local/bin/tether-uninstall
+   ```
+
+   After an installation from the AUR:
+
+   ```sh
+   systemctl --user disable --now tetherd.service
+   sudo pacman -R tetheron-bin
    ```
 
 4. If you allowed Tetheron in the firewall, delete the rule. For `ufw`:

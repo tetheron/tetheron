@@ -8,6 +8,11 @@ major feature release and may change the wire protocol additively).
 
 ## [Unreleased]
 
+### Added
+- The README and the install guide name the AUR package `tetheron-bin`, a
+  repackaged tarball maintained outside this project, as the way to install
+  on Arch Linux. The tarball and its install script stay as the alternative.
+
 ## [0.5.0] - 2026-12-05
 
 Milestone 4, part 3: phone as webcam. Protocol v1, additive (helper ability
