@@ -13,6 +13,13 @@ major feature release and may change the wire protocol additively).
   repackaged tarball maintained outside this project, as the way to install
   on Arch Linux. The tarball and its install script stay as the alternative.
 
+### Fixed
+- At daemon start, `adb start-server` and the `adb connect` to a phone found
+  over mDNS could each start an adb server. The second one aborted and left a
+  core dump in the journal, and screen mirroring and the webcam came back
+  only about 20 seconds later. Commands now wait for the one server start
+  (#2).
+
 ## [0.5.0] - 2026-12-05
 
 Milestone 4, part 3: phone as webcam. Protocol v1, additive (helper ability
