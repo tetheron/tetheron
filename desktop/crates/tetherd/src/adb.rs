@@ -7,6 +7,7 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -432,6 +433,18 @@ async fn run_command(mut cmd: Command, timeout: Duration) -> Result<Output, AdbE
     }
 }
 
+/// Whether an adb server accepts connections on `port`.
+async fn server_listening(port: u16) -> bool {
+    matches!(
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            tokio::net::TcpStream::connect(("127.0.0.1", port)),
+        )
+        .await,
+        Ok(Ok(_))
+    )
+}
+
 /// Which adb server a command talks to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ServerKind {
@@ -549,16 +562,46 @@ pub trait AdbBackend: Send + Sync + 'static {
 pub struct RealAdb {
     /// Binary and environment.
     pub env: AdbEnv,
+    /// Held while the server is checked and started; see
+    /// [`RealAdb::ensure_server`].
+    start_gate: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl RealAdb {
     /// Wrap an environment.
     pub fn new(env: AdbEnv) -> Self {
-        Self { env }
+        Self {
+            env,
+            start_gate: Arc::default(),
+        }
     }
 
-    /// Run adb with `args`.
+    /// Start the server if it is not listening, one caller at a time.
+    ///
+    /// Every adb command starts a server when it finds none. Two commands
+    /// that do so at the same moment each fork one: the second server cannot
+    /// bind the port and aborts ("could not install *smartsocket* listener:
+    /// Address already in use", a core dump in the journal), and its command
+    /// fails with "cannot connect to daemon". At daemon start `start-server`
+    /// and the `connect` to a phone found over mDNS used to meet like this.
+    async fn ensure_server(&self) {
+        let _gate = self.start_gate.lock().await;
+        if server_listening(self.env.port).await {
+            return;
+        }
+        if let Err(e) = self.start_server_gated().await {
+            debug!("adb[{:?}] start-server: {e}", self.env.kind);
+        }
+    }
+
+    /// Run adb with `args`, with the server started first.
     pub async fn run(&self, args: &[&str], timeout: Duration) -> Result<Output, AdbError> {
+        self.ensure_server().await;
+        self.run_unguarded(args, timeout).await
+    }
+
+    /// Run adb with `args` as they are (for `start-server` and `kill-server`).
+    async fn run_unguarded(&self, args: &[&str], timeout: Duration) -> Result<Output, AdbError> {
         let mut cmd = self.env.command();
         cmd.args(args);
         let out = run_command(cmd, timeout).await;
@@ -577,6 +620,12 @@ impl RealAdb {
 
     /// `adb start-server` (creates the key on first use in private mode).
     pub async fn start_server(&self) -> Result<(), AdbError> {
+        let _gate = self.start_gate.lock().await;
+        self.start_server_gated().await
+    }
+
+    /// `start_server` for a caller that holds the gate.
+    async fn start_server_gated(&self) -> Result<(), AdbError> {
         if self.env.kind == ServerKind::Private {
             if let Err(e) = std::fs::create_dir_all(&self.env.home) {
                 return Err(AdbError::Spawn(format!(
@@ -588,7 +637,9 @@ impl RealAdb {
             let _ =
                 std::fs::set_permissions(&self.env.home, std::fs::Permissions::from_mode(0o700));
         }
-        let out = self.run(&["start-server"], Duration::from_secs(20)).await?;
+        let out = self
+            .run_unguarded(&["start-server"], Duration::from_secs(20))
+            .await?;
         let text = out.text();
         if text.contains("cannot bind")
             || text.contains("failed to start daemon")
@@ -605,7 +656,8 @@ impl RealAdb {
     /// `adb kill-server` (private server only; never the user's).
     pub async fn kill_server(&self) {
         if self.env.kind == ServerKind::Private {
-            let _ = self.run(&["kill-server"], QUICK).await;
+            let _gate = self.start_gate.lock().await;
+            let _ = self.run_unguarded(&["kill-server"], QUICK).await;
         }
     }
 
@@ -694,6 +746,7 @@ impl AdbBackend for RealAdb {
     }
 
     async fn spawn_shell(&self, serial: &str, command: &str) -> Result<ShellProcess, AdbError> {
+        self.ensure_server().await;
         let mut cmd = self.env.command();
         cmd.args(["-s", serial, "shell", command])
             .stdin(Stdio::piped())
@@ -1011,6 +1064,95 @@ R58M12345              authorizing usb:1-3 transport_id:9\n";
         assert!(read_host_block(&mut r).await.is_err());
         let mut bad = &b"zzzz"[..];
         assert!(read_host_block(&mut bad).await.is_err());
+    }
+
+    /// A stand-in for adb that logs when each call begins and ends. Its
+    /// `start-server` creates the file `started` and returns once the file
+    /// `listening` is there, as the real one returns once the server answers.
+    fn logging_adb(dir: &Path) -> (PathBuf, PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let log = dir.join("calls.log");
+        let bin = dir.join("adb");
+        std::fs::write(
+            &bin,
+            format!(
+                "#!/bin/sh\necho \"begin $1\" >>{dir}/calls.log\n\
+                 if [ \"$1\" = start-server ]; then\n\
+                 sleep 0.2\n: >{dir}/started\n\
+                 while [ ! -e {dir}/listening ]; do sleep 0.02; done\nfi\n\
+                 echo \"end $1\" >>{dir}/calls.log\n",
+                dir = dir.display()
+            ),
+        )
+        .unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // A test on another thread that forks while the script is written
+        // keeps it open for a moment: "Text file busy". Wait that out.
+        for _ in 0..50 {
+            match std::process::Command::new(&bin).arg("probe").status() {
+                Err(e) if e.raw_os_error() == Some(26) => {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                _ => break,
+            }
+        }
+        let _ = std::fs::remove_file(&log);
+        (bin, log)
+    }
+
+    #[tokio::test]
+    async fn commands_do_not_race_to_start_the_server() {
+        // Bound but not listening: the server is down, and no other test
+        // can get the port.
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+        let port = socket.local_addr().unwrap().port();
+        let dir = tempfile::tempdir().unwrap();
+        let (bin, log) = logging_adb(dir.path());
+        // The "server": listens once the stand-in's start-server asks.
+        let (started, listening) = (dir.path().join("started"), dir.path().join("listening"));
+        let server = tokio::spawn(async move {
+            while !started.exists() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let listener = socket.listen(8).unwrap();
+            std::fs::write(listening, "").unwrap();
+            listener
+        });
+        let adb = RealAdb::new(AdbEnv::private(&bin, &dir.path().join("home"), port));
+        // What the daemon does at its start, all at once.
+        let (a, b, c) = tokio::join!(
+            adb.start_server(),
+            adb.run(&["connect", "10.0.0.2:5555"], QUICK),
+            adb.run(&["devices", "-l"], QUICK),
+        );
+        a.unwrap();
+        b.unwrap();
+        c.unwrap();
+        let _listener = server.await.unwrap();
+        let calls = std::fs::read_to_string(&log).unwrap();
+        let calls: Vec<&str> = calls.lines().collect();
+        // One server start, finished before any other adb process begins.
+        assert_eq!(
+            calls[..2],
+            ["begin start-server", "end start-server"],
+            "{calls:?}"
+        );
+        let starts = calls.iter().filter(|c| **c == "begin start-server").count();
+        assert_eq!(starts, 1, "{calls:?}");
+        assert!(calls.contains(&"end connect") && calls.contains(&"end devices"));
+    }
+
+    #[tokio::test]
+    async fn a_running_server_is_not_started_again() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let dir = tempfile::tempdir().unwrap();
+        let (bin, log) = logging_adb(dir.path());
+        let adb = RealAdb::new(AdbEnv::private(&bin, &dir.path().join("home"), port));
+        adb.run(&["devices", "-l"], QUICK).await.unwrap();
+        let calls = std::fs::read_to_string(&log).unwrap();
+        assert_eq!(calls, "begin devices\nend devices\n");
     }
 
     #[test]
