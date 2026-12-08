@@ -12,6 +12,12 @@
 #   persist  load, and create it at every boot
 #   remove   delete the boot files (a loaded module stays until reboot)
 #
+# Where no other file sets options for v4l2loopback, persist writes module
+# options of its own. Where one does (OBS set-ups, other phone camera apps),
+# the options of two files would be merged into one line and one of the two
+# cameras would be lost, so persist leaves that file alone and installs a
+# systemd unit that adds our device at boot with "load".
+#
 # Takes exactly one of these words and nothing else. Running an action twice
 # is harmless. The last line of output says what happened ("ok: ..." or
 # "error: ..."); tetherd shows it to the user.
@@ -26,6 +32,9 @@ umask 022
 LABEL="Tether Phone Camera"
 MODPROBE_CONF=/etc/modprobe.d/tether-webcam.conf
 MODULES_CONF=/etc/modules-load.d/tether-webcam.conf
+UNIT_NAME=tether-webcam.service
+UNIT=/etc/systemd/system/$UNIT_NAME
+SELF=/usr/libexec/tether/tether-webcam-setup
 SYSFS=/sys/devices/virtual/video4linux
 # First device number tried: high enough to stay clear of real cameras.
 FIRST_NR=42
@@ -80,24 +89,57 @@ free_nr() {
     return 1
 }
 
+# The first file, other than ours, that sets options for the module.
+foreign_options() {
+    for file in /etc/modprobe.d/*.conf /run/modprobe.d/*.conf /usr/lib/modprobe.d/*.conf /lib/modprobe.d/*.conf; do
+        [ -f "$file" ] || continue
+        [ "$file" = "$MODPROBE_CONF" ] && continue
+        if grep -Eq '^[[:space:]]*options[[:space:]]+v4l2loopback([[:space:]]|$)' "$file"; then
+            echo "$file"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Whether a device can be added to the loaded module: v4l2loopback 0.13 and
+# later, with its control program. 0.12 cannot.
+can_add() {
+    [ -e /dev/v4l2loopback ] && command -v v4l2loopback-ctl >/dev/null 2>&1
+}
+
 do_load() {
     if nr=$(find_device); then
         echo "ok: /dev/video$nr is already there"
         return 0
     fi
-    free=$(free_nr) || fail "no free video device number between $FIRST_NR and $LAST_NR"
-    if [ -d /sys/module/v4l2loopback ]; then
-        # Loaded by someone else (OBS, the user) without a device for us.
-        # v4l2loopback 0.13 and later can add one; 0.12 cannot.
-        if [ -e /dev/v4l2loopback ] && command -v v4l2loopback-ctl >/dev/null 2>&1; then
-            out=$(v4l2loopback-ctl add -n "$LABEL" -x 1 "/dev/video$free" 2>&1) ||
-                fail "$(printf '%s\n' "$out" | tail -n 1)"
+    if [ ! -d /sys/module/v4l2loopback ]; then
+        if foreign=$(foreign_options); then
+            # Load it the way that file wants; our device is added below.
+            out=$(modprobe v4l2loopback 2>&1) || fail "$(printf '%s\n' "$out" | tail -n 1)"
+            if nr=$(find_device); then
+                echo "ok: $foreign created /dev/video$nr"
+                return 0
+            fi
         else
-            fail "v4l2loopback is already loaded without a \"$LABEL\" device and this version cannot add one. Close the programs that use it, run \"sudo modprobe -r v4l2loopback\" and try again"
+            free=$(free_nr) || fail "no free video device number between $FIRST_NR and $LAST_NR"
+            out=$(modprobe v4l2loopback devices=1 "video_nr=$free" "card_label=$LABEL" exclusive_caps=1 2>&1) ||
+                fail "$(printf '%s\n' "$out" | tail -n 1)"
+            nr=$(wait_device) || fail "v4l2loopback is loaded but the \"$LABEL\" device did not appear"
+            echo "ok: created /dev/video$nr"
+            return 0
         fi
-    else
-        out=$(modprobe v4l2loopback devices=1 "video_nr=$free" "card_label=$LABEL" exclusive_caps=1 2>&1) ||
+    fi
+    # Loaded by someone else (OBS, another app, the user) without a device
+    # for us.
+    free=$(free_nr) || fail "no free video device number between $FIRST_NR and $LAST_NR"
+    if can_add; then
+        out=$(v4l2loopback-ctl add -n "$LABEL" -x 1 "/dev/video$free" 2>&1) ||
             fail "$(printf '%s\n' "$out" | tail -n 1)"
+    elif foreign=$(foreign_options); then
+        fail "$foreign sets the options of v4l2loopback and this version of v4l2loopback cannot add a device next to them; add a device with card_label=\"$LABEL\" there instead"
+    else
+        fail "v4l2loopback is already loaded without a \"$LABEL\" device and this version cannot add one. Close the programs that use it, run \"sudo modprobe -r v4l2loopback\" and try again"
     fi
     nr=$(wait_device) || fail "v4l2loopback is loaded but the \"$LABEL\" device did not appear"
     echo "ok: created /dev/video$nr"
@@ -114,18 +156,47 @@ write_file() {
     }
 }
 
+remove_unit() {
+    if [ -e "$UNIT" ] && command -v systemctl >/dev/null 2>&1; then
+        systemctl disable "$UNIT_NAME" >/dev/null 2>&1
+    fi
+    rm -f "$UNIT" "/etc/systemd/system/multi-user.target.wants/$UNIT_NAME"
+}
+
+# Another file owns the module options: add our device at boot with a unit.
+persist_with_unit() {
+    foreign=$1
+    can_add ||
+        fail "$foreign already sets options for v4l2loopback and this version of v4l2loopback cannot add a device next to them; add a device with card_label=\"$LABEL\" there instead"
+    command -v systemctl >/dev/null 2>&1 && [ -d /etc/systemd/system ] ||
+        fail "$foreign already sets options for v4l2loopback and there is no systemd to add a device at boot; add a device with card_label=\"$LABEL\" there instead"
+    # Ours would be merged with the other file's at boot.
+    rm -f "$MODPROBE_CONF" "$MODULES_CONF" || fail "cannot delete the boot files"
+    write_file "$UNIT" "# Written by tether-webcam-setup (Tether, phone as webcam). Remove with:
+#   tether-cli webcam-setup remove
+[Unit]
+Description=Tetheron virtual camera (phone as webcam)
+ConditionPathExists=$SELF
+After=systemd-modules-load.service
+
+[Service]
+Type=oneshot
+ExecStart=$SELF load
+
+[Install]
+WantedBy=multi-user.target"
+    out=$(systemctl enable "$UNIT_NAME" 2>&1) || fail "$(printf '%s\n' "$out" | tail -n 1)"
+    echo "ok: /dev/video$nr is created at every boot, next to the devices of $foreign"
+}
+
 do_persist() {
     do_load
     nr=$(find_device) || fail "the \"$LABEL\" device is missing"
-    # Options from another file would be merged with ours at boot, with a
-    # result nobody asked for. Leave that to whoever wrote them.
-    for file in /etc/modprobe.d/*.conf /run/modprobe.d/*.conf /usr/lib/modprobe.d/*.conf /lib/modprobe.d/*.conf; do
-        [ -f "$file" ] || continue
-        [ "$file" = "$MODPROBE_CONF" ] && continue
-        if grep -Eq '^[[:space:]]*options[[:space:]]+v4l2loopback([[:space:]]|$)' "$file"; then
-            fail "$file already sets options for v4l2loopback; add a device with card_label=\"$LABEL\" there instead"
-        fi
-    done
+    if foreign=$(foreign_options); then
+        persist_with_unit "$foreign"
+        return 0
+    fi
+    remove_unit
     write_file "$MODPROBE_CONF" "# Written by tether-webcam-setup (Tether, phone as webcam). Remove with:
 #   tether-cli webcam-setup remove
 options v4l2loopback devices=1 video_nr=$nr card_label=\"$LABEL\" exclusive_caps=1"
@@ -135,7 +206,9 @@ v4l2loopback"
 }
 
 do_remove() {
+    remove_unit
     rm -f "$MODPROBE_CONF" "$MODULES_CONF" || fail "cannot delete the boot files"
+    [ ! -e "$UNIT" ] || fail "cannot delete the boot files"
     echo "ok: the virtual camera is no longer created at boot"
 }
 

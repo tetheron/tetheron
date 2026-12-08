@@ -70,8 +70,8 @@ tether-cli webcam-setup remove
 |---|---|
 | `status` | Prints the state: `unsupported`, `not_installed`, `not_loaded`, `no_device` or `ready`, the device, and whether it is created at every boot. The default action. |
 | `load` | Creates the virtual camera now. It lasts until the desktop restarts. |
-| `persist` | Like `load`, and creates the camera at every boot. Writes `/etc/modprobe.d/tether-webcam.conf` and `/etc/modules-load.d/tether-webcam.conf`. |
-| `remove` | Deletes those two files. The camera that exists now stays until the desktop restarts. |
+| `persist` | Like `load`, and creates the camera at every boot. Writes `/etc/modprobe.d/tether-webcam.conf` and `/etc/modules-load.d/tether-webcam.conf`. Where another program's file already sets options for `v4l2loopback`, it leaves that file alone and enables the unit `tether-webcam.service` instead, which adds the camera next to that program's. |
+| `remove` | Deletes those files and the unit. The camera that exists now stays until the desktop restarts. |
 
 `load`, `persist` and `remove` ask for an administrator password.
 
@@ -152,7 +152,7 @@ the set-up.
 | **One package is missing** | `v4l2loopback` is not installed for the running kernel. Install it and press **Check again**. After a kernel update, the module may need to be rebuilt by DKMS first. |
 | A message that Secure Boot rejected the virtual camera driver | The module's signing key is not enrolled. Follow the command in the message to enrol the machine owner key, restart, confirm, and try again. Tetheron cannot do this for you. |
 | A message that `v4l2loopback` is already loaded without a "Tether Phone Camera" device | Another program, such as OBS, loaded the module first, and the installed version cannot add a device. Close the programs that use it, run `sudo modprobe -r v4l2loopback` and try again. |
-| `persist` refuses because another file already sets options for `v4l2loopback` | Add a device with the label `Tether Phone Camera` in that file. |
+| `persist` refuses because another file sets the options of `v4l2loopback` and this version cannot add a device next to them | The installed `v4l2loopback` is older than 0.13, or `v4l2loopback-ctl` (package `v4l2loopback-utils`) is missing. Install it, or add a device with the label `Tether Phone Camera` in that file. |
 | **Not available on this computer** | The daemon was built without webcam support, or GStreamer's `v4l2sink` is missing. |
 | **Tether Phone Camera** is not in the call app's list | Switch **Use as webcam** on before you open the list. |
 | **The camera is in use on the phone** | Another app on the phone opened the camera, which takes it away from the webcam. Close that app. Tetheron tries again a few times, then waits until you toggle the switch. |

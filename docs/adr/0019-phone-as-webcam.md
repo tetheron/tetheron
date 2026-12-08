@@ -64,6 +64,12 @@ Camera2 from the helper without a visible activity or a foreground service.
   instruction to unload the module); `persist` also writes
   `/etc/modprobe.d/tether-webcam.conf` and
   `/etc/modules-load.d/tether-webcam.conf`; `remove` deletes those files.
+  Amended after 0.5.0 (issue #2): where another program's modprobe.d file
+  already sets options for `v4l2loopback`, `persist` no longer refuses. The
+  options of two files are merged into one line, so a second file cannot
+  work; instead `persist` enables `/etc/systemd/system/tether-webcam.service`,
+  which runs `load` at boot: a plain `modprobe v4l2loopback`, then
+  `v4l2loopback-ctl add` for our device.
   The script takes no free-form arguments.
 - **Packaging**: `Suggests: v4l2loopback-dkms, v4l2loopback-utils`. The
   package is not pulled in by default because it installs DKMS, kernel

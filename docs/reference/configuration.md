@@ -189,6 +189,15 @@ the app write two files as root. `webcam-setup remove` deletes them.
 | `/etc/modprobe.d/tether-webcam.conf` | Options of the `v4l2loopback` module: one device labelled `Tether Phone Camera` |
 | `/etc/modules-load.d/tether-webcam.conf` | Loads `v4l2loopback` at boot |
 
+Where a file of another program already sets options for `v4l2loopback`, the
+options of both files would be merged at boot and one camera would be lost.
+There the set-up writes neither file and enables a unit instead (after
+0.5.0):
+
+| Path | Content |
+|---|---|
+| `/etc/systemd/system/tether-webcam.service` | Runs `tether-webcam-setup load` at boot, which loads the module with the other program's options and adds the device labelled `Tether Phone Camera` |
+
 The set-up picks the first free device number from `/dev/video42` to
 `/dev/video63`.
 
