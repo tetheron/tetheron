@@ -388,8 +388,9 @@ The webcam keeps running during calls.
 Implementation notes (M4.3, `tetherd`):
 
 - A dismissed polkit prompt fails with the message `cancelled`. `persist` is
-  safe to repeat and refuses when another modprobe.d file already sets
-  options for `v4l2loopback`. Under `NoNewPrivileges` the daemon runs
+  safe to repeat. When another modprobe.d file already sets options for
+  `v4l2loopback`, it enables a boot unit that adds the device instead of
+  writing options of its own (after 0.5.0). Under `NoNewPrivileges` the daemon runs
   `pkexec` through `systemd-run --user`.
 - `webcam_device` is accepted only for a virtual video device.
 - `Webcam = true` is accepted before the set-up is `ready` and triggers a

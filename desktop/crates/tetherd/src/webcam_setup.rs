@@ -24,6 +24,9 @@ const SECURE_BOOT_VAR: &str =
     "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
 const MODPROBE_CONF: &str = "etc/modprobe.d/tether-webcam.conf";
 const MODULES_LOAD_CONF: &str = "etc/modules-load.d/tether-webcam.conf";
+/// Enabled instead of the two files where another program's file sets the
+/// module's options.
+const BOOT_UNIT_LINK: &str = "etc/systemd/system/multi-user.target.wants/tether-webcam.service";
 
 /// `WebcamSetupState`, `WebcamSetupDetail`, `WebcamDevice`, `WebcamPersistent`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -155,9 +158,11 @@ impl Probe {
         data.get(4).map(|b| *b == 1)
     }
 
-    /// Whether both load-at-boot files written by `persist` exist.
+    /// Whether `persist` has set up the device for every boot: both
+    /// load-at-boot files exist, or the boot unit is enabled.
     pub fn persistent(&self) -> bool {
-        self.path(MODPROBE_CONF).is_file() && self.path(MODULES_LOAD_CONF).is_file()
+        (self.path(MODPROBE_CONF).is_file() && self.path(MODULES_LOAD_CONF).is_file())
+            || self.path(BOOT_UNIT_LINK).symlink_metadata().is_ok()
     }
 }
 
@@ -486,6 +491,14 @@ mod tests {
         fs::write(root.join(MODPROBE_CONF), "options v4l2loopback\n").unwrap();
         assert!(!detect(&probe, &OK, "", "").persistent);
         fs::write(root.join(MODULES_LOAD_CONF), "v4l2loopback\n").unwrap();
+        assert!(detect(&probe, &OK, "", "").persistent);
+
+        // Or the boot unit, where another program owns the module options.
+        fs::remove_file(root.join(MODPROBE_CONF)).unwrap();
+        assert!(!detect(&probe, &OK, "", "").persistent);
+        let link = root.join(BOOT_UNIT_LINK);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink("/etc/systemd/system/tether-webcam.service", &link).unwrap();
         assert!(detect(&probe, &OK, "", "").persistent);
 
         // A build without the feature (or without v4l2sink) says so first.

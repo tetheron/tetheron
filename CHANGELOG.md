@@ -20,6 +20,10 @@ major feature release and may change the wire protocol additively).
   user who ran `sudo` to read its service files again, prints the command for
   other users, and prints a note when the bus does not read the prefix's
   `share` directory at all (`XDG_DATA_DIRS`) (#2).
+- Phone as webcam: **Always create** (`webcam-setup persist`) no longer
+  refuses when another program's file sets options for `v4l2loopback`. It
+  leaves that file alone and enables `tether-webcam.service`, which adds the
+  Tetheron camera next to the other program's at every boot (#2).
 - At daemon start, `adb start-server` and the `adb connect` to a phone found
   over mDNS could each start an adb server. The second one aborted and left a
   core dump in the journal, and screen mirroring and the webcam came back
