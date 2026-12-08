@@ -14,6 +14,12 @@ major feature release and may change the wire protocol additively).
   on Arch Linux. The tarball and its install script stay as the alternative.
 
 ### Fixed
+- Tarball: after `install.sh`, a session bus run by `dbus-broker` (Fedora,
+  Arch Linux) answered `The name is not activatable` until the next login, so
+  the daemon did not start on demand. The script now tells the bus of the
+  user who ran `sudo` to read its service files again, prints the command for
+  other users, and prints a note when the bus does not read the prefix's
+  `share` directory at all (`XDG_DATA_DIRS`) (#2).
 - At daemon start, `adb start-server` and the `adb connect` to a phone found
   over mDNS could each start an adb server. The second one aborted and left a
   core dump in the journal, and screen mirroring and the webcam came back

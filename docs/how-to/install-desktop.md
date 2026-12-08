@@ -156,6 +156,21 @@ running during the installation does not know about the daemon yet.
 
    Logging out and back in has the same effect.
 
+   Fedora and Arch Linux run the session bus with `dbus-broker`, which does
+   not notice a services directory that was created after it started, such
+   as `/usr/local/share/dbus-1/services`. The install script tells the bus of
+   the user who ran `sudo` to read its service files again. If `tether-cli`
+   prints `The name is not activatable` while the daemon is stopped, do it
+   yourself, or log out and back in:
+
+   ```sh
+   busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus ReloadConfig
+   ```
+
+   The bus reads `/usr/local/share` only when `XDG_DATA_DIRS` is unset or
+   lists it. The install script prints a note when the bus cannot see the
+   daemon's service file.
+
 2. Check that it answers:
 
    ```sh

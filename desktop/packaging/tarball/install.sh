@@ -321,10 +321,16 @@ do_install() {
         ufw app update Tether >/dev/null 2>&1 || true
     fi
     refresh_caches
+    reload_session_bus
 
     if [ "$skipped_webcam" = yes ]; then
         echo "Phone as webcam cannot create its virtual camera on this system:"
         echo "/usr is read-only, so the set-up helper was not installed."
+    fi
+    if [ "$bus_blind" = yes ]; then
+        echo "Note: your session bus does not read $prefix/share/dbus-1/services, so it"
+        echo "cannot start the daemon on demand. The daemon still starts at login. For the"
+        echo "rest, add $prefix/share to XDG_DATA_DIRS for your session and log in again."
     fi
     case ":$PATH:" in
         *":$prefix/bin:"*) ;;
@@ -338,6 +344,12 @@ Next, as your own user (not root):
   systemctl --user enable --now tetherd.service
   tether-cli self
 
+Until you log in again, a session bus run by dbus-broker (Fedora, Arch) may not
+know that it can start the daemon on demand. If tether-cli prints "The name is
+not activatable", make the bus read its service files again:
+
+  $RELOAD_BUS
+
 If a firewall is active, allow TCP 7360, UDP 7360 and UDP 5353 from your
 local network. With firewalld:
 
@@ -346,6 +358,39 @@ local network. With firewalld:
 
 To remove Tetheron later: sudo $prefix/bin/tether-uninstall
 EOF
+}
+
+# dbus-broker reads the D-Bus activation files when it starts and when it is
+# asked to, and in between it notices new files only in directories that
+# existed when it started. <prefix>/share/dbus-1/services usually did not.
+# Without this, the session bus of a user who is logged in answers "The name
+# is not activatable" until the next login. Done for the user who ran sudo; others have the command in
+# the next steps.
+#
+# A bus looks for the files in the share directories of XDG_DATA_DIRS, as it
+# was when the bus started (/usr/local/share and /usr/share when unset).
+# Sets bus_blind=yes when the reloaded bus still cannot start the daemon.
+BUS_CALL="busctl --user call org.freedesktop.DBus /org/freedesktop/DBus org.freedesktop.DBus"
+RELOAD_BUS="$BUS_CALL ReloadConfig"
+bus_blind=no
+
+reload_session_bus() {
+    user=${SUDO_USER:-}
+    [ -n "$user" ] && [ "$user" != root ] || return 0
+    command -v busctl >/dev/null 2>&1 && command -v runuser >/dev/null 2>&1 || return 0
+    uid=$(id -u "$user" 2>/dev/null) || return 0
+    [ -S "/run/user/$uid/bus" ] || return 0
+    set -- runuser -u "$user" -- env XDG_RUNTIME_DIR="/run/user/$uid" \
+        DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"
+    # shellcheck disable=SC2086
+    "$@" $RELOAD_BUS >/dev/null 2>&1 || return 0
+    [ "$mode" = install ] || return 0
+    # shellcheck disable=SC2086
+    names=$("$@" $BUS_CALL ListActivatableNames 2>/dev/null) || return 0
+    case "$names" in
+        *'"org.tether.Daemon"'*) ;;
+        *) bus_blind=yes ;;
+    esac
 }
 
 refresh_caches() {
@@ -379,6 +424,7 @@ do_uninstall() {
     done
     if [ -z "$destdir" ]; then
         refresh_caches
+        reload_session_bus
     fi
 
     echo "Removed Tetheron from $destdir$prefix."
