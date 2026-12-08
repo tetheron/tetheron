@@ -52,7 +52,7 @@ nowhere else.
 | Ubuntu 24.04 and newer, and derivatives | Supported, Debian package. The package is built on Ubuntu 24.04. |
 | Debian 13 and newer | Supported, Debian package |
 | Fedora 40 and newer | Tarball (0.5.0). Not tested. |
-| Arch Linux and derivatives | Tarball (0.5.0). Not tested. |
+| Arch Linux and derivatives | AUR package `tetheron-bin`, maintained outside this project, or the tarball (0.5.0). The tarball was tested by a user on Arch Linux with Hyprland. |
 | Other distributions with systemd, glibc 2.39, GTK 4.14 and libadwaita 1.5, or newer | Tarball (0.5.0). You find the dependencies' package names yourself. |
 | Older distributions and `arm64` | Nothing published. [Build from source](../contributing/build-and-run.md). |
 

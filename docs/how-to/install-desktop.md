@@ -4,7 +4,8 @@ Tetheron for the desktop is published on the
 [releases page](https://github.com/tetheron/tetheron/releases) as a Debian
 package and as a tarball with an install script for
 other distributions. Both contain the daemon `tetherd`, the app `tether` and
-the command-line tool `tether-cli`.
+the command-line tool `tether-cli`. For Arch Linux there is also a package
+on the AUR, made from the tarball and maintained outside this project.
 
 ## Before you begin
 
@@ -143,9 +144,11 @@ These packages are optional:
 
 ## Start the daemon
 
-The installation enables the daemon for every user. It starts when you log in, and
-on demand when the app or `tether-cli` needs it. A session that was already
-running during the installation does not know about the daemon yet.
+The Debian package and the tarball's install script enable the daemon for
+every user. It starts when you log in, and on demand when the app or
+`tether-cli` needs it. A session that was already running during the
+installation does not know about the daemon yet. The AUR package leaves
+enabling the daemon to you, and the first step below does it.
 
 1. Reload the user service manager and start the daemon:
 
