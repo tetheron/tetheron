@@ -52,7 +52,7 @@ url = "2"
 qrcode = { version = "0.15", default-features = false }
 uuid = { version = "1", features = ["v4"] }
 socket2 = { version = "0.6", features = ["all"] }
-if-addrs = "0.13"
+if-addrs = "0.16"
 percent-encoding = "2"
 hostname = "0.4"
 tokio-util = { version = "0.7", features = ["rt"] }
