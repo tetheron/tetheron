@@ -18,9 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.tether.android.AppGraph
+import org.tether.android.R
 import org.tether.android.core.TLog
 import org.tether.android.ui.components.StepScaffold
 
@@ -32,7 +34,7 @@ import org.tether.android.ui.components.StepScaffold
 fun CdmScreen(onNext: () -> Unit) {
     val context = LocalContext.current
     val trusted by AppGraph.trust.desktops.collectAsStateWithLifecycle()
-    val desktopName = trusted.maxByOrNull { it.pairedAt }?.name ?: "your PC"
+    val desktopName = trusted.maxByOrNull { it.pairedAt }?.name ?: stringResource(R.string.cdm_fallback_pc)
     val cdm = remember { context.getSystemService(CompanionDeviceManager::class.java) }
     var result by remember { mutableStateOf<String?>(null) }
     var done by remember { mutableStateOf(alreadyAssociated(cdm, desktopName)) }
@@ -42,9 +44,9 @@ fun CdmScreen(onNext: () -> Unit) {
         busy = false
         if (res.resultCode == android.app.Activity.RESULT_OK) {
             done = true
-            result = "Linked as a companion device."
+            result = context.getString(R.string.cdm_linked)
         } else {
-            result = "Association was cancelled. You can continue without it."
+            result = context.getString(R.string.cdm_cancelled)
         }
     }
 
@@ -57,8 +59,7 @@ fun CdmScreen(onNext: () -> Unit) {
 
     fun associate() {
         if (cdm == null || !selfManagedAllowed) {
-            result = "Companion registration is reserved for system apps on this Android build. " +
-                "Tether works without it; Bluetooth-based registration will be offered when calling is set up."
+            result = context.getString(R.string.cdm_unavailable)
             return
         }
         busy = true
@@ -78,42 +79,35 @@ fun CdmScreen(onNext: () -> Unit) {
                     override fun onAssociationCreated(associationInfo: AssociationInfo) {
                         busy = false
                         done = true
-                        result = "Linked as a companion device."
+                        result = context.getString(R.string.cdm_linked)
                     }
 
                     override fun onFailure(error: CharSequence?) {
                         busy = false
                         TLog.w("Cdm", "association failed: $error")
-                        result = "Could not register as a companion device (${error ?: "unknown"}). You can continue without it."
+                        result = context.getString(R.string.cdm_failed_reason, error ?: context.getString(R.string.cdm_error_unknown))
                     }
                 },
             )
         } catch (e: SecurityException) {
             busy = false
             TLog.w("Cdm", "self-managed association not permitted on this build: ${e.message}")
-            result = "Companion registration is reserved for system apps on this Android build. " +
-                "Tether works without it; Bluetooth-based registration will be offered when calling is set up."
+            result = context.getString(R.string.cdm_unavailable)
         } catch (e: Exception) {
             busy = false
             TLog.w("Cdm", "associate threw", e)
-            result = "Could not register as a companion device. You can continue without it."
+            result = context.getString(R.string.cdm_failed)
         }
     }
 
     StepScaffold(
-        title = "Register $desktopName as a companion",
+        title = stringResource(R.string.cdm_title, desktopName),
         icon = Icons.Filled.Devices,
-        body = if (selfManagedAllowed) {
-            "Android lets apps that manage a companion device run more reliably in the background " +
-                "and lets Tether see one-time codes in notifications. Confirm the system dialog to finish."
-        } else {
-            "Companion registration is reserved for system apps on this Android build, so this step is " +
-                "skipped. Tether still works; Bluetooth-based registration will be offered when calling is set up."
-        },
-        primaryLabel = if (done || !selfManagedAllowed) "Continue" else "Register companion device",
+        body = stringResource(if (selfManagedAllowed) R.string.cdm_body else R.string.cdm_body_unavailable),
+        primaryLabel = stringResource(if (done || !selfManagedAllowed) R.string.common_continue else R.string.cdm_register),
         primaryEnabled = !busy,
         onPrimary = { if (done || !selfManagedAllowed) onNext() else associate() },
-        secondaryLabel = if (done || !selfManagedAllowed) null else "Skip",
+        secondaryLabel = if (done || !selfManagedAllowed) null else stringResource(R.string.cdm_skip),
         onSecondary = if (done || !selfManagedAllowed) null else onNext,
     ) {
         result?.let { Text(it, color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) }

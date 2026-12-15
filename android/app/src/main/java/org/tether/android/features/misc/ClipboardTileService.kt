@@ -15,7 +15,11 @@ class ClipboardTileService : TileService() {
             val connected = runCatching { AppGraph.clipboard.targets().size }.getOrDefault(0)
             tile.state = if (connected > 0) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             tile.label = getString(org.tether.android.R.string.tile_send_clipboard)
-            tile.subtitle = if (connected > 0) "$connected PC${if (connected > 1) "s" else ""}" else "Not connected"
+            tile.subtitle = if (connected > 0) {
+                resources.getQuantityString(org.tether.android.R.plurals.tile_connected, connected, connected)
+            } else {
+                getString(org.tether.android.R.string.tile_not_connected)
+            }
             tile.updateTile()
         }
     }

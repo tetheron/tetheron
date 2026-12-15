@@ -9,9 +9,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import org.tether.android.AppGraph
+import org.tether.android.R
 import org.tether.android.core.TLog
 import org.tether.android.transport.Session
 import org.tether.android.ui.components.DesktopPickerDialog
@@ -34,7 +36,7 @@ class ClipboardSendActivity : ComponentActivity() {
                 val text = pendingText
                 if (text != null && choices.size > 1) {
                     DesktopPickerDialog(
-                        title = "Send clipboard to",
+                        title = stringResource(R.string.clipboard_pick_title),
                         sessions = choices,
                         onPick = { s -> send(text, s) },
                         onDismiss = { finish() },
@@ -61,14 +63,14 @@ class ClipboardSendActivity : ComponentActivity() {
             return
         }
         if (text.isNullOrEmpty()) {
-            toast("Clipboard is empty")
+            toast(getString(R.string.clipboard_empty))
             finish()
             return
         }
         val targets = AppGraph.clipboard.targets()
         when (targets.size) {
             0 -> {
-                toast("No PC connected")
+                toast(getString(R.string.share_no_pc))
                 finish()
             }
             1 -> send(text, targets[0])
@@ -83,7 +85,10 @@ class ClipboardSendActivity : ComponentActivity() {
         lifecycleScope.launch {
             val n = AppGraph.clipboard.sendClipboard(text, target)
             TLog.i("Clipboard", "sent clipboard to ${target.peer?.name}: $n")
-            toast(if (n > 0) "Clipboard sent to ${target.peer?.name ?: "PC"}" else "Nothing sent")
+            toast(
+                if (n > 0) getString(R.string.clipboard_sent, target.peer?.name ?: getString(R.string.common_pc_fallback))
+                else getString(R.string.clipboard_nothing_sent),
+            )
             finish()
         }
     }

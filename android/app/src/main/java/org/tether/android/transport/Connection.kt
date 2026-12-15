@@ -70,6 +70,13 @@ class Connection(
     @Volatile var lastReceivedAt: Long = System.currentTimeMillis(); private set
     @Volatile var lastSeenSeq: Long = 0L; private set
 
+    /**
+     * Largest frame accepted from the peer. Starts at the limit for peers that are not
+     * trusted; the engine / session raise it once the peer's certificate is found in the
+     * trust store or pairing completed (docs/reference/protocol.md "Limits before pairing").
+     */
+    @Volatile var maxFrameBytes: Int = Protocol.MAX_FRAME_UNTRUSTED
+
     val remoteAddress: InetSocketAddress? get() = transport.remoteAddress
     val isClosed: Boolean get() = closed.get() || transport.isClosed
 
@@ -119,7 +126,7 @@ class Connection(
 
     /** Reads one frame; null at clean EOF. Throws on timeout or error. */
     suspend fun receive(): Envelope? = withContext(Dispatchers.IO) {
-        val env = Framing.read(input) ?: return@withContext null
+        val env = Framing.read(input, maxFrameBytes) ?: return@withContext null
         lastReceivedAt = System.currentTimeMillis()
         if (lastSeenSeq != 0L && env.seq != lastSeenSeq + 1) {
             TLog.d(TAG, "seq gap from $peerFingerprint: ${lastSeenSeq + 1} -> ${env.seq}")

@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -48,6 +49,7 @@ import com.google.zxing.MultiFormatReader
 import com.google.zxing.NotFoundException
 import com.google.zxing.PlanarYUVLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import org.tether.android.R
 import org.tether.android.core.TLog
 import org.tether.android.pairing.QrPairing
 import org.tether.android.ui.PlatformChecks
@@ -68,8 +70,8 @@ fun QrScannerScreen(onResult: (QrPairing) -> Unit, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Scan the QR code") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                title = { Text(stringResource(R.string.qr_title)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back)) } },
             )
         },
     ) { padding ->
@@ -81,7 +83,7 @@ fun QrScannerScreen(onResult: (QrPairing) -> Unit, onBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
                 ) {
                     Text(
-                        "On the PC, open Tetheron and choose \"Show pairing QR…\".",
+                        stringResource(R.string.qr_hint),
                         modifier = Modifier.padding(16.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.bodyMedium,
@@ -90,10 +92,10 @@ fun QrScannerScreen(onResult: (QrPairing) -> Unit, onBack: () -> Unit) {
             } else {
                 Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        if (denied) "Camera permission is needed to scan the QR code." else "Requesting camera permission…",
+                        stringResource(if (denied) R.string.qr_camera_needed else R.string.qr_camera_requesting),
                         textAlign = TextAlign.Center,
                     )
-                    if (denied) Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }, modifier = Modifier.padding(top = 16.dp)) { Text("Try again") }
+                    if (denied) Button(onClick = { launcher.launch(Manifest.permission.CAMERA) }, modifier = Modifier.padding(top = 16.dp)) { Text(stringResource(R.string.qr_try_again)) }
                 }
             }
         }

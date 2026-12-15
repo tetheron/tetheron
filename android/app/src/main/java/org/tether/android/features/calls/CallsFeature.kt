@@ -240,7 +240,15 @@ class CallsFeature(
         val number = cmd.number.trim()
         if (!CallMapping.isDialable(number)) return false to "invalid_number"
         val tc = telecom ?: return false to "no_telecom"
-        val handle = subIds.handleFor(cmd.sub_id)
+        // Which SIM: the one asked for, Telecom's default, or an error the desktop can act on
+        // (SimMapping.chooseForDial). Never a silent fallback to another SIM, never a chooser on the phone.
+        val accounts = subIds.callAccounts()
+        val choice = SimMapping.chooseForDial(cmd.sub_id, accounts?.map { it.second }, subIds.hasDefaultCallAccount())
+        val handle = when (choice) {
+            is SimMapping.DialChoice.Account -> accounts?.getOrNull(choice.index)?.first ?: return false to SimMapping.ERROR_UNKNOWN_SIM
+            SimMapping.DialChoice.TelecomDefault -> null
+            is SimMapping.DialChoice.Refuse -> return false to choice.code
+        }
         val extras = Bundle()
         if (handle != null) extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
         val now = SystemClock.elapsedRealtime()

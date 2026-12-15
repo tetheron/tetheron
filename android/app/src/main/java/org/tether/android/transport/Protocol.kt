@@ -22,6 +22,34 @@ object Protocol {
     const val RECONNECT_MIN_MS = 1_000L
     const val RECONNECT_MAX_MS = 60_000L
 
+    /** Announced by a device that does code pairing with commit/reveal (ADR-0020). */
+    const val CAP_PAIR_COMMIT = "pair.commit"
+
+    // Limits before pairing (docs/reference/protocol.md "Limits before pairing", ADR-0020).
+    /** Frame limit once the peer's certificate is trusted. */
+    const val MAX_FRAME_TRUSTED = 4 * 1024 * 1024
+    /** Frame limit while the peer's certificate is not trusted. */
+    const val MAX_FRAME_UNTRUSTED = 64 * 1024
+    /** Whole TLS handshake of an accepted connection (not per read). */
+    const val HANDSHAKE_TIMEOUT_MS = 10_000L
+    /** First frame of an accepted connection, counted from the end of the handshake. */
+    const val FIRST_FRAME_TIMEOUT_MS = 10_000L
+    /** Accepted connections still in the TLS handshake or waiting for their first frame. */
+    const val MAX_PENDING_CONNECTIONS = 32
+    const val MAX_PENDING_PER_ADDRESS = 4
+    /** Accepted sessions past Hello whose peer is not trusted. */
+    const val MAX_UNPAIRED_SESSIONS = 8
+    const val MAX_UNPAIRED_PER_ADDRESS = 2
+    const val PAIR_REQUESTS_PER_WINDOW = 5
+    const val PAIR_REQUEST_WINDOW_MS = 60_000L
+    /** Waiting time after a rejected / timed out / mismatching request: doubles from min to max. */
+    const val PAIR_COOLDOWN_MIN_MS = 30_000L
+    const val PAIR_COOLDOWN_MAX_MS = 600_000L
+    /** A remote address or device id with no request for this long starts from zero again. */
+    const val PAIR_COOLDOWN_FORGET_MS = 3_600_000L
+    /** How long a responder waits for `PairReveal` after its `PairResponse` (nothing is on screen yet). */
+    const val PAIR_REVEAL_TIMEOUT_MS = 10_000L
+
     // Secondary streams (docs/reference/protocol.md "Secondary streams", ADR-0014).
     const val STREAM_ORPHAN_HOLD_MS = 10_000L
     const val STREAMS_PER_PEER = 4
@@ -32,7 +60,7 @@ object Protocol {
 
     /** Capabilities every build announces regardless of permissions (M1 set). */
     val BASE_CAPABILITIES: List<String> = listOf(
-        "battery", "deviceinfo", "notifications", "notifications.reply", "blobs",
+        CAP_PAIR_COMMIT, "battery", "deviceinfo", "notifications", "notifications.reply", "blobs",
     )
 
     /**
@@ -75,6 +103,45 @@ object Protocol {
     const val CALL_LOG_PUSH_INTERVAL_MS = 2_000L
     const val CALL_LOG_MAX_PAGE = 500
 
+    /** Longest peer-supplied device name that is kept (code points). */
+    const val MAX_NAME_CHARS = 64
+
+    /**
+     * A name that came from the network (beacon, mDNS record, QR code, `Hello`) made safe to
+     * show in a list or a notification: control characters, line breaks and the Unicode
+     * direction overrides are dropped, runs of white space become one space, and the
+     * result is cut to [MAX_NAME_CHARS] code points. May return "".
+     */
+    fun cleanName(raw: String?): String {
+        if (raw.isNullOrEmpty()) return ""
+        val out = StringBuilder()
+        var count = 0
+        var pendingSpace = false
+        var i = 0
+        // Never walk more than a bounded prefix of a hostile string.
+        val end = minOf(raw.length, MAX_NAME_CHARS * 16)
+        while (i < end && count < MAX_NAME_CHARS) {
+            val cp = raw.codePointAt(i)
+            i += Character.charCount(cp)
+            val type = Character.getType(cp)
+            when {
+                Character.isWhitespace(cp) || Character.isSpaceChar(cp) -> pendingSpace = out.isNotEmpty()
+                Character.isISOControl(cp) || type == Character.FORMAT.toInt() || type == Character.SURROGATE.toInt() ||
+                    type == Character.PRIVATE_USE.toInt() || type == Character.UNASSIGNED.toInt() -> Unit
+                else -> {
+                    if (pendingSpace && count < MAX_NAME_CHARS - 1) {
+                        out.append(' ')
+                        count++
+                    }
+                    pendingSpace = false
+                    out.appendCodePoint(cp)
+                    count++
+                }
+            }
+        }
+        return out.toString()
+    }
+
     private val REF_ID = Regex("[A-Za-z0-9._-]{1,64}")
 
     /** Peer-supplied request/transfer ids that end up in file names must be plain tokens. */
@@ -84,7 +151,7 @@ object Protocol {
     fun isAllowedUnpaired(env: Envelope): Boolean =
         env.hello != null || env.ping != null || env.pong != null ||
             env.pair_request != null || env.pair_response != null ||
-            env.pair_confirm != null || env.pair_reject != null || env.unpair != null
+            env.pair_reveal != null || env.pair_confirm != null || env.pair_reject != null || env.unpair != null
 
     fun kindLabel(kind: DeviceKind): String = when (kind) {
         DeviceKind.DEVICE_KIND_DESKTOP -> "desktop"

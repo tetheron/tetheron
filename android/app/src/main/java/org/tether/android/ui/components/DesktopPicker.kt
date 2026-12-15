@@ -18,7 +18,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import org.tether.android.R
 import org.tether.android.transport.Session
 
 /** "Send to which PC?" chooser used by the share sheet and the clipboard tile when several desktops are connected. */
@@ -36,12 +38,12 @@ fun DesktopPickerDialog(title: String, sessions: List<Session>, onPick: (Session
                     ) {
                         Icon(Icons.Filled.Computer, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.width(12.dp))
-                        Text(s.peer?.name ?: "PC", style = MaterialTheme.typography.bodyLarge)
+                        Text(s.peer?.name ?: stringResource(R.string.common_pc_fallback), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }

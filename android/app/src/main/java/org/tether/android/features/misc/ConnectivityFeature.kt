@@ -25,7 +25,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.tether.android.R
 import org.tether.android.core.Permissions
+import org.tether.android.features.calls.SimMapping
 import org.tether.android.core.TLog
 import org.tether.android.transport.EngineContext
 import org.tether.android.transport.Feature
@@ -50,7 +52,7 @@ class ConnectivityFeature(private val context: Context, private val scope: Corou
     private val subs = context.getSystemService(SubscriptionManager::class.java)
     private val telephony = context.getSystemService(TelephonyManager::class.java)
 
-    private class SimState(val subId: Int, val tm: TelephonyManager, val callback: TelephonyCallback) {
+    private class SimState(val subId: Int, val slotIndex: Int, val tm: TelephonyManager, val callback: TelephonyCallback) {
         @Volatile var level = 0
         @Volatile var networkType = ""
     }
@@ -107,14 +109,20 @@ class ConnectivityFeature(private val context: Context, private val scope: Corou
         val dataSub = SubscriptionManager.getDefaultDataSubscriptionId()
         // Explicit check (lint-visible): subscription details need READ_PHONE_STATE.
         val phoneState = context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
-        val simList = if (!phoneState) emptyList() else synchronized(sims) { sims.values.toList() }.map { s ->
+        // Both SIMs of a dual-SIM phone (eSIM profiles included), ordered by slot so the list is stable.
+        val simList = if (!phoneState) emptyList() else synchronized(sims) { sims.values.toList() }.sortedBy { it.slotIndex }.map { s ->
+            val info = runCatching { subs.getActiveSubscriptionInfo(s.subId) }.getOrNull()
+            val carrier = runCatching { s.tm.networkOperatorName }.getOrDefault("").orEmpty()
+                .ifBlank { info?.carrierName?.toString().orEmpty() }
             SimInfo(
                 sub_id = s.subId,
-                carrier = runCatching { s.tm.networkOperatorName }.getOrDefault("").orEmpty(),
+                carrier = carrier,
                 network_type = s.networkType,
                 level = s.level,
                 data_active = s.subId == dataSub,
-                display_name = runCatching { subs.getActiveSubscriptionInfo(s.subId)?.displayName?.toString() }.getOrNull().orEmpty(),
+                display_name = SimMapping.displayName(info?.displayName?.toString(), carrier, s.slotIndex) { n ->
+                    context.getString(R.string.sim_slot_label, n)
+                },
             )
         }
         val info = wifiInfo
@@ -187,7 +195,7 @@ class ConnectivityFeature(private val context: Context, private val scope: Corou
                         schedulePush()
                     }
                 }
-                state = SimState(id, tm, cb)
+                state = SimState(id, info.simSlotIndex, tm, cb)
                 state.level = runCatching { tm.signalStrength?.level ?: 0 }.getOrDefault(0).coerceIn(0, 4)
                 state.networkType = runCatching { networkTypeName(tm.dataNetworkType, TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NONE) }.getOrDefault("")
                 try {

@@ -193,8 +193,12 @@ class PhotosFeature(
         val pi = PendingIntent.getActivity(context, requestId.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, NotificationChannels.TRANSFERS)
             .setSmallIcon(R.drawable.ic_stat_tether)
-            .setContentTitle("Confirm deletion")
-            .setContentText("${from ?: "Your PC"} wants to delete $count item${if (count > 1) "s" else ""} from this phone. Tap to confirm.")
+            .setContentTitle(context.getString(R.string.photos_delete_title))
+            .setContentText(
+                context.resources.getQuantityString(
+                    R.plurals.photos_delete_text, count, from ?: context.getString(R.string.common_your_pc_start), count,
+                ),
+            )
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(pi)
             .setAutoCancel(true)
