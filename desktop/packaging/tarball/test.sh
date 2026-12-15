@@ -21,7 +21,9 @@ if [ -z "$tarball" ]; then
     # shellcheck disable=SC2012
     tarball=$(ls -t "$workspace_dir"/target/tarball/tether-*.tar.gz 2>/dev/null | head -n 1)
 fi
-[ -n "$tarball" ] && [ -f "$tarball" ] || fail "no tarball; run desktop/packaging/build-tarball.sh first"
+if [ -z "$tarball" ] || [ ! -f "$tarball" ]; then
+    fail "no tarball; run desktop/packaging/build-tarball.sh first"
+fi
 
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

@@ -389,13 +389,13 @@ repair_stale_entries() {
 remove_file_manager_entries() {
     for file in "$data_home"/nemo/actions/tetheron-send-*.nemo_action \
         "$data_home"/kio/servicemenus/tetheron-send-*.desktop; do
-        [ -f "$file" ] && [ ! -L "$file" ] || continue
+        if [ ! -f "$file" ] || [ -L "$file" ]; then continue; fi
         if [ "$(head -n 1 -- "$file" 2>/dev/null)" = "$FM_MARKER" ]; then
             rm -f -- "$file"
         fi
     done
     for file in "$data_home"/nautilus/scripts/*; do
-        [ -f "$file" ] && [ ! -L "$file" ] || continue
+        if [ ! -f "$file" ] || [ -L "$file" ]; then continue; fi
         # The 56 bytes of "#!/bin/sh", a line break and the marker.
         if [ "$(head -c 56 -- "$file" 2>/dev/null | tr -d '\000')" = "#!/bin/sh
 $FM_MARKER" ]; then
