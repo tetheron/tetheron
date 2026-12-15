@@ -352,7 +352,7 @@ pub async fn run_setup(launcher: &[String], script: &Path, action: &str) -> Resu
         }
         let path = script.display();
         return Err(gettext_f(
-            "The set-up script {path} is not installed",
+            "The set-up script {path} is not installed. It comes with the Tetheron package, version 0.5.0 or newer; install or update the package and try again.",
             &[("path", &path)],
         ));
     }

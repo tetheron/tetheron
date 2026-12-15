@@ -123,12 +123,28 @@ impl FilesView {
 
         imp.list.add_css_class("boxed-list");
         imp.list.set_selection_mode(gtk::SelectionMode::None);
-        let placeholder = adw::StatusPage::builder()
-            .icon_name("folder-symbolic")
-            .title(gettext("No transfers yet"))
-            .description(gettext("Drop files anywhere on this device's page, use “Send files…”, or share something to Tether from the phone."))
-            .build();
-        placeholder.add_css_class("compact");
+        // Not an AdwStatusPage: it scrolls its content, so as a list
+        // placeholder it has almost no natural height and gets clipped.
+        let placeholder = gtk::Box::new(gtk::Orientation::Vertical, 8);
+        placeholder.set_margin_top(36);
+        placeholder.set_margin_bottom(36);
+        placeholder.set_margin_start(24);
+        placeholder.set_margin_end(24);
+        placeholder.set_valign(gtk::Align::Center);
+        let icon = gtk::Image::from_icon_name("folder-symbolic");
+        icon.set_pixel_size(64);
+        icon.add_css_class("dim-label");
+        placeholder.append(&icon);
+        let title = gtk::Label::new(Some(&gettext("No transfers yet")));
+        title.add_css_class("title-2");
+        title.set_wrap(true);
+        title.set_justify(gtk::Justification::Center);
+        placeholder.append(&title);
+        let description = gtk::Label::new(Some(&gettext("Drop files anywhere on this device's page, use “Send files…”, or share something to Tetheron from the phone.")));
+        description.add_css_class("dim-label");
+        description.set_wrap(true);
+        description.set_justify(gtk::Justification::Center);
+        placeholder.append(&description);
         imp.list.set_placeholder(Some(&placeholder));
         root.append(&imp.list);
 

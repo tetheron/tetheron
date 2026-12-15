@@ -3328,7 +3328,7 @@ msgid "No transfers yet"
 msgstr ""
 
 #: crates/tether-gtk/src/widgets/files_view.rs
-msgid "Drop files anywhere on this device's page, use “Send files…”, or share something to Tether from the phone."
+msgid "Drop files anywhere on this device's page, use “Send files…”, or share something to Tetheron from the phone."
 msgstr ""
 
 #. Translators: {device} is the name of the phone, {folder} a folder on this computer.
@@ -4694,7 +4694,7 @@ msgstr ""
 
 #: crates/tetherd/src/webcam_setup.rs
 #, python-brace-format
-msgid "The set-up script {path} is not installed"
+msgid "The set-up script {path} is not installed. It comes with the Tetheron package, version 0.5.0 or newer; install or update the package and try again."
 msgstr ""
 
 #. Translators: {program} is the name of a command (pkexec, systemd-run).
