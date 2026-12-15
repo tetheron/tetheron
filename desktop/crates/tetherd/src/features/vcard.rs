@@ -4,6 +4,7 @@
 //! `PHOTO;ENCODING=b;TYPE=JPEG`, `X-TETHER-STARRED`.
 
 use base64::Engine;
+use tether_i18n::gettext;
 
 /// Parsed contact card.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -46,7 +47,8 @@ impl ParsedVcard {
         if let Some((_, e)) = self.emails.first() {
             return e.clone();
         }
-        "Unknown".to_string()
+        // Translators: name of a contact that has no name, number or e-mail address.
+        gettext("Unknown")
     }
 }
 

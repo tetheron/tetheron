@@ -12,6 +12,7 @@ use tracing::{debug, info, warn};
 
 use super::{device_signal, lock, DeviceState, Features};
 use crate::dbus::dicts::{put, Dict};
+use crate::dbus::short_id;
 
 /// Icon requests in flight at once.
 const ICON_BATCH: usize = 8;
@@ -149,7 +150,7 @@ impl Features {
                 }
                 Err(e) => {
                     // Not connected or no `blobs`: keep the rest for the next list.
-                    debug!("app icon {}: {e}", &next[..next.len().min(8)]);
+                    debug!("app icon {}: {e}", short_id(&next));
                     lock(&dev.apps).queue.clear();
                     return;
                 }

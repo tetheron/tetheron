@@ -37,6 +37,12 @@ pub struct PlayerState {
 }
 
 impl PlayerState {
+    /// Current position in microseconds as MPRIS wants it (the phone's
+    /// number can be anything: no overflow).
+    pub fn position_us(&self) -> i64 {
+        i64::try_from(self.position_ms().saturating_mul(1000)).unwrap_or(i64::MAX)
+    }
+
     /// Current position in milliseconds, extrapolated while playing.
     pub fn position_ms(&self) -> u64 {
         let Some(s) = &self.session else { return 0 };
@@ -200,7 +206,8 @@ impl PlayerIface {
     }
     /// Offset in microseconds relative to the current position.
     fn seek(&self, offset: i64) {
-        let pos = self.shared.lock().position_ms() as i64 + offset / 1000;
+        let now = i64::try_from(self.shared.lock().position_ms()).unwrap_or(i64::MAX);
+        let pos = now.saturating_add(offset / 1000);
         self.command(pb::MediaAction::Seek, pos.max(0) as u64);
     }
     fn set_position(&self, track_id: ObjectPath<'_>, position: i64) {
@@ -265,7 +272,7 @@ impl PlayerIface {
     }
     #[zbus(property)]
     fn position(&self) -> i64 {
-        (self.shared.lock().position_ms() * 1000) as i64
+        self.shared.lock().position_us()
     }
     #[zbus(property)]
     fn minimum_rate(&self) -> f64 {
@@ -395,8 +402,10 @@ impl MprisManager {
                 match built {
                     Ok(conn) => {
                         info!("MPRIS player {name} exported");
-                        players.insert(device_id.to_string(), Player { conn, shared });
-                        players.get(device_id).expect("player was just inserted")
+                        players
+                            .entry(device_id.to_string())
+                            .insert_entry(Player { conn, shared })
+                            .into_mut()
                     }
                     Err(e) => {
                         warn!("cannot export MPRIS player {name}: {e}");
@@ -456,7 +465,7 @@ impl MprisManager {
                 let _ = g.volume_changed(em).await;
             }
             if seeked {
-                let pos = (player.shared.lock().position_ms() * 1000) as i64;
+                let pos = player.shared.lock().position_us();
                 let _ = PlayerIface::seeked(em, pos).await;
             }
         }

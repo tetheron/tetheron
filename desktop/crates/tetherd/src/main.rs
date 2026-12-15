@@ -3,6 +3,7 @@
 //! `org.tether.Daemon` on the session bus. See README.md for usage.
 
 #![forbid(unsafe_code)]
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
 mod adb;
 mod battery;
@@ -15,6 +16,7 @@ mod features;
 mod media_pause;
 mod mpris;
 mod notify;
+mod notify_group;
 mod phone_audio;
 mod pipewire;
 mod ringtone;
@@ -35,8 +37,20 @@ use config::ConfigStore;
 use dbus::{Bridge, Registry, BUS_NAME, DAEMON_PATH};
 use features::{FeatureCtx, Features};
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
+fn main() -> anyhow::Result<()> {
+    // The language of the text shown to the user (notifications, D-Bus error
+    // messages), from the environment of the user's systemd manager. Before
+    // the runtime starts its threads: see `tether_i18n::init`.
+    let locale_dir = tether_i18n::init(tether_i18n::Scope::Messages);
+    // What `#[tokio::main]` expands to.
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .context("starting the tokio runtime")?
+        .block_on(run(locale_dir))
+}
+
+async fn run(locale_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
@@ -48,6 +62,7 @@ async fn main() -> anyhow::Result<()> {
         println!("tetherd {}", env!("CARGO_PKG_VERSION"));
         return Ok(());
     }
+    tracing::debug!(?locale_dir, "translations");
 
     let paths = Paths::from_env();
     let config = Arc::new(ConfigStore::load(&paths.config_file()).context("loading config")?);

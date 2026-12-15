@@ -10,6 +10,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use tether_i18n::{gettext, gettext_f};
 use tether_proto::v1::{self as pb};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info};
@@ -58,7 +59,7 @@ fn want(
     in_call: bool,
 ) -> Want {
     if !supported {
-        return Want::Stop("unsupported", phone_audio::UNSUPPORTED_DETAIL.to_string());
+        return Want::Stop("unsupported", phone_audio::unsupported_detail());
     }
     if !switched_on {
         return Want::Stop("off", String::new());
@@ -66,12 +67,12 @@ fn want(
     let Some(abilities) = helper_abilities else {
         return Want::Stop(
             "off",
-            "Waiting for the enhanced tier (the phone's helper is not running)".into(),
+            gettext("Waiting for the enhanced tier (the phone's helper is not running)"),
         );
     };
     match phone_audio::choose_source(configured_source, abilities) {
         Err(detail) => Want::Stop("unsupported", detail),
-        Ok(_) if in_call => Want::Stop("off", "Paused while a call is in progress".into()),
+        Ok(_) if in_call => Want::Stop("off", gettext("Paused while a call is in progress")),
         Ok(source) => Want::Run(source),
     }
 }
@@ -102,7 +103,7 @@ impl Features {
         if phone_audio::SUPPORTED {
             ("off", String::new())
         } else {
-            ("unsupported", phone_audio::UNSUPPORTED_DETAIL.to_string())
+            ("unsupported", phone_audio::unsupported_detail())
         }
     }
 
@@ -208,11 +209,11 @@ impl Features {
             Ok(v) => v,
             Err(e) => {
                 drop(_g);
-                self.phone_audio_failed(
-                    dev,
-                    &format!("The phone could not start the capture: {e}"),
-                )
-                .await;
+                let detail = gettext_f(
+                    "The phone could not start the capture: {error}",
+                    &[("error", &e)],
+                );
+                self.phone_audio_failed(dev, &detail).await;
                 return;
             }
         };
@@ -282,7 +283,7 @@ impl Features {
             if let Some(s) = ours {
                 s.helper.stop_audio(&s.id);
                 let detail = match result {
-                    Ok(()) => "The phone closed the audio stream".to_string(),
+                    Ok(()) => gettext("The phone closed the audio stream"),
                     Err(e) => e,
                 };
                 me.phone_audio_failed(&dev, &detail).await;
@@ -335,8 +336,12 @@ impl Features {
             // The helper's restart brings the capture back.
             refresh_boxed(self.clone(), dev.clone()).await;
         } else {
-            self.phone_audio_failed(dev, &format!("The phone stopped the capture ({reason})"))
-                .await;
+            // Translators: {reason} is a short code from the phone, such as capture_error.
+            let detail = gettext_f(
+                "The phone stopped the capture ({reason})",
+                &[("reason", &reason)],
+            );
+            self.phone_audio_failed(dev, &detail).await;
         }
     }
 }

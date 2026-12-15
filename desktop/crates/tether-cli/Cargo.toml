@@ -1,4 +1,5 @@
 [package]
+publish = false
 name = "tether-cli"
 description = "Command-line client for the Tetheron daemon"
 version.workspace = true

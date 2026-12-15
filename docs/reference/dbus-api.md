@@ -67,7 +67,54 @@ Signals
 - `NotificationPosted(a{sv} notification)`
 - `NotificationRemoved(s key)`
 - `ReplyRequested(s key)` — the user clicked a reply action on a desktop notification; the GTK app should open its reply box for that key. For the daemon's own *message* notifications (M2) `key` is `thread:<thread_id>` and the app should open that conversation's composer instead.
-- `PairingFinished(b success, s reason)`
+- `PairingFinished(b success, s reason)` — `reason` is empty on success and otherwise the core's reason, passed on unchanged: `user`, `timeout`, `mismatch`, `busy`, `disconnected`, `upgrade` (the other device is too old for pairing by code: update it or pair by QR code), `rate` (too many attempts: wait). Clients show their own text for the ones they know and the raw string otherwise.
+
+### Desktop notifications of the daemon
+
+These rules are about what the daemon shows on the desktop notification
+server. `GetNotifications`, `NotificationPosted` and `NotificationRemoved`
+are not affected by any of them: they stay one entry per phone notification.
+
+- **App name.** The summary is `<App> · <Title>`. It is the app alone when
+  the title is empty, and the title alone when the title equals or starts
+  with the app's name. A conversation with a `conversation_title` (a group
+  chat) shows `<App> · <conversation title>` and its body starts with the
+  sender (`Alice: …`). An app that sent no name gets a label made from its
+  package (`com.instagram.android` → `Instagram`). When more than one phone
+  is paired, the phone's name is the last line of the body. The `app_name`
+  argument of the notification is `Tetheron`; `desktop-entry` stays
+  `org.tether.Tether`.
+- **Groups** (`GroupNotificationsByApp`, default on). Notifications of one
+  app from one phone share one desktop notification while it exists: the
+  second one replaces the first with `<App> · 2 notifications` and a body
+  that lists the newest four as `Title: text`, then `+N more`. Notifications
+  that carry an Android group of the app's own (`…|g:<name>` in the group
+  key) only join others of that group. Conversations (MessagingStyle, inline
+  reply) are never merged, and different apps or phones never share a group.
+  - Actions, "Open on phone" and `ReplyRequested` act on the newest member.
+    A group has no inline reply field; a reply action emits
+    `ReplyRequested(key of the newest)`.
+  - Dismissing the group on the desktop dismisses **all** its members on
+    the phone (one `NotificationDismiss` each), as swiping a bundle does on
+    Android. A group that expires or is closed by the server dismisses
+    nothing.
+  - When the phone removes a member the group is refreshed without sound
+    and with low urgency; with one member left it shows that notification
+    again, with none it is closed.
+- **No second alert.** The phone sends all its notifications again on every
+  connect. The daemon shows a notification only when its content differs
+  from what it last showed for that key (`title`, `text`, `big_text`,
+  `sub_text`, `when_ms`, messages, action titles). During the first 10 s
+  of a session a notification that is not marked `update` and was never
+  shown is skipped when its `when_ms` lies before the connect (first
+  session after the daemon started), or more than 2 minutes before it
+  (later sessions: what arrived while the link was down still alerts).
+  `when_ms` is set by apps, so this is a heuristic for the desktop pop-up
+  only. Ten seconds after a connect, desktop notifications of ones the
+  phone no longer has are closed.
+- A notification the phone marks `silent` is shown with low urgency and
+  without sound. Text from the phone is escaped when the server announces
+  `body-markup`.
 
 ### Notification dict (`a{sv}`)
 
@@ -118,6 +165,7 @@ Properties
 | `AutoAcceptFiles` | `b` | read/write | accept `FileOffer`s from paired devices without asking (default true) |
 | `ClipboardSync` | `s` | read/write | `off` / `to_phone` / `from_phone` / `both` (default `both`) |
 | `MessageNotifications` | `b` | read/write | post a desktop notification for new incoming messages (default true) |
+| `GroupNotificationsByApp` | `b` | read/write | show the notifications of one phone app as one desktop notification (default true); see "Desktop notifications of the daemon" |
 
 Signals
 - `FileOffered(o device, s transfer_id, a(sts) files)` — only when `AutoAcceptFiles` is false; `files` = `(name, size, mime)`.
@@ -154,7 +202,9 @@ Signals
 - `MessageSendResult(s request_id, b ok, s error, s message_id)`
 - `AttachmentReady(s part_id, s path)` — `path` empty on failure.
 
-Conversation dict: `thread_id s`, `addresses as`, `display_name s` (contact names joined, falls back to numbers), `snippet s`, `date_ms t`, `unread_count u` (desktop-local), `message_count u`, `archived b`, `photo_path s` (first contact's photo or `""`).
+Conversation dict: `thread_id s`, `addresses as`, `display_name s` (contact names joined, falls back to numbers), `snippet s`, `date_ms t`, `unread_count u` (desktop-local), `message_count u`, `archived b`, `photo_path s` (first contact's photo or `""`), `sub_id i` (the SIM a reply goes out on by default, `-1` = the phone's default).
+
+SIM of a message: `SendMessage` with a negative `sub_id` uses the SIM of the newest message in the thread of these recipients that names one, as long as that SIM is still in `Sims` (or `Sims` is empty); otherwise it sends `-1` and the phone uses its default SIM. Only a negative value means "default": `0` is a real subscription id.
 
 Message dict: `id s`, `thread_id s`, `addresses as`, `body s`, `date_ms t`, `type s` (`inbox|sent|draft|outbox|failed|queued`), `read b` (desktop-local), `sub_id i`, `mms b`, `subject s`, `attachments aa{sv}` (`part_id s`, `mime s`, `size t`, `name s`, `width u`, `height u`, `path s` cached file or `""`), `sender_name s` (resolved contact or `""`), `pending b` (sent from this desktop, no result yet).
 
@@ -233,7 +283,10 @@ Transfer dict: `transfer_id s`, `direction s` (`in|out`), `files aa{sv}` (`name 
 Methods
 - `GetMediaItems(s kind, u limit, t before_ms, s album) -> (aa{sv}, b more)` — `kind` ∈ `all|image|video|screenshot`; served from the daemon's index, which it fills from the phone on demand (first call triggers a `MediaQuery`, result arrives via `MediaItemsChanged`). `before_ms` is inclusive (as on the wire, so items sharing a boundary timestamp are never skipped): when paging with the last item's `date_ms`, the next page starts with that item again and clients de-duplicate by `id`.
 - `RequestThumbnail(s id, u max_px) -> (s path)` — cached path or `""` + later `ThumbnailReady`.
-- `FetchMedia(s id) -> (s request_id)` — downloads the original into the daemon cache; `MediaFetched` carries the path. Clients copy it where the user wants (drag-out, Save as).
+- `FetchMedia(s id) -> (s request_id)` — downloads the original into the daemon cache; `MediaFetched` carries the path. For one item the user wants to look at or drag out. An item that is already in the cache is answered from it. For saving use `SaveMedia`.
+- `SaveMedia(as ids, s directory) -> (s job)` — writes the originals into `directory` (absolute path; created when missing). Returns at once; `MediaSaveProgress`, `MediaSaveItem` and `MediaSaveFinished` follow. At most 10 000 ids per call and 4 running jobs per device. Fails at once when the phone is not connected.
+- `CancelMediaSave(s job)` — stops a running job. Files already written stay; items in flight are dropped.
+- `GetMediaSave(s job) -> (a{sv})` — progress of a running job or the result of a finished one (the last 8 finished jobs per device are kept until the daemon stops); empty dict for an unknown job. Keys: `job s`, `directory s` (resolved), `state s` (`running|done|cancelled`), `total u`, `done u` (files written), `failed u`, `bytes_done t`, `bytes_total t`, `current s` (name of an item in flight), `saved a(ss)` (`(id, path)`), `errors a(ss)` (`(id, reason)`).
 - `DeleteMedia(as ids) -> (s request_id)`
 - `GetAlbums() -> (as)`
 
@@ -241,9 +294,22 @@ Signals
 - `MediaItemsChanged()` — index refreshed; clients re-query.
 - `ThumbnailReady(s id, s path)`
 - `MediaFetched(s request_id, s id, s path)` — `path` empty on failure.
+- `MediaFetchFailed(s request_id, s id, s error)` — the reason, emitted right before the `MediaFetched` with the empty path.
+- `MediaSaveProgress(s job, u done, u total, u failed, t bytes_done, t bytes_total)` — at most 5 per second per job, and once more when it ends. `done` counts files written, `failed` items given up; cancelled items count as neither.
+- `MediaSaveItem(s job, s id, s path, s error)` — one item ended: `path` of the file and an empty `error`, or an empty `path` and the reason.
+- `MediaSaveFinished(s job, s state, u saved, u failed)` — `state` ∈ `done|cancelled`.
 - `MediaDeleted(s request_id, as deleted, as failed, b needs_confirmation)`
 
 Media item dict: `id s`, `name s`, `mime s`, `date_ms t`, `size t`, `width u`, `height u`, `duration_ms t`, `album s`, `kind s`, `orientation u`, `thumb_path s` (cached or `""`).
+
+How originals are fetched and saved:
+
+- **Bounded.** At most 3 originals are requested from a phone at a time, for `FetchMedia` and all save jobs together (the protocol allows 4 streams per peer; one stays free for a file transfer or an attachment). Further requests wait in the daemon in the order they were made, so 200 `FetchMedia` calls or a job of 500 items do not flood the phone.
+- **Time-out.** A fetch that receives nothing for 60 s is cancelled on both sides and reported as failed. A `TransferCancel` from the phone (item gone, no permission) fails the item at once with the phone's reason.
+- **Disconnect.** Items in flight fail with `the phone disconnected`, the remaining ones with `the phone is not connected`; the job ends as `done` with those failures listed, and the ids in `errors` can be passed to a new `SaveMedia`.
+- **File names** come from the phone and are reduced to a base name: no path separators, no `..`, no leading dot, no control characters, at most 200 bytes with the extension kept. An item without a name is called `<id>.<extension of its mime type>`.
+- **Never overwrites.** The bytes go to a hidden temporary file in the target directory (`.<job>-<n>.tetheron-part…`) and are moved to the final name when complete. If `name.jpg` exists the file becomes `name (2).jpg`, `name (3).jpg`, …; the final name is created exclusively, so a file that appears meanwhile is not replaced either. The file's modification time is set to the item's `date_ms`.
+- **Cache.** Originals fetched with `FetchMedia` live in `$XDG_CACHE_HOME/tether/devices/<id>/media/` and are removed 7 days after they were fetched (checked when the phone connects). `SaveMedia` does not use the cache.
 
 ### Files (M2)
 
@@ -480,7 +546,7 @@ Properties
 
 Methods
 - `AnswerCall(s call_id)`, `RejectCall(s call_id)`, `HangUpCall(s call_id)`, `SilenceCall(s call_id)`
-- `Dial(s number, i sub_id) -> (s request_id)`
+- `Dial(s number, i sub_id) -> (s request_id)` — a negative `sub_id` lets the phone use its default SIM for calls (`0` is a real subscription id). Errors: `org.tether.Error.UnknownSim` when `sub_id` is not negative and not one of `Sims`; `org.tether.Error.ChooseSim` when the phone has said (in this session) that it has several SIMs and no default for calls, `sub_id` is negative and the call log has no earlier call with this number on a SIM the phone still has (if it has, that SIM is used); `org.freedesktop.DBus.Error.Failed` for everything else.
 - `SetCallMuted(s call_id, b muted)`
 - `SetCallAudio(s call_id, s target)` — `target` ∈ `pc|phone|speaker`; `pc` asks the phone to route to this PC over Bluetooth; `phone` and `speaker` route back to the phone (see "`SetCallAudio`" below).
 - `GetCallLog(t before_ms, u limit) -> (aa{sv})` — newest first; `before_ms = 0` = newest.
@@ -490,7 +556,7 @@ Methods
 
 Signals
 - `CallStateChanged(aa{sv} calls)` — also reflected in `Calls` via PropertiesChanged.
-- `CallCommandFailed(s request_id, s error)`
+- `CallCommandFailed(s request_id, s error)` — for a `Dial`, `error` is exactly `choose_sim` (no SIM given, several SIMs, no default for calls: ask the user and call `Dial` again with a `sub_id`) or `unknown_sim` (the phone has no call-capable SIM with that id); other errors are readable text.
 - `IncomingCall(a{sv} call)` — emitted once per ringing call (the GTK app shows its banner).
 - `CallLogChanged()`
 - `BluetoothPairing(s stage, s detail)` — `stage` ∈ `powering|discovering|pairing|confirm|connecting|done|failed`; at `confirm`, `detail` is the 6-digit passkey to compare.

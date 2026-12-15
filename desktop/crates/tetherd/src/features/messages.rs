@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use tether_core::proto::v1::StreamPurpose;
 use tether_core::streams::sanitize_name;
 use tether_core::{ExpectedStream, OutgoingStream, StreamSource};
+use tether_i18n::gettext;
 use tether_proto::v1::{self as pb};
 use tracing::{debug, info, warn};
 
@@ -346,7 +347,8 @@ impl Features {
                         }
                     };
                     let snippet = if row.body.trim().is_empty() && !row.attachments.is_empty() {
-                        "Attachment".to_string()
+                        // Translators: text of the notification of a new message that has only a picture or a file.
+                        gettext("Attachment")
                     } else {
                         row.body.chars().take(300).collect()
                     };
@@ -379,6 +381,14 @@ impl Features {
             .find(|(_, a)| same_addresses(a, addresses))
             .map(|(t, _)| t)
             .unwrap_or_default()
+    }
+
+    /// The SIM a message to this thread goes out on when the caller names
+    /// none: the one its newest message used, as long as the phone still
+    /// has it; else -1 (the phone's default SIM).
+    pub fn thread_default_sim(&self, dev: &DeviceState, thread_id: &str) -> i32 {
+        let remembered = dev.db().thread_sim(thread_id).ok().flatten();
+        super::misc::usable_sim(remembered, &lock(&dev.misc).connectivity)
     }
 
     /// `SendMessage` plus one `ATTACHMENT` stream per file. Returns the request id.
@@ -428,6 +438,12 @@ impl Features {
         }
         let request_id = uuid::Uuid::new_v4().to_string();
         let thread_id = self.thread_for_addresses(dev, &addresses);
+        // A reply stays on the SIM of the conversation.
+        let sub_id = if sub_id < 0 {
+            self.thread_default_sim(dev, &thread_id)
+        } else {
+            sub_id
+        };
         let now = tether_core::now_ms();
         let placeholder = dev
             .db()
@@ -662,14 +678,20 @@ impl Features {
     /// Conversation dicts, newest first.
     pub fn conversations(&self, dev: &DeviceState, limit: u32, offset: u32) -> Vec<Dict> {
         let threads = dev.db().threads(limit, offset).unwrap_or_default();
+        let sims: Vec<i32> = threads
+            .iter()
+            .map(|t| self.thread_default_sim(dev, &t.thread_id))
+            .collect();
         let idx = lock(&dev.contacts);
         threads
             .iter()
-            .map(|t| {
+            .zip(sims)
+            .map(|(t, sim)| {
                 conversation_dict(
                     t,
                     &idx.names_for(&t.addresses),
                     &idx.photo_for(&t.addresses),
+                    sim,
                 )
             })
             .collect()

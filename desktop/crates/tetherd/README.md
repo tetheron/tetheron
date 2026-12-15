@@ -94,6 +94,7 @@ download_dir = ""                # empty = ~/Downloads/Tether
 auto_accept_files = true
 clipboard_sync = "both"          # off | to_phone | from_phone | both
 message_notifications = true
+group_notifications_by_app = true
 call_audio_on_pc = true          # ask the phone to use this PC for calls
 call_echo_cancel = true          # echo canceller while a call uses the PC's speakers and mic
 call_ringtone = true

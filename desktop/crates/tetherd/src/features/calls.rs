@@ -8,6 +8,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use tether_i18n::{gettext, gettext_f};
 use tether_proto::v1::{self as pb};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
@@ -17,6 +18,7 @@ use super::{device_props_changed, device_signal, lock, DeviceState, Features};
 use crate::bluetooth::PeerBt;
 use crate::call_tracker::{CallTracker, DesktopCallMode, Transition};
 use crate::dbus::dicts::{call_dict, Dict};
+use crate::dbus::short_id;
 use crate::media_pause::{self, PauseBook};
 use crate::notify::CallNotifAction;
 use crate::ringtone::Ringtone;
@@ -89,6 +91,9 @@ pub struct CallsState {
     pub links_reported: bool,
     /// The once-a-second audio check is running.
     pub audio_watch: bool,
+    /// The phone answered a `DIAL` without a SIM with "choose a SIM": it
+    /// has several and no default for calls.
+    pub sim_required: bool,
     /// `ROUTE` commands sent for the user: request id → target.
     route_requests: HashMap<String, pb::AudioRoute>,
     /// The phone's `BtIdentity`.
@@ -115,6 +120,66 @@ pub fn audio_target(s: &str) -> Option<pb::AudioRoute> {
         "speaker" => pb::AudioRoute::Speaker,
         _ => return None,
     })
+}
+
+/// `CallCommandFailed.error` of a `DIAL` without a SIM on a phone with
+/// several SIMs and no default for calls (protocol: `choose_sim`).
+pub const CHOOSE_SIM: &str = "choose_sim";
+/// `CallCommandFailed.error` of a `DIAL` whose SIM the phone does not have.
+pub const UNKNOWN_SIM: &str = "unknown_sim";
+
+/// Why `Dial` did not send a command.
+#[derive(Debug)]
+pub enum DialError {
+    /// The phone has no default SIM for calls and none was given
+    /// (`org.tether.Error.ChooseSim`).
+    ChooseSim(String),
+    /// The phone has no SIM with the given id (`org.tether.Error.UnknownSim`).
+    UnknownSim(String),
+    /// Anything else.
+    Failed(String),
+}
+
+impl DialError {
+    /// The text of the error.
+    pub fn message(&self) -> &str {
+        match self {
+            DialError::ChooseSim(m) | DialError::UnknownSim(m) | DialError::Failed(m) => m,
+        }
+    }
+}
+
+/// First word of a `CallCommandResult.error` (`error:` prefix dropped).
+fn error_token(error: &str) -> String {
+    let e = error.trim().to_ascii_lowercase();
+    let e = e.strip_prefix("error:").unwrap_or(&e).trim();
+    e.split(|c: char| c == ':' || c.is_whitespace())
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+impl From<anyhow::Error> for DialError {
+    fn from(e: anyhow::Error) -> Self {
+        DialError::Failed(format!("{e:#}"))
+    }
+}
+
+/// Whether the phone's answer to a `DIAL` means "say which SIM".
+pub fn is_choose_sim(error: &str) -> bool {
+    error_token(error) == CHOOSE_SIM
+}
+
+/// Whether the phone's answer to a `DIAL` means "no such SIM".
+pub fn is_unknown_sim(error: &str) -> bool {
+    error_token(error) == UNKNOWN_SIM
+}
+
+/// SIM of the newest call-log entry with `number` that names one.
+fn last_call_sim(log: &[pb::CallLogEntry], number: &str) -> Option<i32> {
+    log.iter()
+        .find(|e| e.sub_id >= 0 && super::contacts::phones_match(&e.number, number))
+        .map(|e| e.sub_id)
 }
 
 fn action_name(a: pb::CallAction) -> &'static str {
@@ -145,7 +210,8 @@ impl Features {
         } else if !c.number.trim().is_empty() {
             c.number.clone()
         } else {
-            "Private number".to_string()
+            // Translators: shown in place of the caller's name when the number is withheld.
+            gettext("Private number")
         };
         let mut photo = String::new();
         if !c.photo_hash.is_empty() {
@@ -205,10 +271,7 @@ impl Features {
                             .insert(c.photo_hash.clone(), p.to_string_lossy().into_owned());
                     }
                     Ok(None) => {}
-                    Err(e) => debug!(
-                        "contact photo {}: {e}",
-                        &c.photo_hash[..8.min(c.photo_hash.len())]
-                    ),
+                    Err(e) => debug!("contact photo {}: {e}", short_id(&c.photo_hash)),
                 }
             }
         }
@@ -278,7 +341,8 @@ impl Features {
             .core
             .device(&dev.id)
             .map(|d| d.name)
-            .unwrap_or_else(|| "phone".into());
+            // Translators: stands in for the name of a phone when it is not known, as in "on phone".
+            .unwrap_or_else(|| gettext("phone"));
         for t in transitions {
             match t {
                 Transition::Incoming(c) => {
@@ -293,9 +357,14 @@ impl Features {
                     if notify {
                         if let Some(m) = &self.ctx.mirror {
                             let detail = if name != c.number && !c.number.is_empty() {
-                                format!("{} · on {phone_name}", c.number)
+                                // Translators: text of the notification of an incoming call: {number} is the caller's phone number, {device} the name of the phone that rings.
+                                gettext_f(
+                                    "{number} · on {device}",
+                                    &[("number", &c.number), ("device", &phone_name)],
+                                )
                             } else {
-                                format!("on {phone_name}")
+                                // Translators: text of the notification of an incoming call: {device} is the name of the phone that rings.
+                                gettext_f("on {device}", &[("device", &phone_name)])
                             };
                             m.post_incoming_call(&dev.id, &c.id, &name, &detail, &photo)
                                 .await;
@@ -388,7 +457,13 @@ impl Features {
                     p.started.elapsed().as_millis()
                 );
                 if !r.ok {
-                    let err = if r.error.is_empty() {
+                    let err = if p.action == "dial" && is_choose_sim(&r.error) {
+                        // From now on `Dial` without a SIM asks at once.
+                        lock(&dev.calls).sim_required = true;
+                        CHOOSE_SIM.to_string()
+                    } else if p.action == "dial" && is_unknown_sim(&r.error) {
+                        UNKNOWN_SIM.to_string()
+                    } else if r.error.is_empty() {
                         format!("{} failed on the phone", p.action)
                     } else {
                         r.error.clone()
@@ -527,24 +602,49 @@ impl Features {
         Ok(rid)
     }
 
-    /// `Dial`.
+    /// `Dial`. Without a SIM (`sub_id < 0`) the phone uses its default
+    /// one; a phone that said it has none gets the SIM of the last call
+    /// with this number, and otherwise the caller is asked to choose.
     pub fn dial(
         &self,
         dev: &Arc<DeviceState>,
         number: &str,
         sub_id: i32,
-    ) -> anyhow::Result<String> {
+    ) -> Result<String, DialError> {
         let number = number.trim();
         if number.is_empty() {
-            anyhow::bail!("empty number");
+            return Err(DialError::Failed("empty number".into()));
         }
         if !number
             .chars()
             .all(|c| c.is_ascii_digit() || "+*#,;()- .pwPW".contains(c))
         {
-            anyhow::bail!("not a phone number: {number:?}");
+            return Err(DialError::Failed(format!("not a phone number: {number:?}")));
         }
-        self.send_call_command(
+        // Only a negative id means "the default": 0 is a real SIM.
+        let mut sub_id = sub_id.max(-1);
+        if sub_id >= 0 {
+            let known = lock(&dev.misc)
+                .connectivity
+                .as_ref()
+                .map(|c| c.sims.iter().map(|s| s.sub_id).collect::<Vec<_>>())
+                .unwrap_or_default();
+            if !known.is_empty() && !known.contains(&sub_id) {
+                return Err(DialError::UnknownSim(format!(
+                    "{UNKNOWN_SIM}: the phone has no SIM {sub_id} (see Sims)"
+                )));
+            }
+        } else if lock(&dev.calls).sim_required {
+            let log = dev.db().call_log(0, 500).unwrap_or_default();
+            sub_id =
+                super::misc::usable_sim(last_call_sim(&log, number), &lock(&dev.misc).connectivity);
+            if sub_id < 0 {
+                return Err(DialError::ChooseSim(format!(
+                    "{CHOOSE_SIM}: the phone has no default SIM for calls; choose one (see Sims)"
+                )));
+            }
+        }
+        Ok(self.send_call_command(
             dev,
             pb::CallCommand {
                 action: pb::CallAction::Dial as i32,
@@ -552,7 +652,7 @@ impl Features {
                 sub_id,
                 ..Default::default()
             },
-        )
+        )?)
     }
 
     /// `SetCallMuted`.
@@ -630,7 +730,10 @@ impl Features {
                     ),
                     CallNotifAction::CallBack { device_id, number } => (
                         device_id.clone(),
-                        me.device(device_id).and_then(|d| me.dial(&d, number, -1)),
+                        me.device(device_id).and_then(|d| {
+                            me.dial(&d, number, -1)
+                                .map_err(|e| anyhow::anyhow!(e.message().to_string()))
+                        }),
                     ),
                 };
                 match res {
@@ -675,6 +778,7 @@ impl Features {
             st.can_control = None;
             st.can_dial = None;
             st.silenced = false;
+            st.sim_required = false;
             st.audio_override = None;
             st.route_requests.clear();
             st.peer_bt = None;
@@ -731,6 +835,50 @@ impl Features {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sim_answers_of_a_dial_are_recognised() {
+        for e in [
+            "choose_sim",
+            "CHOOSE_SIM: 2 SIMs",
+            "error:choose_sim",
+            " choose_sim ",
+        ] {
+            assert!(is_choose_sim(e), "{e}");
+            assert!(!is_unknown_sim(e), "{e}");
+        }
+        for e in ["unknown_sim", "unknown_sim: 7"] {
+            assert!(is_unknown_sim(e), "{e}");
+        }
+        for e in [
+            "",
+            "permission denied",
+            "no sim",
+            "choose_simulation",
+            "choose a sim",
+        ] {
+            assert!(!is_choose_sim(e) && !is_unknown_sim(e), "{e}");
+        }
+    }
+
+    #[test]
+    fn last_call_sim_matches_the_number_newest_first() {
+        let entry = |number: &str, sub_id: i32| pb::CallLogEntry {
+            number: number.into(),
+            sub_id,
+            ..Default::default()
+        };
+        // Newest first, as the cache returns it.
+        let log = vec![
+            entry("+49 151 1111111", 3),
+            entry("0151 2222222", -1),
+            entry("+49 151 2222222", 1),
+            entry("+49 151 2222222", 2),
+        ];
+        assert_eq!(last_call_sim(&log, "+491512222222"), Some(1));
+        assert_eq!(last_call_sim(&log, "01511111111"), Some(3));
+        assert_eq!(last_call_sim(&log, "+49 151 3333333"), None);
+    }
 
     #[test]
     fn targets_and_names() {

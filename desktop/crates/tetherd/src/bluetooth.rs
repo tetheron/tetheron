@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use futures::StreamExt;
+use tether_i18n::{gettext, gettext_f};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 use zbus::zvariant::{OwnedObjectPath, OwnedValue};
@@ -245,9 +246,12 @@ pub fn rfkill_blocked() -> bool {
 pub fn power_error_detail(err: &str, rfkill: bool) -> String {
     let lower = err.to_ascii_lowercase();
     if rfkill || lower.contains("rfkill") || lower.contains("blocked") {
-        "Bluetooth is blocked (rfkill)".into()
+        gettext("Bluetooth is blocked (rfkill)")
     } else {
-        format!("Cannot power on the Bluetooth adapter: {err}")
+        gettext_f(
+            "Cannot power on the Bluetooth adapter: {error}",
+            &[("error", &err)],
+        )
     }
 }
 
@@ -373,7 +377,7 @@ impl Agent {
         match self.expected_for(&device) {
             Some(e) => {
                 let code = format!("{passkey:06}");
-                info!("Bluetooth pairing code for {}: {code}", device.as_str());
+                info!("Bluetooth pairing code received for {}", device.as_str());
                 let _ = self.events.send(BtEvent::Pairing {
                     device_id: e.device_id,
                     stage: "confirm",
@@ -606,7 +610,11 @@ impl BtManager {
     {
         let id = target.device_id.clone();
         if self.pairing.swap(true, Ordering::SeqCst) {
-            self.emit(&id, "failed", "A Bluetooth pairing is already in progress");
+            self.emit(
+                &id,
+                "failed",
+                gettext("A Bluetooth pairing is already in progress"),
+            );
             return;
         }
         let res = self
@@ -648,12 +656,12 @@ impl BtManager {
     {
         let id = &target.device_id;
         let Some(conn) = self.conn.clone() else {
-            return Err("Bluetooth is not available (BlueZ not running)".into());
+            return Err(gettext("Bluetooth is not available (BlueZ not running)"));
         };
         self.refresh().await;
         let snap = self.snapshot();
         let Some(adapter) = snap.adapter.clone() else {
-            return Err("No Bluetooth adapter found".into());
+            return Err(gettext("No Bluetooth adapter found"));
         };
         let ad = Adapter1Proxy::builder(&conn)
             .path(adapter.path.clone())
@@ -723,9 +731,11 @@ impl BtManager {
         };
         let Some(phone) = phone else {
             stop_discovery().await;
-            return Err(format!(
-                "Phone not found over Bluetooth (looked for {:?}); make it discoverable and retry",
-                target.names
+            let names = format!("{:?}", target.names);
+            // Translators: {names} is a list of the Bluetooth names the phone may have.
+            return Err(gettext_f(
+                "Phone not found over Bluetooth (looked for {names}); make it discoverable and retry",
+                &[("names", &names)],
             ));
         };
         let dev = Device1Proxy::builder(&conn)
@@ -756,10 +766,15 @@ impl BtManager {
             match tokio::time::timeout(PAIR_TIMEOUT, dev.pair()).await {
                 Ok(Ok(())) => {}
                 Ok(Err(e)) if e.to_string().contains("AlreadyExists") => {}
-                Ok(Err(e)) => return Err(format!("Pairing failed: {}", short_err(&e))),
+                Ok(Err(e)) => {
+                    return Err(gettext_f(
+                        "Pairing failed: {error}",
+                        &[("error", &short_err(&e))],
+                    ))
+                }
                 Err(_) => {
                     let _ = dev.cancel_pairing().await;
-                    return Err("Pairing timed out".into());
+                    return Err(gettext("Pairing timed out"));
                 }
             }
         } else {
@@ -785,15 +800,20 @@ impl BtManager {
         let conn = self
             .conn
             .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("Bluetooth is not available"))?;
+            .ok_or_else(|| anyhow::anyhow!(gettext("Bluetooth is not available")))?;
         let dev = Device1Proxy::builder(conn)
             .path(path.to_string())?
             .build()
             .await?;
         tokio::time::timeout(CONNECT_TIMEOUT, dev.connect())
             .await
-            .map_err(|_| anyhow::anyhow!("Bluetooth connect timed out"))?
-            .map_err(|e| anyhow::anyhow!("Bluetooth connect failed: {}", short_err(&e)))?;
+            .map_err(|_| anyhow::anyhow!(gettext("Bluetooth connect timed out")))?
+            .map_err(|e| {
+                anyhow::anyhow!(gettext_f(
+                    "Bluetooth connect failed: {error}",
+                    &[("error", &short_err(&e))],
+                ))
+            })?;
         Ok(())
     }
 
@@ -802,14 +822,17 @@ impl BtManager {
         let conn = self
             .conn
             .as_ref()
-            .ok_or_else(|| anyhow::anyhow!("Bluetooth is not available"))?;
+            .ok_or_else(|| anyhow::anyhow!(gettext("Bluetooth is not available")))?;
         let dev = Device1Proxy::builder(conn)
             .path(path.to_string())?
             .build()
             .await?;
-        dev.disconnect()
-            .await
-            .map_err(|e| anyhow::anyhow!("Bluetooth disconnect failed: {}", short_err(&e)))?;
+        dev.disconnect().await.map_err(|e| {
+            anyhow::anyhow!(gettext_f(
+                "Bluetooth disconnect failed: {error}",
+                &[("error", &short_err(&e))],
+            ))
+        })?;
         Ok(())
     }
 }

@@ -10,6 +10,8 @@
 
 use std::sync::OnceLock;
 
+use tether_i18n::{gettext, gettext_f};
+
 /// A group of distributions that share package names and a package manager.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Family {
@@ -95,20 +97,32 @@ impl Family {
 
     /// What to install for `component`, to follow the word "install": a
     /// package name here, a description on an unknown distribution.
-    pub fn what_to_install(self, component: Component) -> &'static str {
-        self.package(component).unwrap_or(match component {
-            Component::GstBase => "the GStreamer base plug-ins",
-            Component::GstGood => "the GStreamer good plug-ins",
-            Component::GstBad => "the GStreamer bad plug-ins",
-            Component::H264Decoder => "an H.264 decoder for GStreamer",
-        })
+    pub fn what_to_install(self, component: Component) -> String {
+        if let Some(package) = self.package(component) {
+            return package.to_owned();
+        }
+        // Translators: the four texts that follow stand in the place of a
+        // package name after the word "install", as in "(install the
+        // GStreamer base plug-ins)".
+        match component {
+            Component::GstBase => gettext("the GStreamer base plug-ins"),
+            Component::GstGood => gettext("the GStreamer good plug-ins"),
+            Component::GstBad => gettext("the GStreamer bad plug-ins"),
+            Component::H264Decoder => gettext("an H.264 decoder for GStreamer"),
+        }
     }
 
     /// A sentence for the user interface: `Install the package “…”.`
     pub fn install_sentence(self, component: Component) -> String {
-        match self.package(component) {
-            Some(package) => format!("Install the package “{package}”."),
-            None => format!("Install {}.", self.what_to_install(component)),
+        match (self.package(component), component) {
+            // Translators: {package} is the name of a software package.
+            (Some(package), _) => {
+                gettext_f("Install the package “{package}”.", &[("package", &package)])
+            }
+            (None, Component::GstBase) => gettext("Install the GStreamer base plug-ins."),
+            (None, Component::GstGood) => gettext("Install the GStreamer good plug-ins."),
+            (None, Component::GstBad) => gettext("Install the GStreamer bad plug-ins."),
+            (None, Component::H264Decoder) => gettext("Install an H.264 decoder for GStreamer."),
         }
     }
 
@@ -127,14 +141,14 @@ impl Family {
 
     /// What the user has to know beyond [`Self::v4l2loopback_command`], as
     /// a sentence, or an empty string.
-    pub fn v4l2loopback_note(self) -> &'static str {
+    pub fn v4l2loopback_note(self) -> String {
         match self {
-            Family::Fedora => "The package comes from the RPM Fusion Free repository.",
-            Family::Arch => {
+            Family::Fedora => gettext("The package comes from the RPM Fusion Free repository."),
+            Family::Arch => gettext(
                 "For another kernel than “linux”, name its headers package in place of \
-                 “linux-headers”."
-            }
-            Family::Debian | Family::Other => "",
+                 “linux-headers”.",
+            ),
+            Family::Debian | Family::Other => String::new(),
         }
     }
 }

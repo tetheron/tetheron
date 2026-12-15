@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tether_core::proto::v1::StreamPurpose;
 use tether_core::streams::{sanitize_name, unique_path, WHOLE_TRANSFER};
 use tether_core::{ExpectedStream, OutgoingStream, StreamDirection, StreamSource};
+use tether_i18n::gettext;
 use tether_proto::v1::{self as pb};
 use tracing::{debug, info, warn};
 
@@ -573,7 +574,8 @@ impl Features {
                     .core
                     .device(&dev.id)
                     .map(|d| d.name)
-                    .unwrap_or_else(|| "phone".into());
+                    // Translators: stands in for the name of a phone when it is not known, as in "File received from phone".
+                    .unwrap_or_else(|| gettext("phone"));
                 m.post_file_received(&name, Path::new(&p)).await;
             }
         }

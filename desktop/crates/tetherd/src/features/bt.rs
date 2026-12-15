@@ -6,12 +6,14 @@
 
 use std::sync::Arc;
 
+use tether_i18n::gettext;
 use tether_proto::v1::{self as pb};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
 
 use super::{device_props_changed, device_signal, lock, DeviceState, Features};
 use crate::bluetooth::{self, BtDevice, BtEvent, PairTarget, PeerBt};
+use crate::dbus::short_id;
 
 impl Features {
     /// Names the phone may carry over Bluetooth.
@@ -155,7 +157,7 @@ impl Features {
                         );
                     }
                     BtEvent::Paired { device_id, address } => {
-                        info!("Bluetooth paired with {} ({address})", &device_id[..8]);
+                        info!("Bluetooth paired with {} ({address})", short_id(&device_id));
                         let id = device_id.clone();
                         me.ctx.config.update(|c| {
                             c.devices.entry(id).or_default().bt_address = address;
@@ -172,7 +174,9 @@ impl Features {
     /// `PairBluetooth()`: runs in the background; progress via `BluetoothPairing`.
     pub fn pair_bluetooth(&self, dev: &Arc<DeviceState>) -> anyhow::Result<()> {
         if !self.ctx.bt.bluez_present() {
-            anyhow::bail!("Bluetooth is not available on this computer (BlueZ not running)");
+            anyhow::bail!(gettext(
+                "Bluetooth is not available on this computer (BlueZ not running)"
+            ));
         }
         let names = self.bt_names(dev);
         if names.is_empty() {

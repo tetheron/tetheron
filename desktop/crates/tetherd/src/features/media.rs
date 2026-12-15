@@ -6,11 +6,13 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
+use tether_i18n::gettext;
 use tether_proto::v1::{self as pb};
 use tracing::{debug, warn};
 
 use super::{device_signal, lock, DeviceState, Features};
 use crate::dbus::dicts::{media_session_dict, volume_tuples, Dict};
+use crate::dbus::short_id;
 
 /// Latest media state of one device.
 #[derive(Default)]
@@ -90,7 +92,8 @@ impl Features {
             .core
             .device(&dev.id)
             .map(|d| d.name)
-            .unwrap_or_else(|| "Phone".into());
+            // Translators: name of the media player of a phone whose name is not known.
+            .unwrap_or_else(|| gettext("Phone"));
         self.mpris
             .update(&self.ctx.core, &dev.id, &name, &sessions, &art, volume)
             .await;
@@ -122,8 +125,12 @@ impl Features {
                         .art
                         .insert(h, p.to_string_lossy().into_owned());
                 }
-                Ok(None) => debug!("album art {} requested from {}", &h[..8], &dev.id[..8]),
-                Err(e) => debug!("album art {}: {e}", &h[..8]),
+                Ok(None) => debug!(
+                    "album art {} requested from {}",
+                    short_id(&h),
+                    short_id(&dev.id)
+                ),
+                Err(e) => debug!("album art {}: {e}", short_id(&h)),
             }
         }
         self.publish_media(dev).await;

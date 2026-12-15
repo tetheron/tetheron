@@ -770,6 +770,22 @@ impl Db {
             .optional()?)
     }
 
+    /// SIM (`sub_id`) of the newest message of a thread that names one.
+    pub fn thread_sim(&self, thread_id: &str) -> anyhow::Result<Option<i32>> {
+        if thread_id.is_empty() {
+            return Ok(None);
+        }
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT sub_id FROM messages WHERE thread_id = ?1 AND sub_id >= 0 AND pending = 0
+                 ORDER BY date_ms DESC, id DESC LIMIT 1",
+                params![thread_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
     /// Messages of a thread, newest first, older than `before_ms` (0 = newest page).
     pub fn messages(
         &self,
@@ -1143,6 +1159,25 @@ mod tests {
             mms: false,
             subject: String::new(),
         }
+    }
+
+    #[test]
+    fn thread_sim_is_the_newest_known_one() {
+        let db = Db::open_memory().unwrap();
+        assert_eq!(db.thread_sim("t").unwrap(), None);
+        let mut a = msg("1", "t", 100, pb::MessageType::Inbox, true);
+        a.sub_id = 2;
+        let mut b = msg("2", "t", 200, pb::MessageType::Sent, true);
+        b.sub_id = 5;
+        // The newest one does not say which SIM it used.
+        let mut c = msg("3", "t", 300, pb::MessageType::Inbox, true);
+        c.sub_id = -1;
+        for m in [&a, &b, &c] {
+            db.upsert_message(m).unwrap();
+        }
+        assert_eq!(db.thread_sim("t").unwrap(), Some(5));
+        assert_eq!(db.thread_sim("other").unwrap(), None);
+        assert_eq!(db.thread_sim("").unwrap(), None);
     }
 
     #[test]

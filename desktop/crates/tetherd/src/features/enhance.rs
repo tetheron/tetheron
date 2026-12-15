@@ -13,6 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tether_core::discovery::avahi::{browse_service, resolve_instance, ServiceEvent};
+use tether_i18n::{gettext, gettext_f};
 use tether_proto::v1::{self as pb};
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
@@ -311,14 +312,21 @@ fn desired(s: &Situation<'_>) -> Desired {
         "too_old" => {
             return idle(
                 "unavailable",
-                &format!(
-                    "adb {} is too old; version 34.0.0 or newer is needed",
-                    s.adb_version
+                // Translators: {version} is a version number such as 33.0.3; "adb" is the name of a program.
+                &gettext_f(
+                    "adb {version} is too old; version 34.0.0 or newer is needed",
+                    &[("version", &s.adb_version)],
                 ),
+                "",
+            );
+        }
+        _ => {
+            return idle(
+                "unavailable",
+                &gettext("adb is not installed on this computer"),
                 "",
             )
         }
-        _ => return idle("unavailable", "adb is not installed on this computer", ""),
     }
     if s.linked_serial.is_empty() {
         return idle("not_set_up", "", "");
@@ -333,7 +341,7 @@ fn desired(s: &Situation<'_>) -> Desired {
         if !s.tether_up {
             return idle(
                 "offline",
-                "The phone is not connected to Tether",
+                &gettext("The phone is not connected to Tether"),
                 d.transport().as_str(),
             );
         }
@@ -345,12 +353,12 @@ fn desired(s: &Situation<'_>) -> Desired {
     }
     if let Some((_, d)) = s.candidates.iter().find(|(_, d)| d.state == "unauthorized") {
         let detail = match d.transport() {
-            Transport::Usb => "Allow USB debugging in the prompt on the phone",
-            Transport::Wifi => {
-                "The phone no longer accepts this computer for Wireless debugging; pair again"
-            }
+            Transport::Usb => gettext("Allow USB debugging in the prompt on the phone"),
+            Transport::Wifi => gettext(
+                "The phone no longer accepts this computer for Wireless debugging; pair again",
+            ),
         };
-        return idle("unauthorized", detail, d.transport().as_str());
+        return idle("unauthorized", &detail, d.transport().as_str());
     }
     if let Some((_, d)) = s
         .candidates
@@ -359,36 +367,45 @@ fn desired(s: &Situation<'_>) -> Desired {
     {
         return idle(
             "error",
-            "No permission to open the phone's USB device (udev rules for adb are missing)",
+            &gettext(
+                "No permission to open the phone's USB device (udev rules for adb are missing)",
+            ),
             d.transport().as_str(),
         );
     }
     if let Some((_, d)) = s.candidates.first() {
         return idle(
             "offline",
-            &format!("adb reports the phone as {}", d.state),
+            // Translators: {state} is a word of the adb program, such as offline or recovery.
+            &gettext_f("adb reports the phone as {state}", &[("state", &d.state)]),
             d.transport().as_str(),
         );
     }
     if s.auth_failed {
         return idle(
             "unauthorized",
-            "The phone no longer accepts this computer for Wireless debugging; pair again",
+            &gettext(
+                "The phone no longer accepts this computer for Wireless debugging; pair again",
+            ),
             "wifi",
         );
     }
     match s.wifi {
         Some(w) if !w.wireless_debugging => {
             let detail = if !w.developer_options {
-                "Developer options are switched off on the phone"
+                gettext("Developer options are switched off on the phone")
             } else if w.can_change {
-                "Wireless debugging is off. If it does not stay on, switch it on under Developer options on the phone and choose \"Always allow on this network\""
+                gettext("Wireless debugging is off. If it does not stay on, switch it on under Developer options on the phone and choose \"Always allow on this network\"")
             } else {
-                "Wireless debugging is off on the phone"
+                gettext("Wireless debugging is off on the phone")
             };
-            idle("debugging_off", detail, "")
+            idle("debugging_off", &detail, "")
         }
-        _ => idle("offline", "The phone is not reachable over adb", ""),
+        _ => idle(
+            "offline",
+            &gettext("The phone is not reachable over adb"),
+            "",
+        ),
     }
 }
 
@@ -1123,15 +1140,15 @@ impl Features {
         match self.enhance.adb_state() {
             "ready" => {}
             "too_old" => {
-                return Err(EnhanceError::NotSupported(format!(
-                    "adb {} is too old; version 34.0.0 or newer is needed",
-                    self.enhance.adb_version()
+                return Err(EnhanceError::NotSupported(gettext_f(
+                    "adb {version} is too old; version 34.0.0 or newer is needed",
+                    &[("version", &self.enhance.adb_version())],
                 )))
             }
             _ => {
-                return Err(EnhanceError::NotSupported(
-                    "adb is not installed on this computer".into(),
-                ))
+                return Err(EnhanceError::NotSupported(gettext(
+                    "adb is not installed on this computer",
+                )))
             }
         }
         if !self
@@ -1183,15 +1200,19 @@ impl Features {
         if targets.is_empty() {
             let all = self.enhance.all_devices();
             let detail = if all.iter().any(|(_, d)| d.state == "unauthorized") {
-                "Allow USB debugging in the prompt on the phone, then try again"
+                gettext("Allow USB debugging in the prompt on the phone, then try again")
             } else if all.iter().any(|(_, d)| d.state == "no permissions") {
-                "No permission to open the phone's USB device (udev rules for adb are missing)"
+                gettext(
+                    "No permission to open the phone's USB device (udev rules for adb are missing)",
+                )
             } else if !authorised.is_empty() {
-                "The connected adb devices are linked to other phones"
+                gettext("The connected adb devices are linked to other phones")
             } else {
-                "No phone with USB debugging or Wireless debugging is connected to this computer"
+                gettext(
+                    "No phone with USB debugging or Wireless debugging is connected to this computer",
+                )
             };
-            return Err(EnhanceError::Failed(detail.into()));
+            return Err(EnhanceError::Failed(detail));
         }
         let mut tokens = Vec::new();
         let mut errors = Vec::new();
@@ -1224,7 +1245,7 @@ impl Features {
             Some(()) => Ok(()),
             None => Err(EnhanceError::Failed(match errors.first() {
                 Some(e) => e.clone(),
-                None => "No connected adb device answered as this phone (is it the phone that is plugged in?)".into(),
+                None => gettext("No connected adb device answered as this phone (is it the phone that is plugged in?)"),
             })),
         }
     }
@@ -1247,13 +1268,13 @@ impl Features {
     fn enhance_require_adb(&self) -> EResult<()> {
         match self.enhance.adb_state() {
             "ready" => Ok(()),
-            "too_old" => Err(EnhanceError::NotSupported(format!(
-                "adb {} is too old; version 34.0.0 or newer is needed",
-                self.enhance.adb_version()
+            "too_old" => Err(EnhanceError::NotSupported(gettext_f(
+                "adb {version} is too old; version 34.0.0 or newer is needed",
+                &[("version", &self.enhance.adb_version())],
             ))),
-            _ => Err(EnhanceError::NotSupported(
-                "adb is not installed on this computer".into(),
-            )),
+            _ => Err(EnhanceError::NotSupported(gettext(
+                "adb is not installed on this computer",
+            ))),
         }
     }
 
@@ -1371,9 +1392,9 @@ impl Features {
                 }
             }
             tokio::select! {
-                _ = &mut give_up => return Err("Timed out waiting for the phone".into()),
+                _ = &mut give_up => return Err(gettext("Timed out waiting for the phone")),
                 _ = &mut code_wait, if code.is_some() => {
-                    return Err("The phone is not showing a pairing code (open Wireless debugging and choose Pair device with pairing code)".into());
+                    return Err(gettext("The phone is not showing a pairing code (open Wireless debugging and choose Pair device with pairing code)"));
                 }
                 ev = rx.recv() => match ev {
                     Some(ServiceEvent::Resolved { name, addr, port }) => {
@@ -1382,7 +1403,7 @@ impl Features {
                         services.push((name, addr, port));
                     }
                     Some(ServiceEvent::Removed { name }) => services.retain(|(n, _, _)| *n != name),
-                    None => return Err("Network discovery (Avahi) is not available on this computer".into()),
+                    None => return Err(gettext("Network discovery (Avahi) is not available on this computer")),
                 },
                 c = code_rx.recv() => {
                     if let Some(c) = c {
@@ -1428,8 +1449,9 @@ impl Features {
             })
             .await
             .ok_or_else(|| {
-                "Paired, but the phone is not advertising Wireless debugging on this network"
-                    .to_string()
+                gettext(
+                    "Paired, but the phone is not advertising Wireless debugging on this network",
+                )
             })?;
         // Right after pairing the phone may still be bringing the connect
         // service up (or mDNS may still hold its previous port): retry.
@@ -1456,13 +1478,13 @@ impl Features {
                 .then_some(())
         })
         .await
-        .ok_or_else(|| "Connected, but adb does not list the phone as authorised".to_string())?;
+        .ok_or_else(|| gettext("Connected, but adb does not list the phone as authorised"))?;
         let hw = match hw {
             Some(hw) => hw,
             None => self
                 .enhance_resolve_serial(kind, &serial)
                 .await
-                .ok_or_else(|| "Could not read the phone's serial number".to_string())?,
+                .ok_or_else(|| gettext("Could not read the phone's serial number"))?,
         };
         self.emit_pairing("linking", &hw).await;
         let token = self.enhance_send_link(kind, &serial, &hw).await?;
@@ -1477,7 +1499,7 @@ impl Features {
             inner.linked_tokens.remove(&token);
         }
         linked.ok_or_else(|| {
-            "Paired with adb, but no paired phone confirmed the link (is the Tether app on that phone connected to this computer?)".to_string()
+            gettext("Paired with adb, but no paired phone confirmed the link (is the Tether app on that phone connected to this computer?)")
         })
     }
 
@@ -2115,20 +2137,17 @@ impl Features {
         let serial = self.ctx.config.get().device(id).adb_serial;
         let (state, detail) = match (self.enhance.adb_state(), serial.is_empty()) {
             ("ready", true) => ("not_set_up", String::new()),
-            ("ready", false) => (
-                "offline",
-                "The phone is not connected to Tether".to_string(),
-            ),
+            ("ready", false) => ("offline", gettext("The phone is not connected to Tether")),
             ("too_old", _) => (
                 "unavailable",
-                format!(
-                    "adb {} is too old; version 34.0.0 or newer is needed",
-                    self.enhance.adb_version()
+                gettext_f(
+                    "adb {version} is too old; version 34.0.0 or newer is needed",
+                    &[("version", &self.enhance.adb_version())],
                 ),
             ),
             _ => (
                 "unavailable",
-                "adb is not installed on this computer".to_string(),
+                gettext("adb is not installed on this computer"),
             ),
         };
         Published {

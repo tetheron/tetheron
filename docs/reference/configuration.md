@@ -27,6 +27,7 @@ file only, or through the place named in the description.
 | `discoverable` | `discoverable` | boolean | `true` | Announce this desktop through mDNS and the UDP beacon. |
 | `show_desktop_notifications` | `desktop-notifications` | boolean | `true` | Show the phone's notifications as desktop notifications. |
 | `message_notifications` | `message-notifications` | boolean | `true` | Show a desktop notification for a new incoming message. |
+| `group_notifications_by_app` | `group-notifications-by-app` | boolean | `true` | Show the notifications of one phone app as one desktop notification while several are there (`Instagram · 3 notifications`). Conversations with a reply field stay separate. Dismissing such a group dismisses all its notifications on the phone. |
 | `manual_addresses` | | array of strings | `[]` | `host` or `host:port` entries the daemon dials at start. `tether-cli add` appends to it. |
 | `port` | | integer | `7360` | TCP port of the listener and UDP port of the beacon. |
 | `download_dir` | `download-dir` | string | `""` | Directory for received files. Empty means `~/Downloads/Tether`, or `$XDG_DOWNLOAD_DIR/Tether` when that variable is set. A leading `~/` is expanded. |
@@ -159,6 +160,28 @@ The level is set with `RUST_LOG`
 | `/usr/share/doc/tether/wireplumber/` | Optional WirePlumber configuration for call audio (`51-tether.lua`, `51-tether.conf`, `README.md`). Never installed into a configuration directory. |
 | `/usr/libexec/tether/tether-webcam-setup` (0.5.0) | Script that creates the virtual camera; run as root through `pkexec` |
 | `/usr/share/polkit-1/actions/org.tether.webcam-setup.policy` (0.5.0) | polkit action `org.tether.webcam-setup` for that script; asks for an administrator password every time |
+
+### Files written by the AppImage
+
+The AppImage (after 0.5.0) writes these files for the user who starts it,
+at the first start of the app or with `--install`. `--uninstall` removes
+them. `XDG_DATA_HOME` and `XDG_CONFIG_HOME` are honoured.
+
+| Path | Purpose |
+|---|---|
+| `~/.local/share/tetheron-appimage/launch` | Launcher script. The only file that holds the path of the AppImage. `tether`, `tetherd` and `tether-cli` beside it are links to it. |
+| `~/.local/share/tetheron-appimage/state` | Path, size, modification time and version of the AppImage the set-up belongs to |
+| `~/.local/share/tetheron-appimage/integration` | Copy of the AppImage's entry script. The launcher runs it to remove the set-up when the AppImage is gone. |
+| `~/.config/systemd/user/tetherd.service` | The user unit, starting the launcher. Enabled for `default.target`. Without `NoNewPrivileges`. |
+| `~/.local/share/dbus-1/services/org.tether.Daemon.service` | Session bus activation |
+| `~/.local/share/applications/org.tether.Tether.desktop` | Launcher entry |
+| `~/.local/share/icons/hicolor/scalable/apps/org.tether.Tether.svg` | App icon |
+| `~/.local/bin/tether`, `~/.local/bin/tether-cli` | Links to the launcher. A file of that name that is not from the AppImage is left alone. |
+
+`sudo <AppImage> --install-system` copies `tether-webcam-setup`, its polkit
+action and, where `/etc/ufw/applications.d` exists, the `ufw` profile to
+the paths in the table of the Debian package. `--uninstall-system` removes
+them.
 
 ### Files installed by the tarball
 

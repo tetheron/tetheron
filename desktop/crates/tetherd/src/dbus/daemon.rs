@@ -164,6 +164,17 @@ impl DaemonIface {
         self.config.update(|c| c.message_notifications = on);
     }
 
+    /// Show the notifications of one phone app as one desktop notification.
+    #[zbus(property)]
+    fn group_notifications_by_app(&self) -> bool {
+        self.config.get().group_notifications_by_app
+    }
+
+    #[zbus(property)]
+    fn set_group_notifications_by_app(&mut self, on: bool) {
+        self.config.update(|c| c.group_notifications_by_app = on);
+    }
+
     /// Route call audio to the PC automatically when a call connects (needs `BtState = connected`).
     #[zbus(property)]
     fn call_audio_on_pc(&self) -> bool {
