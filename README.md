@@ -14,8 +14,9 @@ The repository holds two programs:
 
 - the Android app (`android/`, Kotlin and Jetpack Compose, Android 14 or newer)
 - the Linux side (`desktop/`, Rust): the daemon `tetherd`, the GTK4/libadwaita
-  app `tether` and the command-line client `tether-cli`, shipped as one `.deb`
-  and as a tarball with an install script for other distributions
+  app `tether` and the command-line client `tether-cli`, shipped as one `.deb`,
+  as a tarball with an install script for other distributions, and as an
+  AppImage
 
 The project was called Tether until December 2026. Programs, package names and
 D-Bus names still use `tether`.
@@ -131,6 +132,28 @@ sudo firewall-cmd --reload
 `sudo /usr/local/bin/tether-uninstall` removes it again. The
 [install guide](docs/how-to/install-desktop.md) lists the optional packages,
 among them the kernel module for phone as webcam.
+
+### AppImage
+
+From the release after 0.5.0 there is also
+`Tetheron-<version>-x86_64.AppImage`: one file with the daemon, the app and
+the command-line tool, GTK 4 and libadwaita included. It needs no `sudo` and
+runs on distributions with glibc 2.39, GLib 2.80 and GStreamer 1.24 or
+newer. Discovery, the phone's screen and audio use Avahi, `adb`, PipeWire
+and the GStreamer plug-ins of the system, as listed above without `gtk4` and
+`libadwaita`.
+
+```sh
+chmod +x Tetheron-<version>-x86_64.AppImage
+./Tetheron-<version>-x86_64.AppImage               # sets itself up for your user at the first start
+./Tetheron-<version>-x86_64.AppImage --uninstall   # removes that set-up again
+```
+
+[Install the AppImage](docs/how-to/install-appimage.md) has the details,
+among them the one step with `sudo` that phone as webcam needs.
+
+To check any download, put `SHA256SUMS` from the release beside it and run
+`sha256sum -c SHA256SUMS --ignore-missing`.
 
 ### Phone
 

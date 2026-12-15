@@ -1,0 +1,56 @@
+name: Audit
+
+# Known vulnerabilities, yanked crates, licences and sources of the desktop
+# workspace's dependencies. Weekly as well, because advisories appear for
+# code that did not change.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "desktop/**"
+      - ".github/workflows/audit.yml"
+  pull_request:
+    paths:
+      - "desktop/**"
+      - ".github/workflows/audit.yml"
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: desktop
+
+jobs:
+  cargo-deny:
+    name: cargo deny (advisories, licences, bans, sources)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-deny
+
+      - name: cargo deny check
+        run: cargo deny check
+
+  # cargo deny's advisories check reads the same database. This job stays
+  # because it needs no configuration: it still reports when deny.toml
+  # ignores an advisory.
+  cargo-audit:
+    name: cargo audit
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-audit
+
+      - name: cargo audit
+        run: cargo audit

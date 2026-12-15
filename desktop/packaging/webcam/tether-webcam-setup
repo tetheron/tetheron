@@ -150,6 +150,8 @@ write_file() {
     target=$1
     content=$2
     tmp=$(mktemp "$target.XXXXXX" 2>/dev/null) || fail "cannot write $target"
+    # The block runs when any of the three steps fails, which is what is meant.
+    # shellcheck disable=SC2015
     printf '%s\n' "$content" >"$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$target" || {
         rm -f "$tmp"
         fail "cannot write $target"

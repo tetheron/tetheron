@@ -58,7 +58,8 @@ repository changed.
 
 | Workflow | Runs when these change | Commands |
 |---|---|---|
-| [Desktop](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `desktop/`, `proto/` | `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` |
+| [Desktop](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `desktop/`, `proto/` | `shellcheck` over the packaging scripts, `desktop-file-validate`, `appstreamcli validate`, `po/update-pot.sh --check`, `po/check.sh --self-test` and `po/check.sh`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`. Then the release build, the `.deb`, the tarball with `packaging/tarball/test.sh`, and the AppImage with `packaging/appimage/check-appimage.sh --container`. |
+| [Audit](https://github.com/tetheron/tetheron/blob/main/.github/workflows/audit.yml) | `desktop/`, and every Monday | `cargo deny check` (advisories, licences, bans, sources; `desktop/deny.toml`) and `cargo audit` |
 | [Android](https://github.com/tetheron/tetheron/blob/main/.github/workflows/android.yml) | `android/`, `proto/` | `./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug` |
 | [Docs](https://github.com/tetheron/tetheron/blob/main/.github/workflows/docs.yml) | `docs/`, `book.toml`, `CHANGELOG.md` | `python3 docs/tools/check_links.py`, `mdbook build` |
 
@@ -76,7 +77,30 @@ repository changed.
 
 - The Android job uses JDK 21, platform 35 and build tools 35.0.0.
 
-On a `v*` tag the workflows also build the `.deb` and the signed APK. See
+- The checks of the packaging run locally with the same commands, from
+  the repository root. `shellcheck`, `desktop-file-utils` and `appstream`
+  are distribution packages. `cargo audit` and `cargo deny` are installed
+  with `cargo install cargo-audit cargo-deny --locked`.
+
+  ```sh
+  shellcheck --shell=sh desktop/packaging/*.sh desktop/packaging/appimage/AppRun \
+    desktop/packaging/appimage/check-appimage.sh desktop/packaging/tarball/*.sh \
+    desktop/packaging/webcam/tether-webcam-setup desktop/packaging/debian/* desktop/po/*.sh .github/scripts/*.sh
+  desktop-file-validate desktop/crates/tether-gtk/data/org.tether.Tether.desktop
+  appstreamcli validate --no-net desktop/crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+  desktop/po/update-pot.sh --check && desktop/po/check.sh --self-test && desktop/po/check.sh
+  desktop/packaging/build-tarball.sh && desktop/packaging/tarball/test.sh
+  desktop/packaging/build-appimage.sh --no-build
+  desktop/packaging/appimage/check-appimage.sh --container desktop/target/appimage/Tetheron-*.AppImage
+  (cd desktop && cargo deny check && cargo audit)
+  ```
+
+  `tarball/test.sh` installs the tarball into a scratch directory with
+  `DESTDIR`, checks the result and expects the uninstall to leave no file.
+  `check-appimage.sh --container` needs docker or podman.
+
+On a `v*` tag the workflows also attach the `.deb`, the tarball, the
+AppImage and the signed APK to a draft release. See
 [Package and release](release-process.md).
 
 ## Keep the shared test vectors green

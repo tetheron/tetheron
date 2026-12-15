@@ -1,7 +1,8 @@
 # Package and release
 
 This page is for maintainers. It shows how to cut a release and how to build
-the Debian package, the tarball and a signed APK on your own machine.
+the Debian package, the tarball, the AppImage and a signed APK on your own
+machine.
 
 A release is these files, attached to one GitHub release of
 [`tetheron/tetheron`](https://github.com/tetheron/tetheron/releases):
@@ -10,8 +11,10 @@ A release is these files, attached to one GitHub release of
 |---|---|
 | `tether_<version>-1_amd64.deb` | the `desktop/` workspace: `tetherd`, `tether` and `tether-cli` in one package |
 | `tether-<version>-linux-x86_64.tar.gz` | the same programs and files with `install.sh`, for distributions without a Debian package (from 0.5.0) |
+| `Tetheron-<version>-x86_64.AppImage` | the same programs with GTK 4 and libadwaita in one file (after 0.5.0) |
+| `Tetheron-<version>-x86_64.AppImage.zsync` | lets update tools fetch only the changed parts of the AppImage |
 | `tether-android-<version>.apk` | `android/`, signed with the project key |
-| `SHA256SUMS` | checksums of the three files |
+| `SHA256SUMS` | checksums of the five files, written by CI |
 
 GitHub releases are the only distribution channel. A Flatpak is planned (see
 the [roadmap](../roadmap.md)).
@@ -92,21 +95,31 @@ You need:
 7. Wait for the tag's workflows. They create a draft release for the tag
    and attach the assets to it (see [What CI builds](#what-ci-builds)).
 
-8. Regenerate `SHA256SUMS`. The file that CI attaches lists only the APK.
-   Download the three assets from the draft release into an empty
-   directory, then run there:
+8. Check `SHA256SUMS`. CI writes it over all files of the draft, after the
+   Desktop and after the Android workflow. Wait until the last run of the
+   workflow "Release checksums" for the tag is green, download the draft's
+   files into an empty directory and run there:
 
    ```sh
-   sha256sum tether-android-<version>.apk tether_<version>-1_amd64.deb \
-     tether-<version>-linux-x86_64.tar.gz > SHA256SUMS
-   gh release upload v<version> SHA256SUMS --clobber
+   gh release download v<version>
+   sha256sum -c SHA256SUMS
    ```
 
-9. Check the draft: the three assets are present, the APK is signed with
-   the project key (signer certificate SHA-256
+   The command must print `OK` for five files: the `.deb`, the tarball, the
+   AppImage, its `.zsync` file and the APK. If one is missing, its workflow
+   failed or is still running. After a re-run that changed the draft's
+   files, start "Release checksums" by hand:
+
+   ```sh
+   gh workflow run release-checksums.yml -f tag=v<version>
+   ```
+
+9. Check the draft: the APK is signed with the project key (signer
+   certificate SHA-256
    `dd87db65274499ba7aab364bce0bf70662dca61de6e2119ba4f97b56288c57cf`), the
-   `.deb` installs on a clean supported system, and `./install.sh --check`
-   from the unpacked tarball reports no program that cannot start.
+   `.deb` installs on a clean supported system, `./install.sh --check`
+   from the unpacked tarball reports no program that cannot start, and the
+   AppImage prints its version with `--version` and passes `--check`.
 
 10. Publish. Replace the placeholders with the title and a file that holds
     the release notes:
@@ -115,21 +128,43 @@ You need:
     gh release edit v<version> --title "<title>" --notes-file <file> --draft=false --latest
     ```
 
+    CI does not change the files of a published release. `SHA256SUMS` is
+    final from this point.
+
 ## What CI builds
 
-Pushing a tag that matches `v*` runs the normal checks and then one release
-job in each workflow.
+Pushing a tag that matches `v*` runs the normal checks, then the jobs
+below. The build jobs have read access only. In each workflow one small job,
+`publish`, has write access: it takes the finished files and attaches them
+to the draft release through `.github/scripts/release-upload.sh`. The two
+`publish` jobs share a concurrency group, so they run one after the other
+and the draft is created once.
 
 | Workflow | Job | Steps | Result |
 |---|---|---|---|
-| [`desktop.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `deb`, after `check` | `cargo install cargo-deb --locked`, `cargo build --release --workspace`, `cargo deb -p tetherd --no-build`, `lintian` (informational, never fails the job), `packaging/build-tarball.sh --no-build` | `desktop/target/debian/*.deb` as artefact `tether-deb` and `desktop/target/tarball/*.tar.gz` as artefact `tether-tarball`, both attached to the draft release |
-| [`android.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/android.yml) | `release`, after `build` | decodes the keystore, `./gradlew --no-daemon --stacktrace :app:assembleRelease`, copies the APK to `dist/tether-android-<version>.apk`, writes `SHA256SUMS` for it, deletes the keystore | both files as artefact `tether-android-release` and attached to the draft release |
+| [`desktop.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `package`, after `check`. Runs for every change, not only for tags. | `cargo install cargo-deb --locked`, `cargo build --release --workspace`, `po/compile.sh`, `cargo deb -p tetherd --no-build`, `lintian` (informational, never fails the job), `packaging/build-tarball.sh --no-build`, `packaging/tarball/test.sh`, `packaging/build-appimage.sh --no-build`, `packaging/appimage/check-appimage.sh --container`, and on a tag a build provenance attestation | artefacts `tether-deb`, `tether-tarball` and `tether-appimage` |
+| [`desktop.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `publish`, after `package`, on a tag | downloads the artefacts and attaches them | the `.deb`, the tarball, the AppImage and its `.zsync` file on the draft release |
+| [`android.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/android.yml) | `release`, after `build`, on a tag | decodes the keystore, `./gradlew --no-daemon --stacktrace :app:assembleRelease`, copies the APK to `dist/tether-android-<version>.apk`, deletes the keystore, attests build provenance | artefact `tether-android-release` |
+| [`android.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/android.yml) | `publish`, after `release` | downloads the artefact and attaches it | the APK on the draft release |
+| [`release-checksums.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/release-checksums.yml) | `checksums`, after each run of the two workflows above for a tag, and by hand | `.github/scripts/release-checksums.sh`: downloads every file of the draft, writes `SHA256SUMS` over them and attaches it | `SHA256SUMS` on the draft release. It is complete after the later of the two workflows, in whichever order they finish. |
 
-Both jobs run on Ubuntu 24.04, so the package and the tarball are built for
-`amd64` against the libraries of that release. The tarball's programs
-therefore need glibc 2.39, GTK 4.14 and libadwaita 1.5 or newer where they
-run. Both attach to a draft release with generated
-release notes. Nothing is public until you publish the draft.
+All jobs run on Ubuntu 24.04, so the package, the tarball and the AppImage
+are built for `amd64` against the libraries of that release. The tarball's
+programs therefore need glibc 2.39, GTK 4.14 and libadwaita 1.5 or newer
+where they run. The AppImage brings GTK and libadwaita and needs glibc 2.39,
+GLib 2.80 and GStreamer 1.24. The draft release has generated release
+notes. Nothing is public until you publish the draft.
+
+"Release checksums" is started by the end of another workflow
+(`workflow_run`). GitHub takes such a workflow from the default branch, so
+a change to it takes effect only after it is merged to `main`. It runs no
+code from the tag.
+
+The attestations say which workflow run built a file. To check one:
+
+```sh
+gh attestation verify Tetheron-<version>-x86_64.AppImage --repo tetheron/tetheron
+```
 
 If the secret `ANDROID_KEYSTORE_BASE64` is not set, the Android release job
 prints a notice and skips the build. The draft then has no APK.
@@ -153,6 +188,50 @@ files) is in `[package.metadata.deb]` at the end of
 add it to the `assets` list there, to the tarball (see the next section)
 and to the table in
 [`desktop/packaging/README.md`](https://github.com/tetheron/tetheron/blob/main/desktop/packaging/README.md).
+
+## Build the AppImage locally
+
+```sh
+desktop/packaging/build-appimage.sh
+```
+
+The script runs `cargo build --release --workspace` and writes
+`desktop/target/appimage/Tetheron-<version>-x86_64.AppImage` and its
+`.zsync` file. With `--no-build` it packs the programs that are already in
+`target/release/`. It needs `patchelf`, `glib-compile-schemas`, `curl`, and
+GTK 4, libadwaita and the Adwaita icon theme on the build machine.
+
+It downloads `appimagetool` and the AppImage runtime at the versions pinned
+at the top of the script and stops when a file's SHA-256 is not the pinned
+one. To move to a newer version, change the version and the hash together.
+Take the hash from the release page of the tool and compare it with the
+downloaded file.
+
+Which libraries go into the file is decided by
+`desktop/packaging/appimage/host-libraries.txt`: every library the programs
+need is bundled unless a pattern there says the system provides it. After a
+change to that list, or to the libraries the programs link to, run the
+check in a bare Ubuntu 24.04. It needs docker or podman:
+
+```sh
+desktop/packaging/appimage/check-appimage.sh --container \
+  desktop/target/appimage/Tetheron-<version>-x86_64.AppImage
+```
+
+The entry point of the AppImage is `desktop/packaging/appimage/AppRun`. It
+chooses the program, and it holds the set-up for the user (`--install`,
+`--uninstall`) and for root (`--install-system`). To try the set-up without
+touching your own session, give it a scratch home and a scratch root.
+With `TETHERON_APPIMAGE_TEST_ROOT` set it calls neither `systemctl` nor the
+session bus:
+
+```sh
+HOME=/tmp/appimage-home TETHERON_APPIMAGE_TEST_ROOT=/tmp/appimage-root \
+  desktop/target/appimage/Tetheron-<version>-x86_64.AppImage --install
+```
+
+When you add a file to the Debian package, add it to `build-appimage.sh`
+as well.
 
 ## Build the tarball locally
 

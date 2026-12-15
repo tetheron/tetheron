@@ -1,0 +1,66 @@
+name: Release checksums
+
+# Writes one SHA256SUMS over all files of a tag's draft release. It runs
+# after the Desktop workflow and again after the Android workflow, in
+# whichever order they finish, and the later run sees every file.
+#
+# A workflow_run workflow is taken from the default branch and has a token
+# with write access, so this one runs no code from the tag: it checks out
+# the default branch's script and only reads and writes release files.
+
+on:
+  workflow_run:
+    workflows: [Desktop, Android]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag of the draft release, for example v0.6.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  checksums:
+    name: SHA256SUMS
+    # For a tag push, head_branch holds the tag's name.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.conclusion == 'success' &&
+       startsWith(github.event.workflow_run.head_branch, 'v'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    # Runs for one tag queue up; the last one decides.
+    concurrency:
+      group: release-checksums-${{ github.event.workflow_run.head_branch || inputs.tag }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.workflow_run.head_branch || inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+
+      - name: Check that the name is a tag
+        id: tag
+        run: |
+          case "$TAG" in
+            v[0-9]*) ;;
+            *) echo "::notice::$TAG is not a release tag"; exit 0 ;;
+          esac
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$TAG is a branch, not a tag"
+          fi
+
+      - name: Write and attach SHA256SUMS
+        if: steps.tag.outputs.found == 'true'
+        run: .github/scripts/release-checksums.sh "$TAG"

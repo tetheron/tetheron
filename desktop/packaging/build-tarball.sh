@@ -55,6 +55,11 @@ put() {
     chmod "$1" "$stage/$3"
 }
 
+# The translations of the languages in po/LINGUAS, and the desktop entry and
+# the metainfo with those translations merged in, under target/share.
+echo "==> po/compile.sh"
+po/compile.sh
+
 gtk_data=crates/tether-gtk/data
 for program in tetherd tether tether-cli; do
     [ -f "target/release/$program" ] || {
@@ -70,9 +75,13 @@ put 644 packaging/dbus/org.tether.Daemon.service share/dbus-1/services/org.tethe
 put 644 packaging/ufw/tether ufw/tether
 put 755 packaging/webcam/tether-webcam-setup libexec/tether/tether-webcam-setup
 put 644 packaging/webcam/org.tether.webcam-setup.policy share/polkit-1/actions/org.tether.webcam-setup.policy
-put 644 "$gtk_data/org.tether.Tether.desktop" share/applications/org.tether.Tether.desktop
+put 644 target/share/applications/org.tether.Tether.desktop share/applications/org.tether.Tether.desktop
 put 644 "$gtk_data/icons/hicolor/scalable/apps/org.tether.Tether.svg" share/icons/hicolor/scalable/apps/org.tether.Tether.svg
-put 644 "$gtk_data/org.tether.Tether.metainfo.xml" share/metainfo/org.tether.Tether.metainfo.xml
+put 644 target/share/metainfo/org.tether.Tether.metainfo.xml share/metainfo/org.tether.Tether.metainfo.xml
+for catalogue in target/share/locale/*/LC_MESSAGES/tether.mo; do
+    [ -f "$catalogue" ] || continue
+    put 644 "$catalogue" "${catalogue#target/}"
+done
 for file in 51-tether.lua 51-tether.conf README.md; do
     put 644 "packaging/wireplumber/$file" "share/doc/tether/wireplumber/$file"
 done

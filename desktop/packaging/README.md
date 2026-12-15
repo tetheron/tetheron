@@ -1,7 +1,8 @@
 # Desktop packaging
 
 Everything needed to turn the Cargo workspace into the single Debian package
-`tether` and into the tarball for distributions without one
+`tether`, into the tarball for distributions without one and into the
+AppImage
 ([ADR-0008](../../docs/adr/0008-distribution.md)). The package metadata
 lives in `[package.metadata.deb]` at the end of
 [`../crates/tetherd/Cargo.toml`](../crates/tetherd/Cargo.toml); the files here
@@ -16,10 +17,16 @@ are the non-Rust assets and maintainer scripts it references.
 | `webcam/org.tether.webcam-setup.policy` | `/usr/share/polkit-1/actions/` | polkit action `org.tether.webcam-setup` for that script (administrator password every time) |
 | `debian/postinst`, `prerm`, `postrm` | package control | enable/disable the user unit globally, `ufw app update`, cache refresh; never fail the install |
 | `wireplumber/51-tether.lua`, `51-tether.conf`, `README.md` | `/usr/share/doc/tether/wireplumber/` | optional WirePlumber 0.4/0.5 drop-ins pinning the `hfp_hf` role and mSBC for call audio; documentation only, never copied into a config directory |
-| `build-deb.sh` | - | `cargo build --release --workspace && cargo deb -p tetherd --no-build` |
+| `build-deb.sh` | - | `cargo build --release --workspace && po/compile.sh && cargo deb -p tetherd --no-build` |
+| `../po/compile.sh` | `/usr/share/locale/<language>/LC_MESSAGES/tether.mo`, and the desktop entry and metainfo below | run by the three build scripts: compiles the languages in `po/LINGUAS` and merges them into the desktop entry and the metainfo, into `target/share` ([ADR-0021](../../docs/adr/0021-localisation.md)); with no language it copies the two files |
 | `build-tarball.sh` | - | builds `target/tarball/tether-<version>-linux-<arch>.tar.gz` from the same files; `--no-build` skips `cargo build` |
 | `tarball/install.sh` | tarball root, and `<prefix>/bin/tether-uninstall` | install script of the tarball: dependency check, install, update, uninstall |
 | `tarball/README.md` | tarball root | short instructions |
+| `tarball/test.sh` | - | installs a built tarball into a scratch directory with `DESTDIR`, checks the result, uninstalls and expects no file left; run by CI |
+| `build-appimage.sh` | - | builds `target/appimage/Tetheron-<version>-x86_64.AppImage` and its `.zsync` file; `--no-build` skips `cargo build` |
+| `appimage/AppRun` | AppImage root | entry point: chooses the program, sets Tetheron up for the user (`--install`, `--uninstall`) and installs the root-owned parts (`--install-system`) |
+| `appimage/host-libraries.txt` | - | the libraries the AppImage takes from the system; everything else the programs need is bundled |
+| `appimage/check-appimage.sh` | - | `ldd` over every bundled file, on this machine or with `--container` in a bare Ubuntu 24.04; run by the build and by CI |
 
 Assets that come from the GTK crate (`../crates/tether-gtk/data/`): desktop entry
 `org.tether.Tether.desktop`, scalable icon
@@ -98,11 +105,51 @@ repeated in `tarball/README.md`, the top-level `README.md` and
 `docs/how-to/install-desktop.md`. The names the programs show in their own
 hints are in `../crates/tether-distro/src/lib.rs`.
 
+## AppImage
+
+```sh
+desktop/packaging/build-appimage.sh         # or --no-build after build-deb.sh
+desktop/packaging/appimage/check-appimage.sh --container desktop/target/appimage/Tetheron-*.AppImage
+desktop/target/appimage/Tetheron-*.AppImage --help
+```
+
+The decisions are in the amendment of 2026-12-14 to ADR-0008. In short:
+
+- The AppDir is put together by `build-appimage.sh` and packed with
+  `appimagetool` and the static type 2 runtime. Both are pinned by version
+  and SHA-256 at the top of the script.
+- Bundled: GTK 4, libadwaita, the libraries only those need, GTK's settings
+  schemas and the Adwaita symbolic icons. From the system: everything
+  matched by `appimage/host-libraries.txt`, the GStreamer plug-ins, `adb`,
+  Avahi, PipeWire, BlueZ.
+- The programs and bundled libraries carry a relative run path
+  (`$ORIGIN/../lib`, `$ORIGIN`). `AppRun` sets no `LD_LIBRARY_PATH`. For the
+  app and `tether-cli` it appends the AppDir's `usr/share` to
+  `XDG_DATA_DIRS` and sets `TETHER_APP`.
+- `AppRun --install` writes user-level files only (list at the top of
+  `AppRun`). All of them start
+  `~/.local/share/tetheron-appimage/launch`, the one file that holds the
+  AppImage's path. The app runs the same set-up at its first start and
+  after the file moved or changed.
+- The unit is `systemd/tetherd.service` with the launcher as the program,
+  without `NoNewPrivileges` (the runtime mounts through the set-uid
+  `fusermount`) and with `RestartPreventExitStatus=78`, the launcher's
+  status for "the AppImage is gone".
+- `sudo <AppImage> --install-system` copies the webcam helper, the polkit
+  action and the ufw profile to the paths of the Debian package.
+- `TETHERON_APPIMAGE_TEST_ROOT=<dir>` is for tests: system paths are looked
+  up and written below `<dir>`, and `systemctl` and the session bus are
+  left alone.
+
+Keep the `put` lines of `build-appimage.sh` in step with the `assets` list
+of the `.deb`.
+
 ## Distribution
 
-The `.deb` and the tarball are attached to GitHub releases of
+The `.deb`, the tarball and the AppImage are attached to GitHub releases of
 `tetheron/tetheron`; there is no apt repository (ADR-0008, amendments of
-2026-12-04). The release steps are in
+2026-12-04). CI writes `SHA256SUMS` over all of them
+(`.github/scripts/release-checksums.sh`). The release steps are in
 `docs/contributing/release-process.md`.
 
 ## Flatpak (M5)

@@ -10,8 +10,8 @@
 # mirror window and the daemon's phone audio (tetherd feature `audio`).
 set -eu
 
-script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-workspace_dir=$(CDPATH= cd -- "$script_dir/.." && pwd)
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+workspace_dir=$(CDPATH='' cd -- "$script_dir/.." && pwd)
 
 if ! cargo deb --version >/dev/null 2>&1; then
     echo "cargo-deb is not installed; run: cargo install cargo-deb" >&2
@@ -21,5 +21,9 @@ fi
 cd "$workspace_dir"
 echo "==> cargo build --release --workspace"
 cargo build --release --workspace
+# The translations of the languages in po/LINGUAS, and the desktop entry and
+# the metainfo with those translations merged in, under target/share.
+echo "==> po/compile.sh"
+po/compile.sh
 echo "==> cargo deb -p tetherd --no-build $*"
 cargo deb -p tetherd --no-build "$@"

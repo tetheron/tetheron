@@ -1,0 +1,101 @@
+# Libraries the AppImage takes from the system it runs on and does not
+# bundle (docs/adr/0008-distribution.md, amendment of 2026-12-14). One shell
+# pattern per line, matched against the library's soname.
+#
+# build-appimage.sh bundles every library the three programs need, and what
+# those libraries need in turn, unless a pattern here matches. A library
+# that only a library listed here needs is not bundled either.
+#
+# Two rules decide what is listed:
+#
+# 1. The base every Linux desktop has, with an interface that stays
+#    compatible: the C library, the graphics drivers' entry points, X11,
+#    Wayland, fonts and audio. This part follows the AppImage project's
+#    exclude list.
+# 2. Whatever is shared with code the system loads into our programs:
+#    GStreamer plug-ins and gdk-pixbuf loaders are the system's, so GLib,
+#    GStreamer, gdk-pixbuf, cairo and pango must be the system's too. A
+#    process can hold one copy of each.
+#
+# check-appimage.sh --container proves the list: in a bare Ubuntu 24.04
+# with only the packages named there, no bundled file may miss a library.
+
+# C library and compiler run-time
+ld-linux*.so.*
+libc.so.6
+libm.so.6
+libdl.so.2
+libpthread.so.0
+librt.so.1
+libresolv.so.2
+libutil.so.1
+libanl.so.1
+libmvec.so.1
+libnss_*.so.*
+libgcc_s.so.1
+libstdc++.so.6
+
+# Graphics drivers' entry points
+libGL.so.1
+libEGL.so.1
+libGLX.so.0
+libGLdispatch.so.0
+libOpenGL.so.0
+libGLESv2.so.2
+libglapi.so.0
+libdrm.so.2
+libgbm.so.1
+
+# X11 and Wayland
+libX*.so.*
+libxcb*.so.*
+libICE.so.6
+libSM.so.6
+libwayland-*.so.*
+libxkbcommon*.so.*
+
+# Fonts and text shaping
+libfontconfig.so.1
+libfreetype.so.6
+libharfbuzz*.so.*
+libfribidi.so.0
+
+# Audio
+libasound.so.2
+libjack.so.0
+libpipewire-0.3.so.0
+libpulse*.so.*
+
+# GLib and what loads plug-ins from the system
+libglib-2.0.so.0
+libgobject-2.0.so.0
+libgio-2.0.so.0
+libgmodule-2.0.so.0
+libgthread-2.0.so.0
+libgst*-1.0.so.0
+libgdk_pixbuf-2.0.so.0
+libcairo.so.2
+libcairo-gobject.so.2
+libpango-1.0.so.0
+libpangocairo-1.0.so.0
+libpangoft2-1.0.so.0
+libepoxy.so.0
+libpng16.so.16
+
+# Small base libraries with one soname everywhere
+libz.so.1
+libzstd.so.1
+liblzma.so.5
+libexpat.so.1
+libffi.so.8
+libpcre2-8.so.0
+libmount.so.1
+libblkid.so.1
+libselinux.so.1
+libuuid.so.1
+libcom_err.so.2
+libgpg-error.so.0
+libgmp.so.10
+libusb-1.0.so.0
+libsystemd.so.0
+libudev.so.1

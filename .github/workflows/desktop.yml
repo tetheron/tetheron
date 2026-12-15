@@ -8,11 +8,13 @@ on:
       - "desktop/**"
       - "proto/**"
       - ".github/workflows/desktop.yml"
+      - ".github/scripts/**"
   pull_request:
     paths:
       - "desktop/**"
       - "proto/**"
       - ".github/workflows/desktop.yml"
+      - ".github/scripts/**"
   workflow_dispatch:
 
 permissions:
@@ -40,13 +42,38 @@ jobs:
             libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config build-essential \
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
-            gstreamer1.0-libav gstreamer1.0-gl
+            gstreamer1.0-libav gstreamer1.0-gl \
+            desktop-file-utils appstream gettext
 
-      - uses: dtolnay/rust-toolchain@stable
+      # The runner image has shellcheck. Two of these scripts run as root on
+      # users' machines.
+      - name: Lint shell scripts
+        run: |
+          shellcheck --version
+          shellcheck --shell=sh \
+            packaging/*.sh packaging/appimage/AppRun packaging/appimage/check-appimage.sh \
+            packaging/tarball/*.sh packaging/webcam/tether-webcam-setup packaging/debian/* \
+            po/*.sh ../.github/scripts/*.sh
+
+      - name: Validate desktop entry and AppStream metainfo
+        run: |
+          desktop-file-validate crates/tether-gtk/data/org.tether.Tether.desktop
+          appstreamcli validate --no-net crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+
+      # The template must match the text in the source, and a language that
+      # is offered must be complete (docs/contributing/translating.md).
+      - name: Check the translation template and the translations
+        run: |
+          po/update-pot.sh --check
+          po/check.sh --self-test
+          po/check.sh
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: desktop
 
@@ -59,34 +86,48 @@ jobs:
       - name: cargo test
         run: cargo test --workspace
 
-  deb:
-    name: Debian package and tarball
+  # Builds the three release files on every run, so that a change that
+  # breaks packaging is found before release day. Only a tag publishes them.
+  package:
+    name: Debian package, tarball, AppImage
     needs: check
-    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
+      # For the build provenance attestation, on tags only.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@v5
 
-      - name: Install system libraries (GTK4, libadwaita, D-Bus)
+      - name: Install system libraries (GTK4, libadwaita, D-Bus) and packaging tools
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgtk-4-dev libadwaita-1-dev libdbus-1-dev pkg-config build-essential lintian \
-            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+            libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
+            patchelf libglib2.0-bin adwaita-icon-theme hicolor-icon-theme \
+            desktop-file-utils appstream gettext
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: desktop
+          key: release
 
       - name: Install cargo-deb
         run: cargo install cargo-deb --locked
 
       - name: Build release binaries
         run: cargo build --release --workspace
+
+      # Writes target/share: the translations of the languages in
+      # po/LINGUAS, and the desktop entry and metainfo the packages install.
+      - name: Compile translations
+        run: po/compile.sh
 
       - name: Build .deb
         run: cargo deb -p tetherd --no-build
@@ -96,6 +137,34 @@ jobs:
 
       - name: Build tarball (Fedora, Arch and other distributions)
         run: packaging/build-tarball.sh --no-build
+
+      - name: Test the tarball's install script
+        run: packaging/tarball/test.sh
+
+      - name: Build AppImage
+        run: packaging/build-appimage.sh --no-build
+
+      # A package that does not start must not ship: no bundled file may
+      # miss a library on a system without GTK 4, and the programs must run.
+      - name: Check the AppImage in a bare Ubuntu 24.04 container
+        run: packaging/appimage/check-appimage.sh --container target/appimage/Tetheron-*.AppImage
+
+      - name: Start the AppImage on the runner
+        run: |
+          for image in target/appimage/Tetheron-*.AppImage; do
+            "$image" --appimage-extract-and-run --version
+            "$image" --appimage-extract-and-run cli --version
+            "$image" --appimage-extract-and-run daemon --version
+          done
+
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            desktop/target/debian/*.deb
+            desktop/target/tarball/*.tar.gz
+            desktop/target/appimage/Tetheron-*.AppImage
 
       - uses: actions/upload-artifact@v4
         with:
@@ -109,11 +178,45 @@ jobs:
           path: desktop/target/tarball/*.tar.gz
           if-no-files-found: error
 
-      - name: Attach to GitHub release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
         with:
-          files: |
-            desktop/target/debian/*.deb
-            desktop/target/tarball/*.tar.gz
-          draft: true
-          generate_release_notes: true
+          name: tether-appimage
+          path: |
+            desktop/target/appimage/Tetheron-*.AppImage
+            desktop/target/appimage/Tetheron-*.AppImage.zsync
+          if-no-files-found: error
+
+  # The only job with write access. It runs no code from the build: it takes
+  # the finished files and attaches them to the draft release.
+  publish:
+    name: attach to the draft release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    # Shared with the Android workflow's publish job: one at a time per tag,
+    # so the draft release is created once.
+    concurrency:
+      group: release-publish-${{ github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/scripts
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: tether-*
+          path: ${{ runner.temp }}/release
+          merge-multiple: true
+
+      - name: Attach to GitHub release
+        working-directory: ${{ runner.temp }}/release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          ls -l
+          "$GITHUB_WORKSPACE/.github/scripts/release-upload.sh" "$GITHUB_REF_NAME" \
+            ./*.deb ./*.tar.gz ./*.AppImage ./*.AppImage.zsync

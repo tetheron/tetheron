@@ -1,6 +1,6 @@
 # ADR-0008: Distribution: sideload + own F-Droid repo; `.deb` first, Flatpak later
 
-- Status: accepted (amended twice on 2026-12-04)
+- Status: accepted (amended twice on 2026-12-04 and on 2026-12-14)
 - Date: 2026-11-08
 - Deciders: maintainer
 - Tags: `packaging`, `android`, `linux`, `release`
@@ -161,3 +161,113 @@ there. On systems with a read-only `/usr` they are not installed and the
 virtual camera cannot be created. The app's and the daemon's hints for
 missing packages have to know three sets of package names; they take them
 from the crate `tether-distro`, which reads `/etc/os-release`.
+
+## Amendment (2026-12-14): an AppImage
+
+The decision rejected an AppImage because it cannot install a systemd unit
+or a D-Bus activation file. That holds for the system directories only. A
+user's own directories take both, and users asked for one file that runs on
+distributions without a package (issue 15).
+
+- **Linux:** each release also carries `Tetheron-<version>-x86_64.AppImage`
+  and its `.zsync` file (`desktop/packaging/build-appimage.sh`,
+  `desktop/packaging/appimage/`). The `.deb` stays the supported form for
+  the Debian family, and the tarball stays.
+
+**Tooling.** The AppDir is built by the script itself and packed with
+`appimagetool` 1.9.1 and the static type 2 runtime 20251108. Both are
+downloaded at a pinned version and refused unless their SHA-256 matches the
+value in the script. zstd compression, default block size. linuxdeploy with
+its GTK plug-in was not chosen: the plug-in forces the X11 backend and a
+theme and puts the bundle's directories in front of the system's in the
+environment, and its library list cannot express the rule of the next
+paragraph. Tools that bundle the C library too (sharun) cannot load plug-ins
+of the system.
+
+**What is bundled.** GTK 4, libadwaita and the libraries only those two
+need (about 45 files), GTK's settings schemas and the Adwaita symbolic
+icons. Everything else comes from the system: the C library, the graphics,
+X11, Wayland, font and audio libraries, and GLib, GStreamer, gdk-pixbuf,
+cairo and pango. The last group is the system's because GStreamer plug-ins
+and image loaders of the system are loaded into the programs, and a process
+can hold one copy of each. The list is
+`desktop/packaging/appimage/host-libraries.txt`.
+GStreamer plug-ins are not bundled. An H.264 decoder in the file would
+carry FFmpeg and a patent question that distributions answer differently,
+hardware decoders have to match the system's drivers, and the daemon needs
+the system's PipeWire and v4l2 plug-ins anyway. `adb` stays a program of
+the system, as in the packages.
+The bundled libraries find each other through a relative run path. The
+entry point sets no `LD_LIBRARY_PATH`, so programs the daemon starts and
+plug-ins of the system see their own libraries.
+
+**Where it runs.** Built on Ubuntu 24.04, the file needs glibc 2.39, GLib
+2.80 and GStreamer 1.24 or newer: Ubuntu 24.04, Debian 13, Fedora 40,
+openSUSE Leap 16, Arch Linux. What it saves a user is root rights, the GTK 4
+and libadwaita packages, and a package format. It does not reach older
+distributions. That would need GTK built from source on an older base.
+
+**Three programs.** `AppRun` starts the app by default, the daemon with
+`daemon` and the command-line tool with `cli` as first argument, and it
+looks at the name it was called by (`tetherd`, `tether-cli`).
+
+**Set-up without root.** `--install` writes, in the user's directories, the
+unit, the D-Bus activation file, the menu entry, the icon and links
+`tether` and `tether-cli` in `~/.local/bin`, enables the unit, starts the
+daemon, and tells the session bus to read its service files again
+(`dbus-broker`). All of these start one launcher script in
+`~/.local/share/tetheron-appimage/`, the only file that holds the path of
+the AppImage. Nothing refers to the mount point.
+The app does the set-up by itself at its first start. Without it the app
+finds no daemon and can do nothing, and a file started by double click
+gives nobody a place to answer a question. The files are few, all in the
+home directory, and `--uninstall` removes them.
+`TETHERON_APPIMAGE_NO_INTEGRATION=1` switches the automatic set-up off.
+
+- *Moved or replaced file.* The set-up records the file's path, size and
+  modification time. When the app starts and they differ, it writes the
+  launcher again and restarts the daemon.
+- *Deleted file.* A running daemon keeps running, since the kernel keeps
+  the open file. At the next start the launcher finds no file, removes the
+  whole set-up and exits with status 78, which the unit does not restart.
+  Deleting the AppImage is therefore enough to uninstall.
+- *A package or the tarball installed as well.* User files would take
+  precedence over the system's, so `--install` refuses, the app does not
+  set itself up, and it tells the user through a notification.
+- *No FUSE.* With `--appimage-extract-and-run` the set-up records that, and
+  the launcher starts the programs the same way.
+- *The unit.* It is the packages' unit without `NoNewPrivileges`, because
+  the runtime mounts the image through the set-uid `fusermount`.
+
+**Parts that need root.** The webcam helper and its polkit action must be
+owned by root in `/usr`: `sudo <AppImage> --install-system` copies them,
+and the ufw profile where ufw is installed. Without that step the webcam
+works only with a virtual camera that already exists. A helper in the home
+directory, run through `pkexec`, was rejected: any program of the user
+could change what root runs. The WirePlumber drop-ins are documentation in
+all forms of the package.
+
+**Updates.** The file carries the update information
+`gh-releases-zsync|tetheron|tetheron|latest|Tetheron-*-x86_64.AppImage.zsync`,
+and `appimagetool` writes the `.zsync` file. The app does not update
+itself.
+
+**Checks.** The build validates the desktop entry and the AppStream
+metainfo and runs `ldd` over every bundled file.
+`check-appimage.sh --container` repeats that in a bare Ubuntu 24.04 that
+has only the system's part, and starts the three programs. CI runs it for
+every change. A package that does not start does not ship.
+
+Consequences and open points:
+
+- The app writes the path of its own program into the autostart entry and
+  into pinned app entries. Inside an AppImage that path is below the mount
+  point. Until the app takes the path from `TETHER_APP`, which `AppRun`
+  sets, `AppRun` corrects such entries at every start of the daemon and of
+  the app.
+- Mixing a bundled GTK with plug-ins of the system leaves one risk: a
+  plug-in that needs a newer version of a bundled library than the one in
+  the file. The libraries that plug-ins commonly share are therefore on the
+  system's side of the list.
+- The AppImage was tested on Linux Mint 22.2 and in an Ubuntu 24.04
+  container, not on Fedora, Arch Linux or openSUSE.
