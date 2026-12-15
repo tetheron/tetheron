@@ -30,7 +30,7 @@ protox = "0.7"
 bytes = "1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
-rcgen = { version = "0.13", default-features = false, features = ["ring", "pem"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
 x509-parser = "0.16"
 sha2 = "0.10"
 hmac = "0.12"
