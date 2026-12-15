@@ -11,7 +11,7 @@ A release is these files, attached to one GitHub release of
 |---|---|
 | `tether_<version>-1_amd64.deb` | the `desktop/` workspace: `tetherd`, `tether` and `tether-cli` in one package |
 | `tether-<version>-linux-x86_64.tar.gz` | the same programs and files with `install.sh`, for distributions without a Debian package (from 0.5.0) |
-| `Tetheron-<version>-x86_64.AppImage` | the same programs with GTK 4 and libadwaita in one file (after 0.5.0) |
+| `Tetheron-<version>-x86_64.AppImage` | the same programs with GTK 4 and libadwaita in one file (from 0.6.0) |
 | `Tetheron-<version>-x86_64.AppImage.zsync` | lets update tools fetch only the changed parts of the AppImage |
 | `tether-android-<version>.apk` | `android/`, signed with the project key |
 | `SHA256SUMS` | checksums of the five files, written by CI |

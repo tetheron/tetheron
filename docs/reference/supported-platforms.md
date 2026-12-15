@@ -1,7 +1,7 @@
 # Supported platforms
 
 The systems Tetheron runs on, what each feature needs, and what has been
-tested. Entries marked **0.5.0** are new in that release, which is the
+tested. Entries marked **0.6.0** are new in that release, which is the
 latest.
 
 ## Tested on
@@ -44,7 +44,7 @@ Not tested, which does not mean known to fail:
 
 The desktop side is published for x86-64 (`amd64`) in three forms: a Debian
 package, `tether`, from release 0.5.0 a tarball with an install script,
-`tether-<version>-linux-x86_64.tar.gz`, and from the release after 0.5.0 an
+`tether-<version>-linux-x86_64.tar.gz`, and from release 0.6.0 an
 AppImage, `Tetheron-<version>-x86_64.AppImage`. All are on the
 [GitHub releases page](https://github.com/tetheron/tetheron/releases) and
 nowhere else.
@@ -57,7 +57,7 @@ nowhere else.
 | Fedora 40 and newer | Tarball (0.5.0). Not tested. |
 | Arch Linux and derivatives | AUR package `tetheron-bin`, maintained outside this project, or the tarball (0.5.0). The tarball was tested by a user on Arch Linux with Hyprland. |
 | Other distributions with systemd, glibc 2.39, GTK 4.14 and libadwaita 1.5, or newer | Tarball (0.5.0). You find the dependencies' package names yourself. |
-| Distributions with glibc 2.39, GLib 2.80 and GStreamer 1.24, or newer | AppImage (after 0.5.0). GTK 4 and libadwaita are inside the file. Tested on Linux Mint 22.2 and in an Ubuntu 24.04 container only. |
+| Distributions with glibc 2.39, GLib 2.80 and GStreamer 1.24, or newer | AppImage (from 0.6.0). GTK 4 and libadwaita are inside the file. Tested on Linux Mint 22.2 and in an Ubuntu 24.04 container only. |
 | Older distributions and `arm64` | Nothing published. [Build from source](../contributing/build-and-run.md). |
 
 The programs in the tarball are the ones in the Debian package. They are

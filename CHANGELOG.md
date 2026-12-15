@@ -8,6 +8,10 @@ major feature release and may change the wire protocol additively).
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-15
+
+Hardening and tester feedback (Milestone 4.4).
+
 Protocol v1, additive (`PairRequest.commitment`, `PairReveal`, capability
 `pair.commit`). Pairing with the six-digit code needs this version on both
 devices; QR pairing works with older versions; existing pairings carry over.
@@ -101,6 +105,9 @@ devices; QR pairing works with older versions; existing pairings carry over.
   updates weekly.
 
 ### Fixed
+- **Send files…** stayed disabled after a first pairing until the app was
+  started again.
+- The empty Files tab was cut off.
 - `tether --pairing-qr` opens the window with the **Pair by QR** dialog, in
   the running app when there is one. The launcher action "Show pairing QR"
   runs it (#3).
@@ -119,6 +126,19 @@ devices; QR pairing works with older versions; existing pairings carry over.
   core dump in the journal, and screen mirroring and the webcam came back
   only about 20 seconds later. Commands now wait for the one server start
   (#2).
+
+### Notes
+- Tested on a Galaxy A55 (Android 17) with Linux Mint 22.2 (Cinnamon, X11):
+  pairing by code from each side and by QR code, a rejected request and a
+  retry, notification groups, photo download, a call on each SIM, sending
+  files, the Nemo entry, the AppImage.
+- Not tested: Wayland, other distributions, the entries for Files and
+  Dolphin, the AppImage's `--install-system`, QR pairing between 0.5.0 and
+  0.6.0 on a phone, Wireless debugging after the AppImage was set up.
+- After an update from 0.5.0 a paired phone stays paired. To pair again with
+  the six-digit code, update both the phone app and the desktop.
+- No translation is included yet; see "Translate Tetheron" in the
+  contributor guide.
 
 ## [0.5.0] - 2026-12-05
 
@@ -320,6 +340,7 @@ capabilities; 0.1.x peers keep working with the M1 feature set).
 Milestone 1: pairing (SAS and QR), notification mirroring with actions,
 replies and dismiss sync, battery status, `.deb` packaging.
 
+[0.6.0]: https://github.com/tetheron/tetheron/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/tetheron/tetheron/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/tetheron/tetheron/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/tetheron/tetheron/compare/v0.3.0...v0.4.0

@@ -255,6 +255,11 @@ commitment, an old-style request, each limit and the waiting time; on the
 phone, code pairing and QR pairing both ways, a rejected request followed by
 a second one, and QR pairing between 0.5.0 and 0.6.0.
 
+Released as 0.6.0 on 2026-12-15 (merged to `main` as pull request 22). The
+maintainer checked pairing, notifications, photos, SIM choice, sending files
+and the AppImage on the A55; what is still unverified is in the changelog
+notes of 0.6.0. The status at the end of the build day follows.
+
 Status 2026-12-14: items 1 to 8 are built on all stacks, on branch
 `m5-hardening`, not committed. Desktop 460 tests, Android 215, clippy on
 stable and 1.99.1, `cargo deny` and `cargo audit` pass. The AppImage was

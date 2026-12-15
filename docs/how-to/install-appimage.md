@@ -3,7 +3,7 @@
 The AppImage is one file that holds the daemon `tetherd`, the app `tether`
 and the command-line tool `tether-cli`. It runs without installation and
 without `sudo`, on distributions that have no package. It is published from
-the release after 0.5.0.
+release 0.6.0.
 
 On Debian, Ubuntu and Linux Mint, the
 [Debian package](install-desktop.md) is the better choice. It installs

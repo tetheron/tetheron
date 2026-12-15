@@ -1,7 +1,7 @@
 # Reference
 
 Reference pages describe Tetheron as it is and are checked against the code.
-Entries marked **0.5.0** are new in that release, which is the latest.
+Entries marked **0.6.0** are new in that release, which is the latest.
 
 ## For users
 

@@ -59,6 +59,11 @@
     <category>Network</category>
   </categories>
   <releases>
+    <release version="0.6.0" date="2026-12-15">
+      <description translate="no">
+        <p>Pairing with the six-digit code is safer: update the phone app and the desktop together. Notifications name their app and are grouped by app. Download many photos at once. Choose the SIM for a call. Send files from the file manager. An AppImage. The apps can be translated.</p>
+      </description>
+    </release>
     <release version="0.5.0" date="2026-12-05">
       <description translate="no">
         <p>Phone as webcam: the phone's camera as a virtual camera for call apps, over USB or Wi-Fi. The project is now called Tetheron. An install script for Fedora, Arch Linux and other distributions.</p>

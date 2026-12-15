@@ -198,7 +198,7 @@ script for Files is the text of the entry, in the language of the daemon.
 
 ### Files written by the AppImage
 
-The AppImage (after 0.5.0) writes these files for the user who starts it,
+The AppImage (from 0.6.0) writes these files for the user who starts it,
 at the first start of the app or with `--install`. `--uninstall` removes
 them. `XDG_DATA_HOME` and `XDG_CONFIG_HOME` are honoured.
 

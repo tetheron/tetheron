@@ -11,16 +11,16 @@
 > together with the rename to Tetheron and the tarball with an install
 > script for Fedora and Arch (untested there).
 
-> **2026-12-14:** Milestone 4.4 (hardening and tester feedback, for 0.6.0)
-> is built on branch `m5-hardening`, **not committed, not released**: code
-> pairing with commit and reveal and limits for unpaired peers (ADR-0020),
-> notifications by app (issue 19), photo download in bulk, dual SIM,
-> AppImage (issue 15), `cargo audit` / `cargo deny`, translation groundwork
-> on Android and desktop (issue 13, ADR-0021). Tests pass (desktop 460,
-> Android 215); nothing was run on the phone or against a real daemon, and
-> no workflow has run. What a human has to check is in `docs/roadmap.md`
-> "Milestone 4.4". `desktop/target` is over 100 GB and the disk was full
-> during this session; build with `CARGO_INCREMENTAL=0` or clean it.
+> **2026-12-15:** Milestone 4.4 is released as 0.6.0 (pull request 22):
+> code pairing with commit and reveal and limits for unpaired peers
+> (ADR-0020), notifications by app, photo download in bulk, dual SIM,
+> "Send to" in the file manager, AppImage, `cargo audit` / `cargo deny`,
+> translation groundwork (ADR-0021). The maintainer's desktop now runs the
+> AppImage from `~/Applications`; the `.deb` is removed and the old data is
+> in `~/tetheron-backup-2026-12-15/`. Open: Dependabot pull requests,
+> Wireless debugging has to be paired again (new adb key), phone to desktop
+> clipboard failed once without a found cause, the unverified items in the
+> changelog notes of 0.6.0, then Milestone 5.
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,
@@ -37,6 +37,7 @@ every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,
 | 0.4.0 | 2026-11-16 | M4.1 + M4.2: enhanced tier (adb), phone screen, app windows, phone audio |
 | 0.4.1 | 2026-11-16 | New app logo on desktop and Android |
 | 0.5.0 | 2026-12-05 | M4.3: phone as webcam; renamed to Tetheron; tarball with install script |
+| 0.6.0 | 2026-12-15 | M4.4: pairing commit and reveal, limits before pairing, notifications by app, photo download, dual SIM, file manager entry, AppImage, translation groundwork |
 
 Next: the open checks of M4.2 and M4.3 (below and in the note above), the
 issues on GitHub, then M5.

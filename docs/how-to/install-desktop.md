@@ -6,7 +6,7 @@ package and as a tarball with an install script for
 other distributions. Both contain the daemon `tetherd`, the app `tether` and
 the command-line tool `tether-cli`. For Arch Linux there is also a package
 on the AUR, made from the tarball and maintained outside this project. From
-the release after 0.5.0 there is an AppImage as well, which needs no `sudo`:
+release 0.6.0 there is an AppImage as well, which needs no `sudo`:
 see [Install the AppImage](install-appimage.md).
 
 ## Before you begin
@@ -22,7 +22,7 @@ see [Install the AppImage](install-appimage.md).
 On a system that fits neither,
 [build from source](../contributing/build-and-run.md).
 
-From the release after 0.5.0, `SHA256SUMS` on the releases page lists every
+From release 0.6.0, `SHA256SUMS` on the releases page lists every
 file of the release. To check a download, put `SHA256SUMS` beside it and
 run:
 

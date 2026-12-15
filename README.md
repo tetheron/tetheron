@@ -21,7 +21,7 @@ The repository holds two programs:
 The project was called Tether until December 2026. Programs, package names and
 D-Bus names still use `tether`.
 
-The latest release is **0.5.0**; see the
+The latest release is **0.6.0**; see the
 [releases page](https://github.com/tetheron/tetheron/releases) and the
 [changelog](CHANGELOG.md).
 
@@ -40,13 +40,13 @@ The documentation is in [`docs/`](docs/SUMMARY.md) and on
 
 ## Features
 
-| Area | Available now (0.5.0) | Later |
+| Area | Available now (0.6.0) | Later |
 |---|---|---|
-| Notifications | mirror, actions, inline reply, dismiss sync, icons, unread badge | per-app badges, quiet hours |
+| Notifications | mirror with the app's name, grouped by app, actions, inline reply, dismiss sync, icons, unread badge | per-app badges, quiet hours |
 | Messages | SMS/MMS threads with full history, live updates, send SMS and MMS with attachments, dual SIM, search, desktop notifications with reply | RCS (no public API) |
 | Contacts | names and photos from the phone, composer autocomplete | |
 | Media | now-playing card with art, controls and seek, MPRIS player per phone (keyboard media keys, applets, `playerctl`), phone volume | |
-| Photos & files | gallery with thumbnails, open/save/copy/drag-out/delete; send files both ways (drag and drop, share sheet) to `~/Downloads/Tether` | phone storage mount |
+| Photos & files | gallery with thumbnails, open/save/copy/drag-out/delete, download many at once; send files both ways (drag and drop, share sheet, "Send to" in the file manager) to `~/Downloads/Tether` | phone storage mount |
 | Clipboard | automatic two-way sync | |
 | Device status | battery, charging, low-battery alert, SIM carrier and signal, Wi-Fi, DND toggle, find my phone, model/OS, tray | |
 | Calls | answer/decline/hang up/mute from the PC, dialer, call log with missed-call badge, ringtone and media pause; call audio through the PC over Bluetooth hands-free with echo cancellation; switch audio between PC, phone and loudspeaker (one-time adb grant) | in-call keypad (no API for non-dialer apps) |
@@ -135,7 +135,7 @@ among them the kernel module for phone as webcam.
 
 ### AppImage
 
-From the release after 0.5.0 there is also
+From release 0.6.0 there is also
 `Tetheron-<version>-x86_64.AppImage`: one file with the daemon, the app and
 the command-line tool, GTK 4 and libadwaita included. It needs no `sudo` and
 runs on distributions with glibc 2.39, GLib 2.80 and GStreamer 1.24 or
