@@ -16,7 +16,10 @@ use tracing::{debug, info, warn};
 use zbus::zvariant::Value;
 use zbus::Connection;
 
-use crate::dbus::device_path;
+use tether_i18n::{gettext, gettext_f};
+
+use crate::dbus::{device_path, short_id};
+use crate::notify_group::{self, Alerts, Effect, Grouper, Render};
 
 /// Longest we wait for the notification server to answer `Notify`. The
 /// bridge posts inline, so a stalled server must not hold up later events
@@ -36,6 +39,10 @@ async fn capped<T>(f: impl std::future::Future<Output = zbus::Result<T>>) -> zbu
 
 /// Desktop-entry hint for notifications from Tether.
 pub const DESKTOP_ENTRY: &str = "org.tether.Tether";
+
+/// `app_name` of our notifications: what a server without desktop-entry
+/// support shows as their source.
+const APP_NAME: &str = "Tetheron";
 
 #[zbus::proxy(
     interface = "org.freedesktop.Notifications",
@@ -67,14 +74,10 @@ trait Notifications {
     fn notification_replied(&self, id: u32, text: String) -> zbus::Result<()>;
 }
 
-/// What a desktop notification stands for.
+/// What a desktop notification of the daemon's own stands for (mirrored
+/// phone notifications live in [`Grouper`]).
 #[derive(Clone, Debug)]
 enum Kind {
-    /// A mirrored phone notification.
-    Phone {
-        /// Index of the remote-input action used for inline replies, if any.
-        reply_index: Option<i32>,
-    },
     /// A new incoming message of a thread (`key` = `thread:<thread_id>`).
     Message,
     /// A received file.
@@ -111,6 +114,10 @@ struct Mirrored {
 struct MirrorState {
     by_key: HashMap<(String, String), u32>,
     by_id: HashMap<u32, Mirrored>,
+    /// Mirrored phone notifications and their groups.
+    groups: Grouper,
+    /// What was shown already (reconnect snapshots do not alert again).
+    alerts: Alerts,
 }
 
 /// Bridge between the core and the desktop notification server.
@@ -119,6 +126,8 @@ pub struct NotificationMirror {
     conn: Connection,
     core: Core,
     inline_reply: bool,
+    /// The server renders markup in bodies: phone text must be escaped.
+    body_markup: bool,
     state: Mutex<MirrorState>,
     call_actions: OnceLock<mpsc::UnboundedSender<CallNotifAction>>,
 }
@@ -130,12 +139,14 @@ impl NotificationMirror {
         let proxy = NotificationsProxy::new(&conn).await?;
         let caps = proxy.get_capabilities().await.unwrap_or_default();
         let inline_reply = caps.iter().any(|c| c == "inline-reply");
+        let body_markup = caps.iter().any(|c| c == "body-markup");
         info!("notification server capabilities: {:?}", caps);
         let this = std::sync::Arc::new(Self {
             proxy,
             conn,
             core,
             inline_reply,
+            body_markup,
             state: Mutex::new(MirrorState::default()),
             call_actions: OnceLock::new(),
         });
@@ -147,78 +158,124 @@ impl NotificationMirror {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Show or update a phone notification on the desktop.
-    pub async fn post(&self, device_id: &str, n: &Notification) {
-        let p = &n.posted;
-        let replaces = self
-            .lock()
-            .by_key
-            .get(&(device_id.to_string(), p.key.clone()))
-            .copied()
-            .unwrap_or(0);
-
-        let summary = if p.title.trim().is_empty() {
-            p.app_name.clone()
+    /// Text from the phone as a notification body.
+    fn body_text(&self, text: &str) -> String {
+        if self.body_markup {
+            notify_group::escape_markup(text)
         } else {
-            p.title.clone()
-        };
-        let body = if p.big_text.trim().is_empty() {
-            p.text.clone()
-        } else {
-            p.big_text.clone()
-        };
-
-        let mut actions: Vec<String> = Vec::new();
-        if p.has_content_intent {
-            actions.push("default".into());
-            actions.push("Open on phone".into());
+            text.to_string()
         }
-        let mut reply_index = None;
-        for a in &p.actions {
-            if a.remote_input {
-                if self.inline_reply && reply_index.is_none() {
-                    reply_index = Some(a.index as i32);
-                    actions.push("inline-reply".into());
-                } else {
-                    actions.push(format!("reply-{}", a.index));
-                }
-            } else {
-                actions.push(format!("action-{}", a.index));
+    }
+
+    /// Name of the phone, when notifications of several phones can mix.
+    fn phone_label(&self, device_id: &str) -> Option<String> {
+        let devices = self.core.devices();
+        if devices.iter().filter(|d| d.paired).count() < 2 {
+            return None;
+        }
+        devices
+            .into_iter()
+            .find(|d| d.id == device_id)
+            .map(|d| d.name)
+            .filter(|n| !n.trim().is_empty())
+    }
+
+    /// The device connected: what it sends first is its snapshot of the
+    /// notifications that exist already. Once that is in, desktop
+    /// notifications of ones the phone no longer has are closed.
+    pub fn session_started(self: &std::sync::Arc<Self>, device_id: &str) {
+        self.lock()
+            .alerts
+            .session_started(device_id, tether_core::now_ms());
+        let this = self.clone();
+        let device_id = device_id.to_string();
+        tokio::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(
+                notify_group::SNAPSHOT_WINDOW_MS,
+            ))
+            .await;
+            let effects: Vec<Effect> = {
+                let mut st = this.lock();
+                let gone = st.alerts.prune(&device_id);
+                gone.iter()
+                    .filter_map(|key| st.groups.removed(&device_id, key))
+                    .collect()
+            };
+            this.apply(effects).await;
+        });
+    }
+
+    /// Show or update a phone notification on the desktop. With `grouping`
+    /// the notifications of one app share one desktop notification.
+    pub async fn post(&self, device_id: &str, n: &Notification, grouping: bool) {
+        let effects = {
+            let mut st = self.lock();
+            let on_screen = st.groups.on_screen(device_id, &n.posted.key);
+            if !st
+                .alerts
+                .should_show(device_id, &n.posted, on_screen, tether_core::now_ms())
+            {
+                debug!("notification {} not shown again", n.posted.key);
+                return;
             }
-            actions.push(a.title.clone());
-        }
+            st.groups.post(device_id, n, grouping)
+        };
+        self.apply(effects).await;
+    }
 
+    /// The phone removed a notification: close or refresh the desktop one.
+    pub async fn phone_removed(&self, device_id: &str, key: &str) {
+        let effect = {
+            let mut st = self.lock();
+            st.alerts.removed(device_id, key);
+            st.groups.removed(device_id, key)
+        };
+        self.apply(effect.into_iter().collect()).await;
+    }
+
+    async fn apply(&self, effects: Vec<Effect>) {
+        for e in effects {
+            match e {
+                Effect::Close(id) => {
+                    if let Err(e) = capped(self.proxy.close_notification(id)).await {
+                        debug!("CloseNotification({id}) failed: {e}");
+                    }
+                }
+                Effect::Render(r) => self.render(r).await,
+            }
+        }
+    }
+
+    async fn render(&self, r: Render) {
+        let phone = self.phone_label(&r.slot.device);
+        let view = notify_group::view(&r.members, self.inline_reply, phone.as_deref());
         let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
         hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
-        if p.conversation {
+        if view.conversation {
             hints.insert("category", Value::from("im.received"));
         }
-        let icon = n
-            .icon_path
-            .as_ref()
-            .or(n.app_icon_path.as_ref())
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        if !icon.is_empty() {
-            hints.insert("image-path", Value::from(icon.clone()));
+        if !view.icon.is_empty() {
+            hints.insert("image-path", Value::from(view.icon.clone()));
         }
-        if let Some(a) = p.actions.iter().find(|a| a.remote_input) {
-            if self.inline_reply {
-                let placeholder = if a.placeholder.is_empty() {
-                    "Reply".to_string()
-                } else {
-                    a.placeholder.clone()
-                };
-                hints.insert("x-kde-reply-placeholder-text", Value::from(placeholder));
-            }
+        if let Some(placeholder) = &view.reply_placeholder {
+            hints.insert(
+                "x-kde-reply-placeholder-text",
+                Value::from(placeholder.clone()),
+            );
         }
-        let timeout = if p.conversation { 0 } else { -1 };
-        let action_refs: Vec<&str> = actions.iter().map(String::as_str).collect();
+        if r.quiet || view.silent {
+            // A refresh after a removal, or one the phone showed silently.
+            hints.insert("suppress-sound", Value::Bool(true));
+            hints.insert("urgency", Value::U8(0));
+        }
+        let timeout = if view.conversation { 0 } else { -1 };
+        let action_refs: Vec<&str> = view.actions.iter().map(String::as_str).collect();
+        let body = self.body_text(&view.body);
         match capped(self.proxy.notify(
-            "Tether",
-            replaces,
-            &icon,
-            &summary,
+            APP_NAME,
+            r.replaces,
+            &view.icon,
+            &view.summary,
             &body,
             &action_refs,
             hints,
@@ -227,21 +284,17 @@ impl NotificationMirror {
         .await
         {
             Ok(id) => {
-                let mut st = self.lock();
-                if replaces != 0 && replaces != id {
-                    st.by_id.remove(&replaces);
+                if !self.lock().groups.posted(&r.slot, id) {
+                    // Removed on the phone while the server was answering.
+                    if let Err(e) = capped(self.proxy.close_notification(id)).await {
+                        debug!("CloseNotification({id}) failed: {e}");
+                    }
                 }
-                st.by_key.insert((device_id.to_string(), p.key.clone()), id);
-                st.by_id.insert(
-                    id,
-                    Mirrored {
-                        device_id: device_id.to_string(),
-                        key: p.key.clone(),
-                        kind: Kind::Phone { reply_index },
-                    },
-                );
             }
-            Err(e) => warn!("desktop Notify failed: {e}"),
+            Err(e) => {
+                warn!("desktop Notify failed: {e}");
+                self.lock().groups.failed(&r.slot);
+            }
         }
     }
 
@@ -267,7 +320,7 @@ impl NotificationMirror {
             .unwrap_or(0);
         hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
         match capped(self.proxy.notify(
-            "Tether", replaces, icon, summary, body, actions, hints, timeout,
+            APP_NAME, replaces, icon, summary, body, actions, hints, timeout,
         ))
         .await
         {
@@ -319,8 +372,8 @@ impl NotificationMirror {
             Kind::Message,
             icon,
             sender,
-            snippet,
-            &["default", "Open", "reply", "Reply"],
+            &self.body_text(snippet),
+            &["default", &gettext("Open"), "reply", &gettext("Reply")],
             hints,
             0,
         )
@@ -335,6 +388,8 @@ impl NotificationMirror {
             .unwrap_or_default();
         let key = format!("file:{}", path.display());
         let hints: HashMap<&str, Value<'_>> = HashMap::new();
+        // Translators: {device} is the name of a phone; title of a notification.
+        let summary = gettext_f("File received from {device}", &[("device", &phone_name)]);
         self.post_keyed(
             "",
             &key,
@@ -342,9 +397,14 @@ impl NotificationMirror {
                 path: path.to_path_buf(),
             },
             "document-save",
-            &format!("File received from {phone_name}"),
+            &summary,
             &name,
-            &["default", "Open", "open-folder", "Open folder"],
+            &[
+                "default",
+                &gettext("Open"),
+                "open-folder",
+                &gettext("Open folder"),
+            ],
             hints,
             -1,
         )
@@ -353,25 +413,32 @@ impl NotificationMirror {
 
     /// The phone asks to pair; show the code with Confirm/Reject.
     pub async fn post_pair_request(&self, device_id: &str, name: &str, sas: &str) {
-        let body = if sas.len() == 6 {
-            format!(
-                "Code {} {}. Confirm if {name} shows the same code.",
-                &sas[..3],
-                &sas[3..]
-            )
-        } else {
-            format!("Code {sas}. Confirm if {name} shows the same code.")
+        let body = match (sas.len(), sas.split_at_checked(3)) {
+            (6, Some((a, b))) => {
+                let code = format!("{a} {b}");
+                // Translators: {code} is the six-digit pairing code, {device} the name of a phone.
+                gettext_f(
+                    "Code {code}. Confirm if {device} shows the same code.",
+                    &[("code", &code), ("device", &name)],
+                )
+            }
+            _ => gettext_f(
+                "Code {code}. Confirm if {device} shows the same code.",
+                &[("code", &sas), ("device", &name)],
+            ),
         };
         let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
         hints.insert("urgency", Value::U8(2));
+        // Translators: {device} is the name of a phone; title of a notification.
+        let summary = gettext_f("Pairing request from {device}", &[("device", &name)]);
         self.post_keyed(
             device_id,
             "pair",
             Kind::Pair,
             "phone",
-            &format!("Pairing request from {name}"),
+            &summary,
             &body,
-            &["confirm", "Confirm", "reject", "Reject"],
+            &["confirm", &gettext("Confirm"), "reject", &gettext("Reject")],
             hints,
             0,
         )
@@ -402,6 +469,8 @@ impl NotificationMirror {
         if !icon_path.is_empty() {
             hints.insert("image-path", Value::from(icon_path.to_string()));
         }
+        // Translators: {caller} is a contact name or a phone number; title of a notification.
+        let summary = gettext_f("Incoming call from {caller}", &[("caller", &caller)]);
         self.post_keyed(
             device_id,
             &format!("call:{call_id}"),
@@ -409,9 +478,15 @@ impl NotificationMirror {
                 call_id: call_id.to_string(),
             },
             "call-start",
-            &format!("Incoming call from {caller}"),
+            &summary,
             detail,
-            &["answer", "Answer", "decline", "Decline"],
+            &[
+                "answer",
+                // Translators: button on the notification of an incoming call (verb).
+                &gettext("Answer"),
+                "decline",
+                &gettext("Decline"),
+            ],
             hints,
             0,
         )
@@ -437,11 +512,14 @@ impl NotificationMirror {
         if !icon_path.is_empty() {
             hints.insert("image-path", Value::from(icon_path.to_string()));
         }
+        let call_back = gettext("Call back");
         let actions: &[&str] = if number.trim().is_empty() {
             &[]
         } else {
-            &["callback", "Call back"]
+            &["callback", &call_back]
         };
+        // Translators: {caller} is a contact name or a phone number; title of a notification.
+        let summary = gettext_f("Missed call from {caller}", &[("caller", &caller)]);
         self.post_keyed(
             device_id,
             &format!("missed:{call_id}"),
@@ -449,7 +527,7 @@ impl NotificationMirror {
                 number: number.to_string(),
             },
             "call-missed",
-            &format!("Missed call from {caller}"),
+            &summary,
             if caller == number { "" } else { number },
             actions,
             hints,
@@ -472,7 +550,7 @@ impl NotificationMirror {
         self.close(device_id, "pair").await;
     }
 
-    /// The phone removed a notification: close the desktop one.
+    /// Close one of the daemon's own notifications.
     pub async fn close(&self, device_id: &str, key: &str) {
         let id = {
             let mut st = self.lock();
@@ -483,7 +561,7 @@ impl NotificationMirror {
             id
         };
         if let Some(id) = id {
-            if let Err(e) = self.proxy.close_notification(id).await {
+            if let Err(e) = capped(self.proxy.close_notification(id)).await {
                 debug!("CloseNotification({id}) failed: {e}");
             }
         }
@@ -494,6 +572,8 @@ impl NotificationMirror {
         let mut st = self.lock();
         st.by_key.retain(|(d, _), _| d != device_id);
         st.by_id.retain(|_, m| m.device_id != device_id);
+        st.groups.forget_device(device_id);
+        st.alerts.forget_device(device_id);
     }
 
     /// Plain informational notification from the daemon itself.
@@ -502,12 +582,18 @@ impl NotificationMirror {
         hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
         if let Err(e) = capped(
             self.proxy
-                .notify("Tether", 0, icon, summary, body, &[], hints, -1),
+                .notify(APP_NAME, 0, icon, summary, body, &[], hints, -1),
         )
         .await
         {
             warn!("desktop Notify failed: {e}");
         }
+    }
+
+    /// [`NotificationMirror::simple`] with a body that is plain text (file
+    /// names, messages of errors), not markup.
+    pub async fn simple_text(&self, icon: &str, summary: &str, body: &str) {
+        self.simple(icon, summary, &self.body_text(body)).await;
     }
 
     async fn signal_loop(self: std::sync::Arc<Self>) {
@@ -544,44 +630,61 @@ impl NotificationMirror {
         }
     }
 
+    /// An action on a mirrored phone notification (or group): it goes to
+    /// the newest member.
+    async fn on_phone_action(&self, id: u32, action: &str) -> bool {
+        let Some((device_id, members)) = self.lock().groups.peek(id) else {
+            return false;
+        };
+        let Some(newest) = members.last() else {
+            return true;
+        };
+        let key = newest.posted.key.clone();
+        debug!(
+            "desktop action {action:?} on {} / {key}",
+            short_id(&device_id)
+        );
+        if action == "inline-reply" {
+            // KDE delivers the text through NotificationReplied.
+            return true;
+        }
+        // The server closes the notification after an action; that close is
+        // not a dismissal.
+        self.lock().groups.take(id);
+        if action == "default" {
+            if let Err(e) = self.core.activate_notification(&device_id, &key, -1, "") {
+                warn!("open on phone failed: {e}");
+            }
+        } else if let Some(i) = action
+            .strip_prefix("action-")
+            .and_then(|s| s.parse::<i32>().ok())
+        {
+            if let Err(e) = self.core.activate_notification(&device_id, &key, i, "") {
+                warn!("notification action failed: {e}");
+            }
+        } else if action.starts_with("reply-") {
+            self.emit_reply_requested(&device_id, &key).await;
+        }
+        true
+    }
+
     async fn on_action(&self, id: u32, action: &str) {
+        if self.on_phone_action(id, action).await {
+            return;
+        }
         let Some(m) = self.lock().by_id.get(&id).cloned() else {
             return;
         };
         debug!(
             "desktop action {action:?} on {} / {}",
-            &m.device_id[..m.device_id.len().min(8)],
+            short_id(&m.device_id),
             m.key
         );
         match &m.kind {
-            Kind::Phone { .. } => {
-                if action == "default" {
-                    self.consume(id);
-                    if let Err(e) = self
-                        .core
-                        .activate_notification(&m.device_id, &m.key, -1, "")
-                    {
-                        warn!("open on phone failed: {e}");
-                    }
-                } else if let Some(i) = action
-                    .strip_prefix("action-")
-                    .and_then(|s| s.parse::<i32>().ok())
-                {
-                    self.consume(id);
-                    if let Err(e) = self.core.activate_notification(&m.device_id, &m.key, i, "") {
-                        warn!("notification action failed: {e}");
-                    }
-                } else if action.starts_with("reply-") {
-                    self.consume(id);
-                    self.emit_reply_requested(&m).await;
-                } else if action == "inline-reply" {
-                    // KDE delivers the text through NotificationReplied; nothing to do here.
-                }
-            }
             Kind::Message => {
                 // Both "Open" and "Reply" hand the thread to the GTK app.
                 self.consume(id);
-                self.emit_reply_requested(&m).await;
+                self.emit_reply_requested(&m.device_id, &m.key).await;
             }
             Kind::File { path } => {
                 self.consume(id);
@@ -632,37 +735,48 @@ impl NotificationMirror {
     }
 
     fn on_replied(&self, id: u32, text: &str) {
-        let Some(m) = self.lock().by_id.get(&id).cloned() else {
-            return;
-        };
-        self.consume(id);
-        let Kind::Phone { reply_index } = m.kind else {
+        let Some((device_id, members)) = self.lock().groups.take(id) else {
             debug!("inline reply on a non-phone notification ignored");
             return;
         };
-        let index = reply_index.unwrap_or(0);
+        let Some(newest) = members.last() else {
+            return;
+        };
+        let index = notify_group::reply_index(&newest.posted).unwrap_or(0);
         if let Err(e) = self
             .core
-            .activate_notification(&m.device_id, &m.key, index, text)
+            .activate_notification(&device_id, &newest.posted.key, index, text)
         {
             warn!("inline reply failed: {e}");
         }
     }
 
     fn on_closed(&self, id: u32, reason: u32) {
-        let m = {
+        let phone = {
             let mut st = self.lock();
-            let m = st.by_id.remove(&id);
-            if let Some(m) = &m {
-                st.by_key.remove(&(m.device_id.clone(), m.key.clone()));
+            let phone = st.groups.take(id);
+            if phone.is_none() {
+                if let Some(m) = st.by_id.remove(&id) {
+                    st.by_key.remove(&(m.device_id, m.key));
+                }
             }
-            m
+            phone
         };
-        let Some(m) = m else { return };
-        if reason == 2 && matches!(m.kind, Kind::Phone { .. }) {
-            debug!("desktop dismissed {} / {}", &m.device_id[..8], m.key);
-            if let Err(e) = self.core.dismiss_notification(&m.device_id, &m.key) {
-                debug!("dismiss on phone failed: {e}");
+        let Some((device_id, members)) = phone else {
+            return;
+        };
+        // Dismissed by the user: dismiss on the phone what it stood for. A
+        // group stands for all of its members, as on Android.
+        if reason == 2 {
+            for m in &members {
+                debug!(
+                    "desktop dismissed {} / {}",
+                    short_id(&device_id),
+                    m.posted.key
+                );
+                if let Err(e) = self.core.dismiss_notification(&device_id, &m.posted.key) {
+                    debug!("dismiss on phone failed: {e}");
+                }
             }
         }
     }
@@ -676,8 +790,8 @@ impl NotificationMirror {
         }
     }
 
-    async fn emit_reply_requested(&self, m: &Mirrored) {
-        let path = device_path(&m.device_id);
+    async fn emit_reply_requested(&self, device_id: &str, key: &str) {
+        let path = device_path(device_id);
         match self
             .conn
             .object_server()
@@ -686,7 +800,7 @@ impl NotificationMirror {
         {
             Ok(iface) => {
                 use crate::dbus::device::DeviceIfaceSignals;
-                if let Err(e) = iface.reply_requested(m.key.clone()).await {
+                if let Err(e) = iface.reply_requested(key.to_string()).await {
                     warn!("ReplyRequested signal failed: {e}");
                 }
             }

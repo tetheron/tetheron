@@ -80,7 +80,7 @@ data class QrPairing(
             if (version != 1) return null
             val id = params["id"]?.firstOrNull()?.lowercase() ?: return null
             if (!id.isDeviceId()) return null
-            val name = params["n"]?.firstOrNull().orEmpty()
+            val name = org.tether.android.transport.Protocol.cleanName(params["n"]?.firstOrNull())
             val addresses = params["a"].orEmpty().mapNotNull { HostPort.parse(it) }
             val secretB64 = params["s"]?.firstOrNull() ?: return null
             val secret = try {

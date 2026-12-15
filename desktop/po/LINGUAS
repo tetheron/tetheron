@@ -1,0 +1,5 @@
+# The languages the desktop app and the daemon are offered in: one code per
+# line, the name of the .po file without ".po" (ru, it, pt_BR). Only these
+# are compiled and installed, and each must be completely translated
+# (check.sh). A translation in progress is merged without a line here.
+# docs/contributing/translating.md

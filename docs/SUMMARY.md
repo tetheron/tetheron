@@ -9,6 +9,7 @@
   - [Mirror your phone screen](tutorials/mirror-your-phone.md)
 - [How-to guides](how-to/index.md)
   - [Install Tetheron on Linux](how-to/install-desktop.md)
+  - [Install the AppImage](how-to/install-appimage.md)
   - [Install Tetheron on Android](how-to/install-android.md)
   - [Grant Android permissions](how-to/set-up-android-permissions.md)
   - [Pair and unpair devices](how-to/pair-devices.md)
@@ -64,6 +65,8 @@
     - [ADR-0017: Shell helper](adr/0017-shell-helper.md)
     - [ADR-0018: Mirror media pipeline on the desktop](adr/0018-mirror-media-pipeline.md)
     - [ADR-0019: Phone as webcam](adr/0019-phone-as-webcam.md)
+    - [ADR-0020: Pairing commitment and limits](adr/0020-pairing-commitment-and-limits.md)
+    - [ADR-0021: Localisation](adr/0021-localisation.md)
 
 # Contributor guide
 
@@ -78,6 +81,7 @@
 - [Add or change a protocol feature](contributing/change-the-protocol.md)
 - [Submit a pull request](contributing/pull-requests.md)
 - [Write documentation](contributing/writing-documentation.md)
+- [Translate Tetheron](contributing/translating.md)
 - [Package and release](contributing/release-process.md)
 - [Repository layout](contributing/repository-layout.md)
 - [Code style](contributing/code-style.md)

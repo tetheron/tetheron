@@ -22,6 +22,7 @@ use crate::backend::webcam::{
     webcam_info_text, webcam_text, webcam_visible, zoom_label, CameraChoice,
 };
 use crate::backend::{WebcamConfig, WebcamSetupState, WebcamState};
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 
 /// How long the zoom slider rests before its value is sent.
@@ -131,10 +132,10 @@ impl WebcamGroup {
 
     fn build_ui(&self) {
         let imp = self.imp();
-        self.set_title("Webcam");
+        self.set_title(&gettext("Webcam"));
 
         // --- The switch --------------------------------------------------------
-        imp.switch_row.set_title("Use as webcam");
+        imp.switch_row.set_title(&gettext("Use as webcam"));
         imp.switch_row.set_subtitle_lines(0);
         imp.switch_row
             .add_prefix(&gtk::Image::from_icon_name("camera-web-symbolic"));
@@ -147,19 +148,19 @@ impl WebcamGroup {
         self.add(&imp.switch_row);
 
         // --- The machine's virtual camera ----------------------------------------
-        imp.setup_row.set_title("Virtual camera");
+        imp.setup_row.set_title(&gettext("Virtual camera"));
         imp.setup_row.set_subtitle_lines(0);
         imp.setup_row
             .add_prefix(&gtk::Image::from_icon_name("computer-symbolic"));
         imp.setup_row.set_activatable(true);
-        imp.setup_button.set_label("Set up…");
+        imp.setup_button.set_label(&gettext("Set up…"));
         imp.setup_button.set_valign(gtk::Align::Center);
         imp.setup_button.add_css_class("pill");
         imp.setup_button.add_css_class("small-pill");
         imp.setup_button.add_css_class("suggested-action");
-        imp.setup_button.set_tooltip_text(Some(
+        imp.setup_button.set_tooltip_text(Some(&gettext(
             "Add the virtual camera that call apps on this computer will see",
-        ));
+        )));
         imp.setup_button
             .connect_clicked(|_| TetherApplication::default().show_webcam_setup(None));
         imp.setup_row.add_suffix(&imp.setup_button);
@@ -170,7 +171,7 @@ impl WebcamGroup {
         self.add(&imp.setup_row);
 
         // --- Picture controls ----------------------------------------------------
-        imp.camera_row.set_title("Camera");
+        imp.camera_row.set_title(&gettext("Camera"));
         let group = self.clone();
         imp.camera_row.connect_selected_notify(move |row| {
             let imp = group.imp();
@@ -191,21 +192,21 @@ impl WebcamGroup {
         });
         self.add(&imp.camera_row);
 
-        imp.rotate_row.set_title("Rotation");
+        imp.rotate_row.set_title(&gettext("Rotation"));
         for (icon, tooltip, clockwise) in [
             (
                 "object-rotate-left-symbolic",
-                "Turn the picture a quarter anticlockwise",
+                gettext("Turn the picture a quarter anticlockwise"),
                 false,
             ),
             (
                 "object-rotate-right-symbolic",
-                "Turn the picture a quarter clockwise",
+                gettext("Turn the picture a quarter clockwise"),
                 true,
             ),
         ] {
             let button = gtk::Button::from_icon_name(icon);
-            button.set_tooltip_text(Some(tooltip));
+            button.set_tooltip_text(Some(&tooltip));
             button.set_valign(gtk::Align::Center);
             button.add_css_class("flat");
             let group = self.clone();
@@ -214,7 +215,7 @@ impl WebcamGroup {
                 let rotation = rotated(imp.rotation.get(), clockwise);
                 // Remembered at once, so two quick presses make a half turn.
                 imp.rotation.set(rotation);
-                imp.rotate_row.set_subtitle(rotation_label(rotation));
+                imp.rotate_row.set_subtitle(&rotation_label(rotation));
                 group.configure(WebcamConfig {
                     rotation: Some(rotation),
                     ..Default::default()
@@ -224,8 +225,8 @@ impl WebcamGroup {
         }
         self.add(&imp.rotate_row);
 
-        imp.flip_row.set_title("Mirror the picture");
-        imp.flip_row.set_subtitle("Swap left and right");
+        imp.flip_row.set_title(&gettext("Mirror the picture"));
+        imp.flip_row.set_subtitle(&gettext("Swap left and right"));
         let group = self.clone();
         imp.flip_row.connect_active_notify(move |row| {
             if group.imp().updating.get() {
@@ -238,8 +239,10 @@ impl WebcamGroup {
         });
         self.add(&imp.flip_row);
 
-        imp.torch_row.set_title("Torch");
-        imp.torch_row.set_subtitle("The light next to the camera");
+        // Translators: the light next to the phone's camera.
+        imp.torch_row.set_title(&gettext("Torch"));
+        imp.torch_row
+            .set_subtitle(&gettext("The light next to the camera"));
         let group = self.clone();
         imp.torch_row.connect_active_notify(move |row| {
             if group.imp().updating.get() {
@@ -252,14 +255,14 @@ impl WebcamGroup {
         });
         self.add(&imp.torch_row);
 
-        imp.zoom_row.set_title("Zoom");
+        imp.zoom_row.set_title(&gettext("Zoom"));
         imp.zoom_scale.set_orientation(gtk::Orientation::Horizontal);
         imp.zoom_scale.set_range(1.0, 2.0);
         imp.zoom_scale.set_increments(0.1, 0.5);
         imp.zoom_scale.set_draw_value(false);
         imp.zoom_scale.set_width_request(200);
         imp.zoom_scale.set_valign(gtk::Align::Center);
-        imp.zoom_scale.set_tooltip_text(Some("Zoom"));
+        imp.zoom_scale.set_tooltip_text(Some(&gettext("Zoom")));
         let group = self.clone();
         imp.zoom_scale.connect_value_changed(move |scale| {
             let imp = group.imp();
@@ -277,7 +280,7 @@ impl WebcamGroup {
         self.add(&imp.zoom_row);
 
         // --- What is streaming (secondary) ----------------------------------------
-        imp.info_row.set_title("Streaming now");
+        imp.info_row.set_title(&gettext("Streaming now"));
         imp.info_row.set_subtitle_lines(0);
         imp.info_row.set_subtitle_selectable(true);
         imp.info_row.add_css_class("property");
@@ -302,13 +305,17 @@ impl WebcamGroup {
             let setup = app.daemon_info().unwrap_or_default().webcam;
             // One phone at a time feeds the virtual camera.
             if !setup.owner.is_empty() && setup.owner != d.id {
-                let other = app
-                    .device_by_id(&setup.owner)
-                    .map(|o| o.name())
-                    .unwrap_or_else(|| "Another phone".to_owned());
-                app.toast(&format!(
-                    "{other} is the webcam right now. Switch it off there first."
-                ));
+                let text = match app.device_by_id(&setup.owner).map(|o| o.name()) {
+                    // Translators: {device} is the name of another phone.
+                    Some(other) => gettext_f(
+                        "{device} is the webcam right now. Switch it off there first.",
+                        &[("device", &other)],
+                    ),
+                    None => {
+                        gettext("Another phone is the webcam right now. Switch it off there first.")
+                    }
+                };
+                app.toast(&text);
                 self.refresh();
                 return;
             }
@@ -382,9 +389,17 @@ impl WebcamGroup {
         if !setup.owner.is_empty() && setup.owner != d.id {
             let other = TetherApplication::default()
                 .device_by_id(&setup.owner)
-                .map(|o| o.name())
-                .unwrap_or_else(|| "another phone".to_owned());
-            summary.push_str(&format!(" · in use by {other}"));
+                .map(|o| o.name());
+            summary.push_str(" · ");
+            summary.push_str(&match other {
+                // Translators: follows the state of the virtual camera,
+                // as in "Ready · in use by Pixel 8"; {device} is the name
+                // of another phone.
+                Some(other) => gettext_f("in use by {device}", &[("device", &other)]),
+                // Translators: follows the state of the virtual camera,
+                // as in "Ready · in use by another phone".
+                None => gettext("in use by another phone"),
+            });
         }
         imp.setup_row
             .set_subtitle(&glib::markup_escape_text(&summary));
@@ -418,7 +433,7 @@ impl WebcamGroup {
         imp.rotate_row.set_visible(controls);
         imp.rotation.set(d.webcam_settings.rotation);
         imp.rotate_row
-            .set_subtitle(rotation_label(d.webcam_settings.rotation));
+            .set_subtitle(&rotation_label(d.webcam_settings.rotation));
 
         imp.flip_row.set_visible(controls);
         if imp.flip_row.is_active() != d.webcam_settings.flip {

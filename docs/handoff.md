@@ -11,6 +11,17 @@
 > together with the rename to Tetheron and the tarball with an install
 > script for Fedora and Arch (untested there).
 
+> **2026-12-14:** Milestone 4.4 (hardening and tester feedback, for 0.6.0)
+> is built on branch `m5-hardening`, **not committed, not released**: code
+> pairing with commit and reveal and limits for unpaired peers (ADR-0020),
+> notifications by app (issue 19), photo download in bulk, dual SIM,
+> AppImage (issue 15), `cargo audit` / `cargo deny`, translation groundwork
+> on Android and desktop (issue 13, ADR-0021). Tests pass (desktop 460,
+> Android 215); nothing was run on the phone or against a real daemon, and
+> no workflow has run. What a human has to check is in `docs/roadmap.md`
+> "Milestone 4.4". `desktop/target` is over 100 GB and the disk was full
+> during this session; build with `CARGO_INCREMENTAL=0` or clean it.
+
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,
 `docs/reference/dbus-api.md`, `docs/reference/feature-parity.md` and the notes under
@@ -135,6 +146,7 @@ cargo test --workspace --features tether-gtk/mock
 cargo clippy --workspace --all-targets --features tether-gtk/mock -- -D warnings
 cargo fmt --all --check
 cargo +1.99.1 clippy --workspace --all-targets -- -D warnings   # CI's toolchain
+po/update-pot.sh          # after changing any text the user sees; commit po/tether.pot (ADR-0021)
 
 # Run a debug stack in place of the installed one
 systemctl --user stop tetherd; pkill -x tether
@@ -145,7 +157,7 @@ RUST_LOG=info,tetherd=debug ./target/debug/tetherd &     # never pkill -f
 pkill -x tether; pkill -x tetherd; systemctl --user start tetherd
 
 # .deb
-cargo build --release --workspace && cargo deb -p tetherd --no-build
+cargo build --release --workspace && po/compile.sh && cargo deb -p tetherd --no-build
 sudo apt install ./target/debian/tether_<x>-1_amd64.deb && systemctl --user restart tetherd
 
 # Android (SDK at ~/Android/Sdk)
@@ -171,11 +183,13 @@ not to leave separate target directories behind.
 1. Bump `desktop/Cargo.toml` and `android/app/build.gradle.kts`
    (versionCode and versionName); update `CHANGELOG.md`.
 2. Clippy with the CI toolchain, tests, push to `main`, wait for green CI.
-3. Push an annotated `v*` tag. CI builds the `.deb` and a signed APK into a
-   draft release (signing secrets are set in the repository).
-4. The draft's `SHA256SUMS` lists only the APK: download the assets, run
-   `sha256sum tether-android-<x>.apk tether_<x>-1_amd64.deb > SHA256SUMS`
-   and `gh release upload v<x> SHA256SUMS --clobber`.
+3. Push an annotated `v*` tag. CI builds the `.deb`, the tarball, the
+   AppImage with its `.zsync` file and a signed APK into a draft release
+   (signing secrets are set in the repository).
+4. CI also writes `SHA256SUMS` over all five files (workflow "Release
+   checksums", after each of the two build workflows). Wait for its last
+   run, then check: `gh release download v<x>` into an empty directory and
+   `sha256sum -c SHA256SUMS` must print `OK` five times.
 5. `gh release edit v<x> --title … --notes-file … --draft=false --latest`.
 
 The release keystore is at `~/.config/tether-signing/` (symlinked as

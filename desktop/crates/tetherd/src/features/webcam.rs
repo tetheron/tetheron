@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use tether_i18n::{gettext, gettext_f};
 use tether_proto::v1::{self as pb};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
@@ -63,7 +64,7 @@ pub struct Machine {
 
 impl Default for Machine {
     fn default() -> Self {
-        let sink = Err("The virtual camera was not checked yet".to_string());
+        let sink = Err(gettext("The virtual camera was not checked yet"));
         let probe = Probe::default();
         Self {
             inner: Mutex::new(MachineInner {
@@ -266,22 +267,22 @@ fn want(
         return stop("off", "", false);
     }
     if other_owner {
-        return stop("off", "Another phone is the webcam", false);
+        return stop("off", &gettext("Another phone is the webcam"), false);
     }
     if setup.state != "ready" {
-        return stop("off", "Set up the virtual camera first", false);
+        return stop("off", &gettext("Set up the virtual camera first"), false);
     }
     let Some(abilities) = helper_abilities else {
         return stop(
             "off",
-            "Waiting for the enhanced tier (the phone's helper is not running)",
+            &gettext("Waiting for the enhanced tier (the phone's helper is not running)"),
             true,
         );
     };
     if !abilities.iter().any(|a| a == "camera") {
         return stop(
             "unsupported",
-            "The camera of this phone cannot be opened through adb",
+            &gettext("The camera of this phone cannot be opened through adb"),
             false,
         );
     }
@@ -337,12 +338,19 @@ fn ended_detail(reason: &str) -> (String, bool) {
     let code = reason.split(':').next().unwrap_or_default().trim();
     match code {
         "camera_disabled" => (
-            "The camera is switched off on the phone (privacy switch or device policy)".into(),
+            gettext("The camera is switched off on the phone (privacy switch or device policy)"),
             false,
         ),
-        "camera_disconnected" | "busy" => ("The camera is in use on the phone".into(), true),
-        "not_found" => ("The phone does not have the chosen camera".into(), false),
-        _ => (format!("The phone stopped the camera ({reason})"), true),
+        "camera_disconnected" | "busy" => (gettext("The camera is in use on the phone"), true),
+        "not_found" => (gettext("The phone does not have the chosen camera"), false),
+        _ => (
+            // Translators: {reason} is a short code from the phone, such as encoder_error.
+            gettext_f(
+                "The phone stopped the camera ({reason})",
+                &[("reason", &reason)],
+            ),
+            true,
+        ),
     }
 }
 
@@ -957,7 +965,13 @@ impl Features {
                     {
                         ended_detail(code)
                     }
-                    _ => (format!("The phone could not start the camera: {e}"), true),
+                    _ => (
+                        gettext_f(
+                            "The phone could not start the camera: {error}",
+                            &[("error", &e)],
+                        ),
+                        true,
+                    ),
                 };
                 self.webcam_failed(dev, &detail, retryable).await;
                 return;
@@ -1063,7 +1077,7 @@ impl Features {
             if let Some(s) = ours {
                 s.helper.stop_camera(&s.id);
                 let detail = match result {
-                    Ok(()) => "The phone closed the camera stream".to_string(),
+                    Ok(()) => gettext("The phone closed the camera stream"),
                     Err(e) => e,
                 };
                 me.webcam_failed(&dev, &detail, true).await;

@@ -8,6 +8,7 @@
 //! [`SUPPORTED`] is false and [`play`] fails with a clear message.
 
 use prost::Message;
+use tether_i18n::{gettext, gettext_f};
 use tether_proto::v1::{self as pb};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
@@ -15,8 +16,9 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 pub const SUPPORTED: bool = cfg!(feature = "audio");
 
 /// Shown as `PhoneAudioDetail` when [`SUPPORTED`] is false.
-pub const UNSUPPORTED_DETAIL: &str =
-    "This build of tetherd has no audio support (built without the `audio` feature)";
+pub fn unsupported_detail() -> String {
+    gettext("This build of tetherd has no audio support (built without the `audio` feature)")
+}
 
 /// Largest record accepted on an AUDIO connection.
 pub const RECORD_MAX: usize = 1024 * 1024;
@@ -62,17 +64,24 @@ pub fn choose_source(configured: &str, abilities: &[String]) -> Result<pb::Audio
         "" | "auto" => order
             .into_iter()
             .find(|s| has(*s))
-            .ok_or_else(|| "This phone's Android build cannot capture its audio".to_string()),
+            .ok_or_else(|| gettext("This phone's Android build cannot capture its audio")),
         name => {
             let source = order
                 .into_iter()
                 .find(|s| source_name(*s as i32) == name)
-                .ok_or_else(|| format!("Unknown phone_audio_source {name:?}"))?;
+                .ok_or_else(|| {
+                    let value = format!("{name:?}");
+                    // Translators: phone_audio_source is a key of the configuration file, {value} what it is set to.
+                    gettext_f("Unknown phone_audio_source {value}", &[("value", &value)])
+                })?;
             if has(source) {
                 Ok(source)
             } else {
-                Err(format!(
-                    "The audio source {name:?} does not work on this phone (phone_audio_source)"
+                let value = format!("{name:?}");
+                // Translators: {value} is what the key phone_audio_source of the configuration file is set to.
+                Err(gettext_f(
+                    "The audio source {value} does not work on this phone (phone_audio_source)",
+                    &[("value", &value)],
                 ))
             }
         }
@@ -175,14 +184,14 @@ pub struct Playback;
 impl Playback {
     /// Always fails.
     pub fn open(_stream_name: &str, _meta: &pb::AudioMeta) -> Result<Self, String> {
-        Err(UNSUPPORTED_DETAIL.to_string())
+        Err(unsupported_detail())
     }
 }
 
 #[cfg(not(feature = "audio"))]
 impl Output for Playback {
     fn push(&mut self, _pts_us: u64, _packet: &[u8]) -> Result<(), String> {
-        Err(UNSUPPORTED_DETAIL.to_string())
+        Err(unsupported_detail())
     }
 }
 
@@ -193,6 +202,7 @@ pub use gst_out::Playback;
 mod gst_out {
     use super::{pb, Output};
     use gst::prelude::*;
+    use tether_i18n::gettext_f;
     use tracing::{debug, info};
 
     /// Sinks in order of preference (docs/notes/m4-research-desktop.md C.1).
@@ -218,9 +228,12 @@ mod gst_out {
         pub fn open(stream_name: &str, meta: &pb::AudioMeta) -> Result<Self, String> {
             gst::init().map_err(|e| format!("GStreamer: {e}"))?;
             if gst::ElementFactory::find("opusdec").is_none() {
-                return Err(format!(
-                    "The GStreamer Opus decoder is missing (install {})",
-                    tether_distro::family().what_to_install(tether_distro::Component::GstBase)
+                let package =
+                    tether_distro::family().what_to_install(tether_distro::Component::GstBase);
+                // Translators: {package} is the name of a package, or a description of what to install.
+                return Err(gettext_f(
+                    "The GStreamer Opus decoder is missing (install {package})",
+                    &[("package", &package)],
                 ));
             }
             let mut last = "no audio sink element is installed".to_string();
@@ -239,7 +252,10 @@ mod gst_out {
                     }
                 }
             }
-            Err(format!("No audio output could be opened ({last})"))
+            Err(gettext_f(
+                "No audio output could be opened ({error})",
+                &[("error", &last)],
+            ))
         }
 
         /// Build the pipeline with the given sink description and start it.

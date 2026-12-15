@@ -193,6 +193,17 @@ mod imp {
                             bool::static_type(),
                         ])
                         .build(),
+                    // id, error (before the `media-fetched` with an empty path)
+                    Signal::builder("media-fetch-failed")
+                        .param_types([String::static_type(), String::static_type()])
+                        .build(),
+                    // `SaveMediaProgress` / `SaveMediaResult` in a BoxedAnyObject
+                    Signal::builder("save-media-progress")
+                        .param_types([glib::BoxedAnyObject::static_type()])
+                        .build(),
+                    Signal::builder("save-media-finished")
+                        .param_types([glib::BoxedAnyObject::static_type()])
+                        .build(),
                     // UI request: show this thread and focus the composer.
                     Signal::builder("open-thread")
                         .param_types([String::static_type()])
@@ -216,6 +227,9 @@ mod imp {
                     Signal::builder("webcam-changed").build(),
                     // The app list or an icon changed; re-query.
                     Signal::builder("apps-changed").build(),
+                    // The peer's capability list changed (it arrives after
+                    // `connected`, with the paired session's `Hello`).
+                    Signal::builder("capabilities-changed").build(),
                 ]
             })
         }
@@ -289,6 +303,9 @@ impl DeviceObject {
                 }
             };
         }
+        if old.capabilities != new.capabilities {
+            self.emit_by_name::<()>("capabilities-changed", &[]);
+        }
         changed!(id, notify_id);
         changed!(name, notify_name);
         changed!(paired, notify_paired);
@@ -347,7 +364,9 @@ impl DeviceObject {
         if old.battery_level != new.battery_level || old.battery_charging != new.battery_charging {
             self.notify_battery_icon_name();
         }
-        if util::status_line(&old) != util::status_line(&new) {
+        // The SIM list has no property of its own; the pickers in the dialer
+        // and the composer and the status chips follow `status-line`.
+        if util::status_line(&old) != util::status_line(&new) || old.sims != new.sims {
             self.notify_status_line();
         }
     }
@@ -717,6 +736,21 @@ impl DeviceObject {
         self.emit_by_name::<()>("media-fetched", &[&request_id, &id, &path]);
     }
 
+    pub fn emit_media_fetch_failed(&self, id: &str, error: &str) {
+        self.emit_by_name::<()>("media-fetch-failed", &[&id, &error]);
+    }
+
+    pub fn emit_save_media_progress(&self, progress: crate::backend::SaveMediaProgress) {
+        self.emit_by_name::<()>(
+            "save-media-progress",
+            &[&glib::BoxedAnyObject::new(progress)],
+        );
+    }
+
+    pub fn emit_save_media_finished(&self, result: crate::backend::SaveMediaResult) {
+        self.emit_by_name::<()>("save-media-finished", &[&glib::BoxedAnyObject::new(result)]);
+    }
+
     pub fn emit_media_deleted(
         &self,
         request_id: &str,
@@ -887,6 +921,47 @@ impl DeviceObject {
                     f(&obj, &request_id, &id, &path)
                 }
             ),
+        )
+    }
+
+    pub fn connect_media_fetch_failed<F: Fn(&Self, &str, &str) + 'static>(
+        &self,
+        f: F,
+    ) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "media-fetch-failed",
+            false,
+            glib::closure_local!(move |obj: Self, id: String, error: String| {
+                f(&obj, &id, &error)
+            }),
+        )
+    }
+
+    pub fn connect_save_media_progress<
+        F: Fn(&Self, &crate::backend::SaveMediaProgress) + 'static,
+    >(
+        &self,
+        f: F,
+    ) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "save-media-progress",
+            false,
+            glib::closure_local!(move |obj: Self, boxed: glib::BoxedAnyObject| {
+                f(&obj, &boxed.borrow::<crate::backend::SaveMediaProgress>())
+            }),
+        )
+    }
+
+    pub fn connect_save_media_finished<F: Fn(&Self, &crate::backend::SaveMediaResult) + 'static>(
+        &self,
+        f: F,
+    ) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "save-media-finished",
+            false,
+            glib::closure_local!(move |obj: Self, boxed: glib::BoxedAnyObject| {
+                f(&obj, &boxed.borrow::<crate::backend::SaveMediaResult>())
+            }),
         )
     }
 

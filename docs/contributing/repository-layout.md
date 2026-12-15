@@ -67,7 +67,8 @@ tether-proto   generated types, no dependency on other crates
      |
      `-- tether-gtk    the desktop app, uses tether-proto only
 
-tether-distro  no dependency on other crates, used by tetherd and tether-gtk
+tether-distro  uses tether-i18n, used by tetherd and tether-gtk
+tether-i18n    no dependency on other crates, used by tetherd and tether-gtk
 tether-cli     no dependency on other crates
 ```
 
@@ -88,6 +89,12 @@ video connection.
 | Path | Contents |
 |---|---|
 | `src/lib.rs` | `family()`: the distribution family (Debian, Fedora, Arch or other) from `/etc/os-release`. The package names and install commands that hints of the daemon and the app show for each family |
+
+### `tether-i18n`
+
+| Path | Contents |
+|---|---|
+| `src/lib.rs` | Translated text ([ADR-0021](../adr/0021-localisation.md)): `init()` sets the locale and finds the catalogues; `gettext`, `pgettext`, `ngettext` and their `_f` forms with `{name}` placeholders |
 
 ### `tether-core`
 
@@ -187,6 +194,20 @@ features: `tray` and `mirror` (default), `mock` (the in-process fake daemon,
 | `src/clipboard.rs`, `tray.rs`, `config.rs`, `util.rs` | clipboard sync; tray icon; `gtk.toml` and autostart; helpers |
 | `data/` | style sheet, GResource manifest, desktop entry, AppStream metainfo, icons, sample streams for the fake daemon (`data/mock/`) |
 | `build.rs` | compiles the GResource bundle |
+
+### `desktop/po/`
+
+The translations of the desktop app and the daemon
+([Translate Tetheron](translating.md)).
+
+| Path | Contents |
+|---|---|
+| `tether.pot` | the template with all English text; generated, committed |
+| `<language>.po` | one translation per language |
+| `LINGUAS` | the languages that are offered; only these are packaged |
+| `update-pot.sh`, `extract.py` | write the template from the source; `--check` fails when it is out of date |
+| `check.sh` | the policy: placeholders kept, offered languages complete; `--self-test` |
+| `compile.sh` | `.mo` files and the translated desktop entry and metainfo, into `target/share` |
 
 ### `desktop/packaging/`
 

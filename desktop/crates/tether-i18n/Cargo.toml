@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+publish = false
+name = "tether-i18n"
+description = "Translated text for the Tetheron daemon and desktop app (gettext, text domain `tether`)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+# `gettext-system`: use the gettext functions of the C library (glibc, musl).
+# Without the feature the crate would compile its own copy of GNU gettext.
+gettext-rs = { version = "0.9", features = ["gettext-system"] }
+
+[dev-dependencies]
+tempfile.workspace = true

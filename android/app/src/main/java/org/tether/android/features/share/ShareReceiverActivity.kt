@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.core.content.IntentCompat
 import android.provider.OpenableColumns
 import androidx.lifecycle.lifecycleScope
@@ -22,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.tether.android.AppGraph
+import org.tether.android.R
 import org.tether.android.core.TLog
 import org.tether.android.features.files.DownloadSink
 import java.io.File
@@ -50,7 +53,7 @@ class ShareReceiverActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val p = extract(intent)
         if (p == null) {
-            toast("Nothing to share")
+            toast(getString(R.string.share_nothing))
             finish()
             return
         }
@@ -61,7 +64,7 @@ class ShareReceiverActivity : ComponentActivity() {
         }
         when (targets.size) {
             0 -> {
-                toast("No PC connected")
+                toast(getString(R.string.share_no_pc))
                 finish()
                 return
             }
@@ -74,7 +77,8 @@ class ShareReceiverActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 } else if (choices.size > 1) {
                     DesktopPickerDialog(
-                        title = if (p is Payload.Files) "Send ${p.uris.size} file${if (p.uris.size > 1) "s" else ""} to" else "Share with",
+                        title = if (p is Payload.Files) pluralStringResource(R.plurals.share_pick_files_title, p.uris.size, p.uris.size)
+                        else stringResource(R.string.share_pick_text_title),
                         sessions = choices,
                         onPick = { s -> deliver(p, s) },
                         onDismiss = { finish() },
@@ -103,7 +107,10 @@ class ShareReceiverActivity : ComponentActivity() {
         when (p) {
             is Payload.Text -> lifecycleScope.launch {
                 val n = AppGraph.clipboard.shareText(p.text, target)
-                toast(if (n > 0) "Sent to ${target.peer?.name ?: "PC"}" else "Could not send")
+                toast(
+                    if (n > 0) getString(R.string.share_sent, target.peer?.name ?: getString(R.string.common_pc_fallback))
+                    else getString(R.string.share_failed),
+                )
                 finish()
             }
             is Payload.Files -> {
@@ -114,11 +121,16 @@ class ShareReceiverActivity : ComponentActivity() {
                 lifecycleScope.launch {
                     val staged = withContext(Dispatchers.IO) { stage(p.uris) }
                     if (staged.isEmpty()) {
-                        toast("Could not read the shared files")
+                        toast(getString(R.string.share_unreadable))
                     } else {
                         AppGraph.files.sendFiles(peerId, staged, deleteAfter = true)
                         TLog.i("Share", "offering ${staged.size} file(s) to ${target.peer?.name}")
-                        toast("Sending ${staged.size} file${if (staged.size > 1) "s" else ""} to ${target.peer?.name ?: "PC"}")
+                        toast(
+                            resources.getQuantityString(
+                                R.plurals.share_sending, staged.size, staged.size,
+                                target.peer?.name ?: getString(R.string.common_pc_fallback),
+                            ),
+                        )
                     }
                     finish()
                 }

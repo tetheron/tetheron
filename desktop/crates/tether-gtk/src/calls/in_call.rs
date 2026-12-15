@@ -14,6 +14,7 @@ use gtk::glib;
 use crate::application::TetherApplication;
 use crate::backend::calls::{format_call_timer, primary_call, sim_label};
 use crate::backend::{AudioTarget, Call, CallStatus};
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 use crate::util;
 use crate::widgets::avatar;
@@ -85,7 +86,7 @@ impl InCallWindow {
     pub fn new(app: &TetherApplication, device: &DeviceObject) -> Self {
         let win: Self = glib::Object::builder()
             .property("application", app)
-            .property("title", "Call")
+            .property("title", gettext("Call"))
             .property("default-width", 380)
             .property("default-height", 680)
             .build();
@@ -133,7 +134,8 @@ impl InCallWindow {
         self.add_css_class("in-call-window");
 
         let header = adw::HeaderBar::new();
-        imp.title.set_title("Call");
+        // Translators: window title (noun): a phone call.
+        imp.title.set_title(&gettext("Call"));
         header.set_title_widget(Some(&imp.title));
 
         let root = gtk::Box::new(gtk::Orientation::Vertical, 6);
@@ -181,14 +183,16 @@ impl InCallWindow {
             .set_icon_name("microphone-sensitivity-muted-symbolic");
         imp.mute.add_css_class("circular");
         imp.mute.add_css_class("call-control");
-        imp.mute.set_tooltip_text(Some("Mute the microphone"));
+        imp.mute
+            .set_tooltip_text(Some(&gettext("Mute the microphone")));
         let w = self.clone();
         imp.mute.connect_toggled(move |b| {
             if !w.imp().updating.get() {
                 w.set_muted(b.is_active());
             }
         });
-        imp.mute_label.set_text("Mute");
+        // Translators: caption under the microphone button (verb).
+        imp.mute_label.set_text(&gettext("Mute"));
         imp.controls
             .append(&labelled(imp.mute.upcast_ref(), &imp.mute_label));
 
@@ -196,18 +200,18 @@ impl InCallWindow {
         keypad.set_icon_name("input-dialpad-symbolic");
         keypad.add_css_class("circular");
         keypad.add_css_class("call-control");
-        keypad.set_tooltip_text(Some("Keypad (not available, see why)"));
-        let pop_label = gtk::Label::new(Some(
+        keypad.set_tooltip_text(Some(&gettext("Keypad (not available, see why)")));
+        let pop_label = gtk::Label::new(Some(&gettext(
             "Android only lets the phone's own dialer send touch tones, so Tether cannot \
              offer an in-call keypad.\n\nFor menus or PIN codes, use the keypad on the phone.",
-        ));
+        )));
         pop_label.set_wrap(true);
         pop_label.set_max_width_chars(32);
         pop_label.set_margin_top(6);
         pop_label.set_margin_bottom(6);
         pop_label.set_margin_start(6);
         pop_label.set_margin_end(6);
-        let heading = gtk::Label::new(Some("No in-call keypad"));
+        let heading = gtk::Label::new(Some(&gettext("No in-call keypad")));
         heading.add_css_class("heading");
         heading.set_xalign(0.0);
         heading.set_margin_start(6);
@@ -218,14 +222,15 @@ impl InCallWindow {
         let pop = gtk::Popover::new();
         pop.set_child(Some(&pop_box));
         keypad.set_popover(Some(&pop));
-        let keypad_label = gtk::Label::new(Some("Keypad"));
+        let keypad_label = gtk::Label::new(Some(&gettext("Keypad")));
         keypad_label.add_css_class("dim-label");
         imp.controls
             .append(&labelled(keypad.upcast_ref(), &keypad_label));
         root.append(&imp.controls);
 
         // --- Audio target ---------------------------------------------------------
-        let audio_label = gtk::Label::new(Some("Audio"));
+        // Translators: heading above the choice of where the call audio plays.
+        let audio_label = gtk::Label::new(Some(&gettext("Audio")));
         audio_label.add_css_class("heading");
         audio_label.set_margin_top(18);
         root.append(&audio_label);
@@ -240,7 +245,7 @@ impl InCallWindow {
             content.set_margin_top(4);
             content.set_margin_bottom(4);
             content.append(&gtk::Image::from_icon_name(t.icon_name()));
-            content.append(&gtk::Label::new(Some(t.label())));
+            content.append(&gtk::Label::new(Some(&t.label())));
             b.set_child(Some(&content));
             b.set_width_request(84);
             b.add_css_class("audio-target");
@@ -279,7 +284,7 @@ impl InCallWindow {
         imp.hangup.add_css_class("call-decline");
         imp.hangup.add_css_class("call-hangup");
         imp.hangup.set_halign(gtk::Align::Center);
-        imp.hangup.set_tooltip_text(Some("Hang up"));
+        imp.hangup.set_tooltip_text(Some(&gettext("Hang up")));
         imp.hangup.set_margin_top(12);
         imp.hangup.set_margin_bottom(18);
         let w = self.clone();
@@ -313,7 +318,11 @@ impl InCallWindow {
         self.remove_css_class("ended");
         *imp.current.borrow_mut() = Some(call.clone());
         let title = call.title();
-        self.set_title(Some(&format!("Call with {title}")));
+        // Translators: window title; {caller} is a contact name or a phone number.
+        self.set_title(Some(&gettext_f(
+            "Call with {caller}",
+            &[("caller", &title)],
+        )));
         imp.title.set_title(&title);
         if let Some(av) = imp.avatar.get() {
             avatar::update(
@@ -345,8 +354,14 @@ impl InCallWindow {
         imp.updating.set(true);
         imp.mute.set_active(call.muted);
         imp.mute.set_sensitive(can && connected);
-        imp.mute_label
-            .set_text(if call.muted { "Muted" } else { "Mute" });
+        imp.mute_label.set_text(&if call.muted {
+            // Translators: caption under the microphone button while the
+            // microphone is muted.
+            gettext("Muted")
+        } else {
+            // Translators: caption under the microphone button (verb).
+            gettext("Mute")
+        });
         imp.mute.set_icon_name(if call.muted {
             "microphone-sensitivity-muted-symbolic"
         } else {
@@ -359,36 +374,36 @@ impl InCallWindow {
             let enabled =
                 can && call.status != CallStatus::Ringing && (*t != AudioTarget::Pc || bt);
             b.set_sensitive(enabled);
-            b.set_tooltip_text(Some(match t {
+            b.set_tooltip_text(Some(&match t {
                 AudioTarget::Pc if !bt => {
-                    "Bluetooth call audio is not connected. Set it up on the Calls tab."
+                    gettext("Bluetooth call audio is not connected. Set it up on the Calls tab.")
                 }
-                AudioTarget::Pc => "Talk through this PC's speakers and microphone",
-                AudioTarget::Phone => "Use the phone's earpiece",
-                AudioTarget::Speaker => "Use the phone's loudspeaker",
+                AudioTarget::Pc => gettext("Talk through this PC's speakers and microphone"),
+                AudioTarget::Phone => gettext("Use the phone's earpiece"),
+                AudioTarget::Speaker => gettext("Use the phone's loudspeaker"),
             }));
         }
         imp.updating.set(false);
-        imp.bt_hint.set_text(if bt {
-            ""
+        imp.bt_hint.set_text(&if bt {
+            String::new()
         } else if dev.call_caps().bluetooth {
-            "To talk through this PC, set up call audio on the Calls tab."
+            gettext("To talk through this PC, set up call audio on the Calls tab.")
         } else {
-            "Call audio through this PC needs Bluetooth."
+            gettext("Call audio through this PC needs Bluetooth.")
         });
         imp.bt_hint.set_visible(!bt);
-        imp.audio_note.set_text(match (call.status, current) {
-            (CallStatus::Dialing, _) => "",
-            (_, AudioTarget::Pc) => "Audio on this PC",
-            (_, AudioTarget::Speaker) => "Audio on the phone's speaker",
-            (_, AudioTarget::Phone) => "Audio on the phone",
+        imp.audio_note.set_text(&match (call.status, current) {
+            (CallStatus::Dialing, _) => String::new(),
+            (_, AudioTarget::Pc) => gettext("Audio on this PC"),
+            (_, AudioTarget::Speaker) => gettext("Audio on the phone's speaker"),
+            (_, AudioTarget::Phone) => gettext("Audio on the phone"),
         });
         imp.hangup.set_sensitive(can);
         imp.hangup
-            .set_tooltip_text(Some(if call.status == CallStatus::Dialing {
-                "Cancel the call"
+            .set_tooltip_text(Some(&if call.status == CallStatus::Dialing {
+                gettext("Cancel the call")
             } else {
-                "Hang up"
+                gettext("Hang up")
             }));
 
         // Other calls.
@@ -417,7 +432,7 @@ impl InCallWindow {
                 answer.add_css_class("circular");
                 answer.add_css_class("call-accept");
                 answer.set_valign(gtk::Align::Center);
-                answer.set_tooltip_text(Some("Answer (puts the current call on hold)"));
+                answer.set_tooltip_text(Some(&gettext("Answer (puts the current call on hold)")));
                 let (dev2, id) = (dev.clone(), other.id.clone());
                 answer.connect_clicked(move |_| {
                     TetherApplication::default().answer_call(&dev2, &id, None, |_| {});
@@ -430,7 +445,11 @@ impl InCallWindow {
             end.set_valign(gtk::Align::Center);
             end.set_sensitive(can);
             let ringing = other.status == CallStatus::Ringing;
-            end.set_tooltip_text(Some(if ringing { "Decline" } else { "Hang up" }));
+            end.set_tooltip_text(Some(&if ringing {
+                gettext("Decline")
+            } else {
+                gettext("Hang up")
+            }));
             let w = self.clone();
             let id = other.id.clone();
             end.connect_clicked(move |_| w.end_call(&id, ringing));
@@ -451,18 +470,20 @@ impl InCallWindow {
             return;
         };
         let text = match call.status {
-            CallStatus::Dialing => "Calling…".to_owned(),
-            CallStatus::Ringing => "Incoming call".to_owned(),
-            CallStatus::Holding => format!(
-                "On hold · {}",
-                format_call_timer(call.elapsed_ms(util::now_ms()))
+            CallStatus::Dialing => gettext("Calling…"),
+            CallStatus::Ringing => gettext("Incoming call"),
+            // Translators: {time} is the duration of the call so far, such as
+            // "1:05".
+            CallStatus::Holding => gettext_f(
+                "On hold · {time}",
+                &[("time", &format_call_timer(call.elapsed_ms(util::now_ms())))],
             ),
             CallStatus::Active => {
                 let ms = call.elapsed_ms(util::now_ms());
                 imp.last_elapsed_ms.set(ms);
                 format_call_timer(ms)
             }
-            CallStatus::Ended => "Call ended".to_owned(),
+            CallStatus::Ended => gettext("Call ended"),
         };
         imp.status.set_text(&text);
     }
@@ -476,9 +497,13 @@ impl InCallWindow {
         self.add_css_class("ended");
         let elapsed = imp.last_elapsed_ms.get();
         imp.status.set_text(&if elapsed > 0 {
-            format!("Call ended · {}", format_call_timer(elapsed))
+            // Translators: {time} is how long the call lasted, such as "1:05".
+            gettext_f(
+                "Call ended · {time}",
+                &[("time", &format_call_timer(elapsed))],
+            )
         } else {
-            "Call ended".to_owned()
+            gettext("Call ended")
         });
         imp.audio_note.set_text("");
         imp.mute.set_sensitive(false);
@@ -522,7 +547,10 @@ impl InCallWindow {
                 backend.hang_up_call(&dev, &id).await
             };
             if let Err(e) = res {
-                app.toast(&format!("Could not end the call: {e}"));
+                app.toast(&gettext_f(
+                    "Could not end the call: {error}",
+                    &[("error", &e)],
+                ));
             }
         });
     }
@@ -535,7 +563,10 @@ impl InCallWindow {
         let w = self.clone();
         glib::spawn_future_local(async move {
             if let Err(e) = backend.set_call_muted(&dev, &id, muted).await {
-                app.toast(&format!("Could not change mute: {e}"));
+                app.toast(&gettext_f(
+                    "Could not change mute: {error}",
+                    &[("error", &e)],
+                ));
                 w.refresh();
             }
         });
@@ -549,7 +580,10 @@ impl InCallWindow {
         let w = self.clone();
         glib::spawn_future_local(async move {
             if let Err(e) = backend.set_call_audio(&dev, &id, target).await {
-                app.toast(&format!("Could not switch the call audio: {e}"));
+                app.toast(&gettext_f(
+                    "Could not switch the call audio: {error}",
+                    &[("error", &e)],
+                ));
                 w.refresh();
             }
         });

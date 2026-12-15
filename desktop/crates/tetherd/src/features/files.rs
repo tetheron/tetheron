@@ -2,7 +2,7 @@
 //! File transfer in both directions: `FileOffer`/`FileAccept`, auto-accept,
 //! `FILE` streams into the download directory, progress and history.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tether_core::proto::v1::StreamPurpose;
 use tether_core::streams::{sanitize_name, unique_path, WHOLE_TRANSFER};
 use tether_core::{ExpectedStream, OutgoingStream, StreamDirection, StreamSource};
+use tether_i18n::{gettext, gettext_f, ngettext_f};
 use tether_proto::v1::{self as pb};
 use tracing::{debug, info, warn};
 
@@ -92,10 +93,34 @@ impl Transfer {
     }
 }
 
+/// Why `SendFilesWithNotification` sent nothing, as the text of the
+/// notification.
+#[derive(Debug)]
+struct NotSent {
+    summary: String,
+    body: String,
+}
+
+impl std::fmt::Display for NotSent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.summary, self.body)
+    }
+}
+
+impl std::error::Error for NotSent {}
+
+fn not_sent_summary(device: &str) -> String {
+    // Translators: {device} is the name of a phone; title of a notification.
+    gettext_f("Could not send to {device}", &[("device", &device)])
+}
+
 /// Transfers of one device (active first, then history).
 #[derive(Default)]
 pub struct FilesState {
     transfers: VecDeque<Transfer>,
+    /// Outgoing transfers whose end is shown as a desktop notification
+    /// (`SendFilesWithNotification`).
+    announce: HashSet<String>,
 }
 
 impl FilesState {
@@ -114,7 +139,10 @@ impl FilesState {
                 t
             })
             .collect();
-        Self { transfers }
+        Self {
+            transfers,
+            announce: HashSet::new(),
+        }
     }
 
     fn get_mut(&mut self, id: &str) -> Option<&mut Transfer> {
@@ -163,7 +191,148 @@ impl Features {
                 self.persist_transfer(dev, &t);
             }
             device_signal!(self, &dev.id, transfer_updated(transfer_dict(&t)));
+            if t.is_terminal() && lock(&dev.files).announce.remove(id) {
+                self.announce_sent(&dev.id, &t).await;
+            }
         }
+    }
+
+    /// Name of a phone for a notification.
+    fn phone_name(&self, id: &str) -> String {
+        self.ctx
+            .core
+            .device(id)
+            .map(|d| d.name)
+            .filter(|n| !n.trim().is_empty())
+            // Translators: stands in for the name of a phone when it is not known, as in "File received from phone".
+            .unwrap_or_else(|| gettext("phone"))
+    }
+
+    /// The notification at the end of a transfer that was started without a
+    /// window (`SendFilesWithNotification`).
+    async fn announce_sent(&self, device_id: &str, t: &Transfer) {
+        let Some(m) = &self.ctx.mirror else {
+            return;
+        };
+        let device = self.phone_name(device_id);
+        let files = match t.files.as_slice() {
+            [one] => one.name.clone(),
+            many => {
+                let n = many.len() as u64;
+                // Translators: body of a notification about files sent to a phone. {n} is 2 or more.
+                ngettext_f("{n} file", "{n} files", n, &[("n", &n)])
+            }
+        };
+        match t.state.as_str() {
+            "done" => {
+                // Translators: {device} is the name of a phone; title of a notification. The body names the file or says how many files.
+                let summary = gettext_f("Sent to {device}", &[("device", &device)]);
+                m.simple_text("document-send", &summary, &files).await;
+            }
+            // Cancelled in the app or with tether-cli: the user knows.
+            "cancelled" if t.error == "user" => {}
+            state => {
+                let reason = match (state, t.error.as_str()) {
+                    // Translators: body of a notification; the phone did not accept the files that were sent to it.
+                    ("rejected", _) => gettext("The phone declined."),
+                    // Translators: body of a notification; files were offered to the phone and nobody accepted them there in time.
+                    (_, "timeout") => gettext("The phone did not answer."),
+                    // Translators: body of a notification; a file transfer stopped half-way.
+                    (_, "disconnected") => gettext("The connection was lost."),
+                    // Translators: body of a notification; a file transfer was stopped on the phone.
+                    ("cancelled", _) => gettext("Cancelled on the phone."),
+                    (_, other) => other.to_string(),
+                };
+                let summary = not_sent_summary(&device);
+                m.simple_text("dialog-error", &summary, &format!("{files}\n{reason}"))
+                    .await;
+            }
+        }
+    }
+
+    /// `SendFilesWithNotification`: [`Features::send_files`] for a caller
+    /// that has no window, such as an entry of the file manager's menu. What
+    /// goes wrong is said in a desktop notification as well as in the error,
+    /// and so is the end of the transfer. Folders are left out.
+    pub async fn send_files_with_notification(
+        &self,
+        device_id: &str,
+        paths: Vec<String>,
+    ) -> anyhow::Result<String> {
+        let result = self.send_files_announced(device_id, paths).await;
+        if let (Err(e), Some(m)) = (&result, &self.ctx.mirror) {
+            let (summary, body) = match e.downcast_ref::<NotSent>() {
+                Some(NotSent { summary, body }) => (summary.clone(), body.clone()),
+                None => (
+                    not_sent_summary(&self.phone_name(device_id)),
+                    format!("{e:#}"),
+                ),
+            };
+            m.simple_text("dialog-error", &summary, &body).await;
+        }
+        result
+    }
+
+    async fn send_files_announced(
+        &self,
+        device_id: &str,
+        paths: Vec<String>,
+    ) -> anyhow::Result<String> {
+        let paired = tether_core::pairing::is_device_id(device_id)
+            && self.ctx.core.device(device_id).is_some_and(|d| d.paired);
+        if !paired {
+            return Err(NotSent {
+                // Translators: title of a notification; "Send to <phone>" was chosen in the file manager.
+                summary: gettext("Files not sent"),
+                // Translators: body of a notification; the phone was unpaired after its entry was added to the file manager's menu.
+                body: gettext("That phone is not paired with this computer any more."),
+            }
+            .into());
+        }
+        let device = self.phone_name(device_id);
+        if !self.active(device_id, "files")
+            || !self.ctx.core.peer_has_capability(device_id, "streams")
+        {
+            return Err(NotSent {
+                // Translators: {device} is the name of a phone; title of a notification.
+                summary: gettext_f("{device} is not connected", &[("device", &device)]),
+                // Translators: body of a notification; files could not be sent because the phone is not connected.
+                body: gettext("Nothing was sent. Connect the phone and send the files again."),
+            }
+            .into());
+        }
+        // The phone takes files only (docs/reference/protocol.md "Files").
+        let files: Vec<String> = paths
+            .into_iter()
+            .filter(|p| !Path::new(p).is_dir())
+            .collect();
+        if files.is_empty() {
+            return Err(NotSent {
+                summary: not_sent_summary(&device),
+                // Translators: body of a notification; "Send to <phone>" was chosen in the file manager for folders, or for files that are on another computer.
+                body: gettext("Select files that are on this computer. Folders cannot be sent."),
+            }
+            .into());
+        }
+        let dev = self.device(device_id)?;
+        let id = self.send_files(&dev, files).await?;
+        // The phone can have answered already.
+        let ended = {
+            let mut st = lock(&dev.files);
+            let ended = st
+                .transfers
+                .iter()
+                .find(|t| t.transfer_id == id && t.is_terminal())
+                .cloned();
+            if ended.is_none() {
+                st.announce.insert(id.clone());
+            }
+            ended
+        };
+        if let Some(t) = ended {
+            self.announce_sent(device_id, &t).await;
+        }
+        Ok(id)
     }
 
     /// Offer files to the phone. Returns the transfer id.
@@ -573,7 +742,8 @@ impl Features {
                     .core
                     .device(&dev.id)
                     .map(|d| d.name)
-                    .unwrap_or_else(|| "phone".into());
+                    // Translators: stands in for the name of a phone when it is not known, as in "File received from phone".
+                    .unwrap_or_else(|| gettext("phone"));
                 m.post_file_received(&name, Path::new(&p)).await;
             }
         }

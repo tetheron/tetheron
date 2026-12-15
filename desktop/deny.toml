@@ -1,0 +1,55 @@
+# cargo-deny configuration for the desktop workspace.
+# Run: cargo deny check        (CI: .github/workflows/audit.yml)
+# Docs: https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+all-features = true
+
+[advisories]
+version = 2
+# A yanked crate fails the check: the lock file has to move to a release its
+# author stands behind.
+yanked = "deny"
+# "Unmaintained" notices fail only for crates this workspace depends on
+# directly. For the others (2026-12-14: chrono through gst-plugin-gtk4's
+# build script, paste through gstreamer, zvariant and zbus_names through
+# zbus) there is nothing to change here. cargo audit still prints them.
+unmaintained = "workspace"
+# An entry needs the advisory's id, the reason and the date it was added.
+ignore = []
+
+# Licences that may be combined into a GPL-3.0-or-later program. Add one
+# only after checking that.
+[licenses]
+version = 2
+allow = [
+    "GPL-3.0-or-later",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+confidence-threshold = 0.9
+
+[bans]
+# Two versions of one crate cost build time, nothing else. Reported, not
+# refused: most come from dependencies of dependencies.
+multiple-versions = "warn"
+# No "*" requirements. Path dependencies between the workspace's own crates
+# have no version; they are accepted for crates with `publish = false`.
+wildcards = "deny"
+allow-wildcard-paths = true
+
+# Crates come from crates.io and from nowhere else.
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

@@ -25,6 +25,7 @@ use crate::application::TetherApplication;
 use crate::backend::calls::{format_call_timer, in_call, primary_call, ringing_call};
 use crate::backend::{BtPairingStage, Call, CallDirection, CallStatus};
 use crate::dialogs::BtPairingDialog;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 use crate::util;
 use tracing::debug;
@@ -200,7 +201,7 @@ impl CallUi {
             w.close();
         }
         if !dev.calls().iter().any(|c| c.status.is_live()) {
-            app.toast("There is no call in progress");
+            app.toast(&gettext("There is no call in progress"));
             return;
         }
         let w = InCallWindow::new(app, dev);
@@ -334,20 +335,34 @@ impl CallUi {
 pub fn call_summary(calls: &[Call], with_timer: bool) -> Option<String> {
     if let Some(r) = ringing_call(calls) {
         if !in_call(calls) {
-            return Some(format!("Incoming call from {}", r.title()));
+            // Translators: {caller} is a contact name or a phone number.
+            return Some(gettext_f(
+                "Incoming call from {caller}",
+                &[("caller", &r.title())],
+            ));
         }
     }
     let c = primary_call(calls)?;
     Some(match c.status {
-        CallStatus::Dialing => format!("Calling {}…", c.title()),
-        CallStatus::Holding => format!("{} is on hold", c.title()),
-        CallStatus::Ringing => format!("Incoming call from {}", c.title()),
-        CallStatus::Active | CallStatus::Ended if with_timer && c.connected_ms > 0 => format!(
-            "On a call with {} · {}",
-            c.title(),
-            format_call_timer(c.elapsed_ms(util::now_ms()))
+        // Translators: {caller} is a contact name or a phone number.
+        CallStatus::Dialing => gettext_f("Calling {caller}…", &[("caller", &c.title())]),
+        // Translators: {caller} is a contact name or a phone number.
+        CallStatus::Holding => gettext_f("{caller} is on hold", &[("caller", &c.title())]),
+        // Translators: {caller} is a contact name or a phone number.
+        CallStatus::Ringing => gettext_f("Incoming call from {caller}", &[("caller", &c.title())]),
+        // Translators: {caller} is a contact name or a phone number, {time}
+        // the duration of the call so far, such as "3:21".
+        CallStatus::Active | CallStatus::Ended if with_timer && c.connected_ms > 0 => gettext_f(
+            "On a call with {caller} · {time}",
+            &[
+                ("caller", &c.title()),
+                ("time", &format_call_timer(c.elapsed_ms(util::now_ms()))),
+            ],
         ),
-        CallStatus::Active | CallStatus::Ended => format!("On a call with {}", c.title()),
+        // Translators: {caller} is a contact name or a phone number.
+        CallStatus::Active | CallStatus::Ended => {
+            gettext_f("On a call with {caller}", &[("caller", &c.title())])
+        }
     })
 }
 

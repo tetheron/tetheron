@@ -20,6 +20,7 @@ mod clipboard;
 mod config;
 mod dialogs;
 mod enhance;
+mod i18n;
 mod mirror;
 mod models;
 #[cfg(feature = "tray")]
@@ -51,6 +52,9 @@ fn runtime() -> &'static tokio::runtime::Runtime {
 }
 
 fn main() -> glib::ExitCode {
+    // First, while this is the only thread. GTK sets the same locale again
+    // when it starts, and its own text (file dialogs, shortcuts) follows it.
+    let locale_dir = i18n::init();
     tracing_subscriber::fmt()
         .with_env_filter(
             EnvFilter::try_from_default_env()
@@ -58,6 +62,7 @@ fn main() -> glib::ExitCode {
         )
         .with_writer(std::io::stderr)
         .init();
+    tracing::debug!(?locale_dir, "translations");
 
     let _guard = runtime().enter();
 

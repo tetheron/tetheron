@@ -4,6 +4,7 @@ package org.tether.android.features.notifications
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
 import android.service.notification.NotificationListenerService
@@ -54,8 +55,12 @@ class NotificationMapper(private val context: Context, private val icons: BlobSt
                 from_self = sender.isEmpty() || sender == messaging?.user?.name?.toString(),
             )
         }
-        val conversationTitle = messaging?.conversationTitle?.toString()
-            ?: text(Notification.EXTRA_CONVERSATION_TITLE)
+        val conversationTitle = NotificationText.firstNonBlank(
+            messaging?.conversationTitle?.toString(),
+            text(Notification.EXTRA_CONVERSATION_TITLE),
+            // Group chats of apps that target P+ keep the title here when the style hides it.
+            text(EXTRA_HIDDEN_CONVERSATION_TITLE),
+        )
 
         val actions = n.actions.orEmpty().mapIndexed { index, a ->
             val remoteInputs = a.remoteInputs.orEmpty()
@@ -78,7 +83,7 @@ class NotificationMapper(private val context: Context, private val icons: BlobSt
         return NotificationPosted(
             key = sbn.key,
             package_ = sbn.packageName,
-            app_name = appLabel(sbn.packageName),
+            app_name = appLabel(sbn),
             title = text(Notification.EXTRA_TITLE).ifEmpty { text(Notification.EXTRA_TITLE_BIG) },
             text = text(Notification.EXTRA_TEXT),
             big_text = text(Notification.EXTRA_BIG_TEXT),
@@ -100,14 +105,28 @@ class NotificationMapper(private val context: Context, private val icons: BlobSt
         )
     }
 
-    fun appLabel(pkg: String): String {
+    /**
+     * `app_name` is never empty: the app's label; else the label of the `ApplicationInfo`
+     * the system attaches to every notification (covers apps this user cannot look up,
+     * e.g. a work profile); else the package name.
+     */
+    fun appLabel(sbn: StatusBarNotification): String {
+        val pkg = sbn.packageName
         appLabels.get(pkg)?.let { return it }
-        val label = try {
+        val fromPm = try {
             pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
         } catch (_: PackageManager.NameNotFoundException) {
-            pkg
+            null
         }
-        appLabels.put(pkg, label)
+        val fromNotification = if (fromPm.isNullOrBlank()) {
+            runCatching {
+                sbn.notification.extras.getParcelable(EXTRA_BUILDER_APPLICATION_INFO, ApplicationInfo::class.java)
+                    ?.let { pm.getApplicationLabel(it).toString() }
+            }.getOrNull()
+        } else null
+        val label = NotificationText.appName(fromPm, fromNotification, pkg)
+        // The package name is a stopgap, not a label: look again next time.
+        if (label != pkg) appLabels.put(pkg, label)
         return label
     }
 
@@ -156,5 +175,19 @@ class NotificationMapper(private val context: Context, private val icons: BlobSt
     private companion object {
         const val TAG = "NotifMap"
         const val DEFAULT_SMALL_TINT = 0xFF5F6368.toInt()
+
+        // Notification.EXTRA_BUILDER_APPLICATION_INFO / EXTRA_HIDDEN_CONVERSATION_TITLE (hidden constants, stable keys).
+        const val EXTRA_BUILDER_APPLICATION_INFO = "android.appInfo"
+        const val EXTRA_HIDDEN_CONVERSATION_TITLE = "android.hiddenConversationTitle"
     }
+}
+
+/** Text rules of the notification mirror, platform-free for unit tests. */
+object NotificationText {
+    /** The app's label, never empty: [label], else [labelFromNotification], else the package name. */
+    fun appName(label: String?, labelFromNotification: String?, packageName: String): String =
+        firstNonBlank(label, labelFromNotification).ifEmpty { packageName }
+
+    fun firstNonBlank(vararg candidates: String?): String =
+        candidates.firstOrNull { !it.isNullOrBlank() }?.trim().orEmpty()
 }

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Dialer: number entry with contact autocomplete (`GetContacts`, cached on
-//! the device), a 12-key keypad (long-press 0 for +), a SIM picker when the
-//! phone has more than one SIM, and the Call button (`Dial`).
+//! the device), a 12-key keypad (long-press 0 for +), a "Call with" SIM picker
+//! when the phone has more than one SIM, and the Call button (`Dial`). The
+//! picker starts on the SIM last used with the number in the entry (from the
+//! call log), else on the SIM the user last picked for this phone, else on
+//! "Phone's default" (no SIM is sent and the phone decides).
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::time::Duration;
@@ -12,8 +15,9 @@ use gtk::glib;
 use tracing::debug;
 
 use crate::application::TetherApplication;
-use crate::backend::calls::is_dialable;
-use crate::backend::{Contact, SimInfo};
+use crate::backend::calls::{is_dialable, preferred_sim, sim_choice_label, DEFAULT_SIM};
+use crate::backend::Contact;
+use crate::i18n::gettext;
 use crate::models::DeviceObject;
 use crate::util;
 use crate::widgets::avatar;
@@ -36,6 +40,9 @@ const KEYS: [(&str, &str); 12] = [
 /// At most this many contact suggestions.
 const MAX_SUGGESTIONS: usize = 4;
 
+/// The SIM (`sub_id`) a number was last called on, if the call log knows.
+type SimLookup = Box<dyn Fn(&str) -> Option<i32>>;
+
 mod imp {
     use super::*;
 
@@ -47,8 +54,16 @@ mod imp {
         pub match_label: gtk::Label,
         pub suggestions: gtk::ListBox,
         pub suggestions_revealer: gtk::Revealer,
+        pub sim_row: gtk::Box,
         pub sim_dropdown: gtk::DropDown,
         pub sim_ids: RefCell<Vec<i32>>,
+        pub sim_labels: RefCell<Vec<String>>,
+        /// Set while the code moves the SIM picker.
+        pub sim_updating: Cell<bool>,
+        /// The user picked a SIM for the number in the entry.
+        pub sim_chosen: Cell<bool>,
+        /// SIM last used with a number, from the call log (set by the Calls tab).
+        pub sim_lookup: RefCell<Option<SimLookup>>,
         pub call_button: gtk::Button,
         pub hint: gtk::Label,
         pub contacts: RefCell<Option<Vec<Contact>>>,
@@ -123,7 +138,8 @@ impl Dialer {
         root.add_css_class("dialer");
 
         // --- Number entry ------------------------------------------------------
-        imp.entry.set_placeholder_text(Some("Name or number"));
+        imp.entry
+            .set_placeholder_text(Some(&gettext("Name or number")));
         imp.entry.set_input_purpose(gtk::InputPurpose::Phone);
         gtk::prelude::EntryExt::set_alignment(&imp.entry, 0.5);
         imp.entry.add_css_class("dialer-number");
@@ -131,7 +147,7 @@ impl Dialer {
         imp.entry
             .set_secondary_icon_name(Some("edit-clear-symbolic"));
         imp.entry
-            .set_secondary_icon_tooltip_text(Some("Delete the last digit"));
+            .set_secondary_icon_tooltip_text(Some(&gettext("Delete the last digit")));
         imp.entry.set_secondary_icon_sensitive(false);
         imp.entry.connect_icon_press(move |e, pos| {
             if pos == gtk::EntryIconPosition::Secondary {
@@ -200,11 +216,13 @@ impl Dialer {
             l.add_css_class("keypad-letters");
             content.append(&l);
             button.set_child(Some(&content));
-            button.set_tooltip_text(if *digit == "0" {
-                Some("0 (hold for +)")
-            } else {
-                None
-            });
+            // Translators: tooltip of the 0 key of the dial pad; holding
+            // the key down types a plus sign.
+            button.set_tooltip_text(
+                (*digit == "0")
+                    .then(|| gettext("0 (hold for +)"))
+                    .as_deref(),
+            );
             let dialer = self.clone();
             let digit_s = (*digit).to_owned();
             button.connect_clicked(move |_| dialer.press(&digit_s));
@@ -229,18 +247,52 @@ impl Dialer {
         root.append(&grid);
 
         // --- SIM picker + Call ----------------------------------------------------
-        imp.sim_dropdown.set_halign(gtk::Align::Center);
+        imp.sim_row.set_orientation(gtk::Orientation::Horizontal);
+        imp.sim_row.set_spacing(8);
+        imp.sim_row.set_halign(gtk::Align::Center);
+        imp.sim_row.add_css_class("dialer-sim");
+        // Translators: label before the list of SIM cards in the dialer
+        // ("call with this SIM").
+        let sim_caption = gtk::Label::new(Some(&gettext("Call with")));
+        sim_caption.add_css_class("dim-label");
+        imp.sim_row.append(&sim_caption);
         imp.sim_dropdown
-            .set_tooltip_text(Some("SIM card to call from"));
-        imp.sim_dropdown.set_visible(false);
-        root.append(&imp.sim_dropdown);
+            .set_tooltip_text(Some(&gettext("The SIM that places the call")));
+        imp.sim_dropdown
+            .update_relation(&[gtk::accessible::Relation::LabelledBy(&[
+                sim_caption.upcast_ref()
+            ])]);
+        let dialer = self.clone();
+        imp.sim_dropdown.connect_selected_notify(move |_| {
+            let imp = dialer.imp();
+            if imp.sim_updating.get() {
+                return;
+            }
+            // The user's pick stays for this number and is where the picker
+            // starts next time on this phone.
+            imp.sim_chosen.set(true);
+            let sub_id = dialer.selected_sub_id();
+            let id = dialer.device().id();
+            TetherApplication::default().update_config(|c| {
+                // Picking the phone's default forgets the remembered SIM.
+                if sub_id < 0 {
+                    c.call_sim.remove(&id);
+                } else {
+                    c.call_sim.insert(id, sub_id);
+                }
+            });
+        });
+        imp.sim_row.append(&imp.sim_dropdown);
+        imp.sim_row.set_visible(false);
+        root.append(&imp.sim_row);
 
         imp.call_button.set_icon_name("call-start-symbolic");
         imp.call_button.add_css_class("circular");
         imp.call_button.add_css_class("call-accept");
         imp.call_button.add_css_class("dialer-call");
         imp.call_button.set_halign(gtk::Align::Center);
-        imp.call_button.set_tooltip_text(Some("Call"));
+        // Translators: verb; tooltip of the button that places the call.
+        imp.call_button.set_tooltip_text(Some(&gettext("Call")));
         let dialer = self.clone();
         imp.call_button.connect_clicked(move |_| dialer.dial());
         root.append(&imp.call_button);
@@ -288,6 +340,8 @@ impl Dialer {
         imp.filling.set(false);
         imp.suggestions_revealer.set_reveal_child(false);
         imp.match_label.set_text(label);
+        imp.sim_chosen.set(false);
+        self.preselect_sim();
         self.update_call_state();
         imp.call_button.grab_focus();
     }
@@ -301,6 +355,10 @@ impl Dialer {
             return;
         }
         let text = imp.entry.text().to_string();
+        if text.trim().is_empty() {
+            imp.sim_chosen.set(false);
+        }
+        self.preselect_sim();
         imp.match_label.set_text(
             &self
                 .contact_for(&text)
@@ -316,42 +374,101 @@ impl Dialer {
         let text = imp.entry.text();
         let ready = d.connected && d.can_dial && !imp.dialing.get();
         imp.call_button.set_sensitive(ready && is_dialable(&text));
-        imp.call_button.set_tooltip_text(Some(if !d.connected {
-            "The phone is not connected"
+        imp.call_button.set_tooltip_text(Some(&if !d.connected {
+            gettext("The phone is not connected")
         } else if !d.can_dial {
-            "The phone does not allow Tether to place calls (grant the Phone permission)"
+            gettext("The phone does not allow Tether to place calls (grant the Phone permission)")
         } else if !is_dialable(&text) {
-            "Enter a number to call"
+            gettext("Enter a number to call")
         } else {
-            "Call"
+            // Translators: verb; tooltip of the button that places the call.
+            gettext("Call")
         }));
+    }
+
+    /// The Calls tab tells the dialer which SIM a number was last called on.
+    pub fn set_sim_lookup<F: Fn(&str) -> Option<i32> + 'static>(&self, f: F) {
+        *self.imp().sim_lookup.borrow_mut() = Some(Box::new(f));
+        self.preselect_sim();
+    }
+
+    /// Put the picker on the SIM last used with the number in the entry,
+    /// else on the SIM last picked for this phone. A SIM the user picked for
+    /// this number stays.
+    pub fn preselect_sim(&self) {
+        let imp = self.imp();
+        if imp.sim_chosen.get() {
+            return;
+        }
+        let d = self.device().snapshot();
+        let number = imp.entry.text();
+        let for_number = imp
+            .sim_lookup
+            .borrow()
+            .as_ref()
+            .filter(|_| is_dialable(&number))
+            .and_then(|f| f(&number));
+        let remembered = TetherApplication::default()
+            .config()
+            .call_sim
+            .get(&d.id)
+            .copied();
+        // Nothing known: the phone's default, not a SIM picked for the user.
+        self.select_sim(preferred_sim(&d.sims, &[for_number, remembered]).unwrap_or(DEFAULT_SIM));
+    }
+
+    /// Move the picker to `sub_id`; a SIM that is not listed, like a
+    /// negative id, selects "Phone's default" (entry 0).
+    fn select_sim(&self, sub_id: i32) {
+        let imp = self.imp();
+        let index = imp
+            .sim_ids
+            .borrow()
+            .iter()
+            .position(|id| *id == sub_id)
+            .unwrap_or(0);
+        if imp.sim_dropdown.selected() != index as u32 {
+            imp.sim_updating.set(true);
+            imp.sim_dropdown.set_selected(index as u32);
+            imp.sim_updating.set(false);
+        }
     }
 
     /// Re-evaluate SIMs and availability from the device.
     pub fn refresh(&self) {
         let imp = self.imp();
         let d = self.device().snapshot();
-        let ids: Vec<i32> = d.sims.iter().map(|s| s.sub_id).collect();
-        if *imp.sim_ids.borrow() != ids {
-            let labels: Vec<String> = d.sims.iter().enumerate().map(sim_choice_label).collect();
+        // Entry 0 sends no SIM: the phone uses its default for calls.
+        let mut ids = vec![DEFAULT_SIM];
+        ids.extend(d.sims.iter().map(|s| s.sub_id));
+        // Translators: entry of a SIM list: the phone picks the SIM it uses
+        // by default.
+        let mut labels = vec![gettext("Phone's default")];
+        labels.extend((0..d.sims.len()).map(|i| sim_choice_label(&d.sims, i)));
+        if *imp.sim_ids.borrow() != ids || *imp.sim_labels.borrow() != labels {
             let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
-            let keep = imp.sim_dropdown.selected();
+            let keep = self.selected_sub_id();
+            imp.sim_updating.set(true);
             imp.sim_dropdown
                 .set_model(Some(&gtk::StringList::new(&refs)));
-            if keep != gtk::INVALID_LIST_POSITION && (keep as usize) < ids.len() {
-                imp.sim_dropdown.set_selected(keep);
-            }
             *imp.sim_ids.borrow_mut() = ids;
+            *imp.sim_labels.borrow_mut() = labels;
+            imp.sim_updating.set(false);
+            if imp.sim_chosen.get() {
+                self.select_sim(keep);
+            } else {
+                self.preselect_sim();
+            }
         }
-        imp.sim_dropdown.set_visible(d.sims.len() > 1);
+        imp.sim_row.set_visible(d.sims.len() > 1);
         let hint = if !d.connected {
-            "Connect the phone to place calls."
+            gettext("Connect the phone to place calls.")
         } else if !d.can_dial {
-            "The phone has not granted Tether permission to place calls."
+            gettext("The phone has not granted Tether permission to place calls.")
         } else {
-            ""
+            String::new()
         };
-        imp.hint.set_text(hint);
+        imp.hint.set_text(&hint);
         imp.hint.set_visible(!hint.is_empty());
         self.update_call_state();
     }
@@ -359,11 +476,10 @@ impl Dialer {
     fn selected_sub_id(&self) -> i32 {
         let imp = self.imp();
         let ids = imp.sim_ids.borrow();
-        match imp.sim_dropdown.selected() {
-            i if (i as usize) < ids.len() => ids[i as usize],
-            // No SIM info: let the phone use its default.
-            _ => ids.first().copied().unwrap_or(-1),
-        }
+        // Nothing selected or no SIM info: the phone uses its default.
+        ids.get(imp.sim_dropdown.selected() as usize)
+            .copied()
+            .unwrap_or(DEFAULT_SIM)
     }
 
     fn dial(&self) {
@@ -383,6 +499,7 @@ impl Dialer {
                 let imp = dialer.imp();
                 imp.dialing.set(false);
                 if ok {
+                    imp.sim_chosen.set(false);
                     imp.filling.set(true);
                     imp.entry.set_text("");
                     imp.filling.set(false);
@@ -481,15 +598,6 @@ impl Dialer {
         }
         imp.suggestions_revealer
             .set_reveal_child(imp.suggestions.row_at_index(0).is_some());
-    }
-}
-
-/// "SIM 1 · Telia" for the picker.
-fn sim_choice_label((i, sim): (usize, &SimInfo)) -> String {
-    if sim.carrier.is_empty() {
-        format!("SIM {}", i + 1)
-    } else {
-        format!("SIM {} · {}", i + 1, sim.carrier)
     }
 }
 

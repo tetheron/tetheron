@@ -25,13 +25,15 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use prost::Message;
+use tether_i18n::gettext;
 use tether_proto::v1::{self as pb};
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 /// Shown as `WebcamSetupDetail` in a build without the `webcam` feature.
 #[cfg(not(feature = "webcam"))]
-pub const UNSUPPORTED_DETAIL: &str =
-    "This build of tetherd has no webcam support (built without the `webcam` feature)";
+pub fn unsupported_detail() -> String {
+    gettext("This build of tetherd has no webcam support (built without the `webcam` feature)")
+}
 
 /// Card label of the loopback device the daemon looks for.
 pub const CARD_LABEL: &str = "Tether Phone Camera";
@@ -327,7 +329,7 @@ where
     let mut announced = false;
     let result = loop {
         let record = match tokio::time::timeout(SILENCE, read_record(&mut stream)).await {
-            Err(_) => break Err("The phone sent no video".to_string()),
+            Err(_) => break Err(gettext("The phone sent no video")),
             Ok(Err(e)) if e.kind() == std::io::ErrorKind::UnexpectedEof => break Ok(()),
             Ok(Err(e)) => break Err(format!("camera connection: {e}")),
             Ok(Ok(r)) => r,
@@ -340,7 +342,10 @@ where
                 };
                 // Building a pipeline blocks (the first start of a hardware
                 // decoder can take seconds).
-                let mut s = sink.take().expect("the sink is put back after every start");
+                // The sink is put back after every start.
+                let Some(mut s) = sink.take() else {
+                    break Err("camera sink is gone".to_string());
+                };
                 let for_start = meta.clone();
                 let started = tokio::task::spawn_blocking(move || {
                     let r = s.start(&for_start);
@@ -371,9 +376,9 @@ where
                 let Some((unit, key)) = assembler.push(flags, data) else {
                     continue;
                 };
-                let s = sink
-                    .as_mut()
-                    .expect("the sink is put back after every start");
+                let Some(s) = sink.as_mut() else {
+                    break Err("camera sink is gone".to_string());
+                };
                 match s.push(unit, key) {
                     Ok(Pushed::Ok) => {
                         if !announced {
@@ -413,7 +418,7 @@ pub fn release(slot: &DeviceSlot) {
 /// Whether this build and this system can feed a V4L2 device at all.
 #[cfg(not(feature = "webcam"))]
 pub fn sink_available() -> Result<(), String> {
-    Err(UNSUPPORTED_DETAIL.to_string())
+    Err(unsupported_detail())
 }
 
 /// The device of a build without the `webcam` feature: cannot be opened.
@@ -440,10 +445,10 @@ impl Decode {
 #[cfg(not(feature = "webcam"))]
 impl Sink for Decode {
     fn start(&mut self, _meta: &pb::CameraMeta) -> Result<String, String> {
-        Err(UNSUPPORTED_DETAIL.to_string())
+        Err(unsupported_detail())
     }
     fn push(&mut self, _unit: Vec<u8>, _key: bool) -> Result<Pushed, String> {
-        Err(UNSUPPORTED_DETAIL.to_string())
+        Err(unsupported_detail())
     }
 }
 
@@ -460,6 +465,7 @@ mod gst_out {
     use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
+    use tether_i18n::gettext_f;
     use tracing::{debug, info, warn};
 
     fn has_factory(name: &str) -> bool {
@@ -468,11 +474,15 @@ mod gst_out {
 
     /// `Ok` when GStreamer starts and has `v4l2sink`.
     pub fn sink_available() -> Result<(), String> {
-        gst::init().map_err(|e| format!("GStreamer could not start: {e}"))?;
+        gst::init()
+            .map_err(|e| gettext_f("GStreamer could not start: {error}", &[("error", &e)]))?;
         if !has_factory("v4l2sink") {
-            return Err(format!(
-                "The GStreamer V4L2 output is missing (install {})",
-                tether_distro::family().what_to_install(tether_distro::Component::GstGood)
+            let package =
+                tether_distro::family().what_to_install(tether_distro::Component::GstGood);
+            // Translators: {package} is the name of a package, or a description of what to install.
+            return Err(gettext_f(
+                "The GStreamer V4L2 output is missing (install {package})",
+                &[("package", &package)],
             ));
         }
         Ok(())
@@ -521,7 +531,13 @@ mod gst_out {
                 format,
                 path.to_string(),
             )
-            .map_err(|e| format!("The virtual camera {path} could not be opened: {e}"))?;
+            .map_err(|e| {
+                // Translators: {path} is a device such as /dev/video10.
+                gettext_f(
+                    "The virtual camera {path} could not be opened: {error}",
+                    &[("path", &path), ("error", &e)],
+                )
+            })?;
             info!(
                 "webcam device {path} open: YUY2 {}x{} at {} fps",
                 format.width, format.height, format.fps
@@ -821,17 +837,23 @@ mod gst_out {
         fn build_first(&mut self) -> Result<(), String> {
             self.stage = None;
             if !has_factory("h264parse") {
-                return Err(format!(
-                    "The video parser is not installed (install {})",
-                    tether_distro::family().what_to_install(tether_distro::Component::GstBad)
+                let package =
+                    tether_distro::family().what_to_install(tether_distro::Component::GstBad);
+                // Translators: {package} is the name of a package, or a description of what to install.
+                return Err(gettext_f(
+                    "The video parser is not installed (install {package})",
+                    &[("package", &package)],
                 ));
             }
             let device = self.device()?;
             self.applied = self.orientation.get();
             let preferred = std::env::var(DECODER_ENV).ok();
-            let mut last = format!(
-                "No H.264 video decoder is installed (install {})",
-                tether_distro::family().what_to_install(tether_distro::Component::H264Decoder)
+            let package =
+                tether_distro::family().what_to_install(tether_distro::Component::H264Decoder);
+            // Translators: {package} is the name of a package, or a description of what to install.
+            let mut last = gettext_f(
+                "No H.264 video decoder is installed (install {package})",
+                &[("package", &package)],
             );
             for name in decoder_order(preferred.as_deref()) {
                 if self.excluded.contains(&name) || !has_factory(&name) {
@@ -884,14 +906,20 @@ mod gst_out {
             };
             if let Some(e) = device_error {
                 super::release(&self.slot);
-                return Err(format!("The virtual camera failed: {e}"));
+                return Err(gettext_f(
+                    "The virtual camera failed: {error}",
+                    &[("error", &e)],
+                ));
             }
             let Some(stage) = self.stage.as_ref() else {
                 return Err("camera stream without a pipeline".into());
             };
             if let Some(e) = bus_error(&stage.bus) {
                 if stage.frames.load(Ordering::SeqCst) > 0 {
-                    return Err(format!("The video decoder failed: {e}"));
+                    return Err(gettext_f(
+                        "The video decoder failed: {error}",
+                        &[("error", &e)],
+                    ));
                 }
                 // It never produced a frame: try the next decoder.
                 warn!(

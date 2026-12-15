@@ -23,6 +23,8 @@ Not tested, which does not mean known to fail:
 
 - Other distributions, Wayland sessions, other desktop environments,
   `arm64`.
+- The AppImage on any distribution other than Linux Mint 22.2, its start
+  by the user service manager at login, and its webcam set-up.
 - The tarball and its install script on Fedora and Arch Linux. The script
   was run on Linux Mint only.
 - VA-API decoders (Intel, AMD), other Bluetooth adapters, a Bluetooth
@@ -40,9 +42,10 @@ Not tested, which does not mean known to fail:
 
 ### Distributions and architecture
 
-The desktop side is published for x86-64 (`amd64`) in two forms: a Debian
-package, `tether`, and from release 0.5.0 a tarball with an install script,
-`tether-<version>-linux-x86_64.tar.gz`. Both are on the
+The desktop side is published for x86-64 (`amd64`) in three forms: a Debian
+package, `tether`, from release 0.5.0 a tarball with an install script,
+`tether-<version>-linux-x86_64.tar.gz`, and from the release after 0.5.0 an
+AppImage, `Tetheron-<version>-x86_64.AppImage`. All are on the
 [GitHub releases page](https://github.com/tetheron/tetheron/releases) and
 nowhere else.
 
@@ -54,12 +57,22 @@ nowhere else.
 | Fedora 40 and newer | Tarball (0.5.0). Not tested. |
 | Arch Linux and derivatives | AUR package `tetheron-bin`, maintained outside this project, or the tarball (0.5.0). The tarball was tested by a user on Arch Linux with Hyprland. |
 | Other distributions with systemd, glibc 2.39, GTK 4.14 and libadwaita 1.5, or newer | Tarball (0.5.0). You find the dependencies' package names yourself. |
+| Distributions with glibc 2.39, GLib 2.80 and GStreamer 1.24, or newer | AppImage (after 0.5.0). GTK 4 and libadwaita are inside the file. Tested on Linux Mint 22.2 and in an Ubuntu 24.04 container only. |
 | Older distributions and `arm64` | Nothing published. [Build from source](../contributing/build-and-run.md). |
 
 The programs in the tarball are the ones in the Debian package. They are
 built on Ubuntu 24.04 and need at least its versions of glibc, GTK and
 libadwaita. [Install Tetheron on Linux](../how-to/install-desktop.md) has
 the steps for both forms.
+
+The AppImage holds the same three programs, GTK 4.14, libadwaita 1.5 and the
+libraries only those two need. It takes the C library, the graphics, font
+and audio libraries, GLib, GStreamer with its plug-ins, gdk-pixbuf, cairo
+and pango from the system, and `adb`, Avahi, PipeWire and BlueZ as the
+packages do. It mounts itself with FUSE (`fusermount`), or unpacks itself
+to `/tmp` when started with `--appimage-extract-and-run`. Phone as webcam
+needs one command with `sudo`. [Install the AppImage](../how-to/install-appimage.md)
+has the steps.
 
 A Flatpak is planned ([Roadmap](../roadmap.md)).
 

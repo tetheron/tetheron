@@ -16,6 +16,7 @@ use gtk::{gdk, gio};
 use tracing::debug;
 
 use crate::backend::{Attachment, Message, MessageType};
+use crate::i18n::{gettext, gettext_f};
 use crate::util;
 
 /// Longest edge of an inline image thumbnail.
@@ -121,6 +122,8 @@ mod imp {
     pub struct MessageBubble {
         pub message: RefCell<Message>,
         pub show_sender: Cell<bool>,
+        /// The phone's SIMs (for the tooltip).
+        pub sims: RefCell<Vec<crate::backend::SimInfo>>,
         pub outer: gtk::Box,
         pub bubble: gtk::Box,
         pub sender: gtk::Label,
@@ -194,6 +197,34 @@ impl MessageBubble {
 
     pub fn message(&self) -> Message {
         self.imp().message.borrow().clone()
+    }
+
+    /// The phone's SIMs, so that the tooltip can name the one this message
+    /// used (only said when the phone has several).
+    pub fn set_sims(&self, sims: Vec<crate::backend::SimInfo>) {
+        *self.imp().sims.borrow_mut() = sims;
+        self.update_tooltip();
+    }
+
+    /// Day, time and, on a phone with several SIMs, the SIM.
+    fn update_tooltip(&self) {
+        let imp = self.imp();
+        let m = imp.message.borrow();
+        // Translators: tooltip of a message: {day} is the day ("Today",
+        // "Yesterday", a date) and {time} the clock time.
+        let when = gettext_f(
+            "{day} {time}",
+            &[
+                ("day", &util::day_label(m.date_ms)),
+                ("time", &util::clock_time(m.date_ms)),
+            ],
+        );
+        let sim = crate::backend::calls::sim_short_label(&imp.sims.borrow(), m.sub_id);
+        self.set_tooltip_text(Some(&if sim.is_empty() {
+            when
+        } else {
+            format!("{when} · {sim}")
+        }));
     }
 
     pub fn message_id(&self) -> String {
@@ -271,7 +302,8 @@ impl MessageBubble {
         imp.state_label.add_css_class("caption");
         imp.state_label.set_visible(false);
         imp.footer.append(&imp.state_label);
-        imp.retry.set_label("Retry");
+        // Translators: button under a message that was not sent; sends it again.
+        imp.retry.set_label(&gettext("Retry"));
         imp.retry.add_css_class("flat");
         imp.retry.add_css_class("small-pill");
         imp.retry.add_css_class("pill");
@@ -327,16 +359,7 @@ impl MessageBubble {
         imp.attachments.set_visible(!m.attachments.is_empty());
 
         imp.time.set_text(&util::clock_time(m.date_ms));
-        self.set_tooltip_text(Some(&format!(
-            "{} {}{}",
-            util::day_label(m.date_ms),
-            util::clock_time(m.date_ms),
-            if m.sub_id > 0 {
-                format!(" · SIM {}", m.sub_id)
-            } else {
-                String::new()
-            }
-        )));
+        self.update_tooltip();
 
         // State.
         let failed = m.kind == MessageType::Failed;
@@ -350,10 +373,10 @@ impl MessageBubble {
             imp.bubble.add_css_class("bubble-failed");
             imp.state_icon
                 .set_icon_name(Some("dialog-warning-symbolic"));
-            imp.state_label.set_text("Not sent");
+            imp.state_label.set_text(&gettext("Not sent"));
         } else if pending {
             imp.bubble.add_css_class("bubble-pending");
-            imp.state_label.set_text("Sending…");
+            imp.state_label.set_text(&gettext("Sending…"));
         } else if outgoing {
             imp.state_icon.set_icon_name(Some("emblem-ok-symbolic"));
         }
@@ -366,9 +389,11 @@ impl MessageBubble {
         m.pending = false;
         self.update(&m);
         if !error.is_empty() {
+            // Translators: under a message that was not sent; {error} is the
+            // reason the phone gave.
             self.imp()
                 .state_label
-                .set_text(&format!("Not sent · {error}"));
+                .set_text(&gettext_f("Not sent · {error}", &[("error", &error)]));
         }
     }
 
@@ -399,9 +424,11 @@ impl MessageBubble {
         button.add_css_class("flat");
         button.add_css_class("attachment-image");
         button.set_tooltip_text(Some(&if a.name.is_empty() {
-            "Open image".to_owned()
+            gettext("Open image")
         } else {
-            format!("Open {}", a.name)
+            // Translators: tooltip of a picture in a message; {name} is its
+            // file name.
+            gettext_f("Open {name}", &[("name", &a.name)])
         }));
         let (w, h) = thumb_size(a.width, a.height);
         let stack = gtk::Stack::new();
@@ -455,7 +482,8 @@ impl MessageBubble {
         content.append(&icon);
         let texts = gtk::Box::new(gtk::Orientation::Vertical, 0);
         let name = gtk::Label::new(Some(&if a.name.is_empty() {
-            "Attachment".to_owned()
+            // Translators: shown for a file in a message that has no name.
+            gettext("Attachment")
         } else {
             a.name.clone()
         }));
@@ -478,7 +506,7 @@ impl MessageBubble {
         texts.append(&meta);
         content.append(&texts);
         button.set_child(Some(&content));
-        button.set_tooltip_text(Some("Open with the default application"));
+        button.set_tooltip_text(Some(&gettext("Open with the default application")));
         let row = self.clone();
         let part_id = a.part_id.clone();
         let mime = a.mime.clone();

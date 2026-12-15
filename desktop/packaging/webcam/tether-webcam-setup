@@ -150,6 +150,8 @@ write_file() {
     target=$1
     content=$2
     tmp=$(mktemp "$target.XXXXXX" 2>/dev/null) || fail "cannot write $target"
+    # The block runs when any of the three steps fails, which is what is meant.
+    # shellcheck disable=SC2015
     printf '%s\n' "$content" >"$tmp" && chmod 644 "$tmp" && mv -f "$tmp" "$target" || {
         rm -f "$tmp"
         fail "cannot write $target"
@@ -168,8 +170,9 @@ persist_with_unit() {
     foreign=$1
     can_add ||
         fail "$foreign already sets options for v4l2loopback and this version of v4l2loopback cannot add a device next to them; add a device with card_label=\"$LABEL\" there instead"
-    command -v systemctl >/dev/null 2>&1 && [ -d /etc/systemd/system ] ||
+    if ! command -v systemctl >/dev/null 2>&1 || [ ! -d /etc/systemd/system ]; then
         fail "$foreign already sets options for v4l2loopback and there is no systemd to add a device at boot; add a device with card_label=\"$LABEL\" there instead"
+    fi
     # Ours would be merged with the other file's at boot.
     rm -f "$MODPROBE_CONF" "$MODULES_CONF" || fail "cannot delete the boot files"
     write_file "$UNIT" "# Written by tether-webcam-setup (Tether, phone as webcam). Remove with:

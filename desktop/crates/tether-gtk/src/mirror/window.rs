@@ -37,6 +37,7 @@ use crate::backend::apps::{
 use crate::backend::enhance::{enhanced_status, mirror_end_text};
 use crate::backend::{AppInfo, EnhancedCaps, EnhancedState, MirrorConfig, MirrorOptions};
 use crate::calls::x11;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 
 /// Least time between two pointer-move events sent to the phone.
@@ -219,7 +220,7 @@ impl MirrorWindow {
     ) -> Self {
         let win: Self = glib::Object::builder()
             .property("application", app)
-            .property("title", "Phone screen")
+            .property("title", gettext("Phone screen"))
             .property("default-width", 360)
             .property("default-height", 720)
             .build();
@@ -231,7 +232,10 @@ impl MirrorWindow {
         if let MirrorTarget::App(info) = &target {
             win.set_title(Some(info.title()));
             imp.title.set_title(info.title());
-            imp.title.set_subtitle(&format!("On {}", device.name()));
+            // Translators: subtitle of an app window; {device} is the name of
+            // the phone the app runs on.
+            imp.title
+                .set_subtitle(&gettext_f("On {device}", &[("device", &device.name())]));
             // The size this app's window had last time, else phone-like.
             let (w, h) = app
                 .config()
@@ -271,7 +275,11 @@ impl MirrorWindow {
         let id = device.connect_notify_local(Some("name"), move |dev, _| {
             if let Some(w) = weak.upgrade() {
                 if w.is_app() {
-                    w.imp().title.set_subtitle(&format!("On {}", dev.name()));
+                    // Translators: subtitle of an app window; {device} is the name
+                    // of the phone the app runs on.
+                    w.imp()
+                        .title
+                        .set_subtitle(&gettext_f("On {device}", &[("device", &dev.name())]));
                 } else {
                     w.imp().title.set_title(&dev.name());
                 }
@@ -292,14 +300,6 @@ impl MirrorWindow {
 
     fn is_app(&self) -> bool {
         matches!(self.imp().target.get(), Some(MirrorTarget::App(_)))
-    }
-
-    /// "the phone screen" or the app's name, for messages.
-    fn subject(&self) -> String {
-        match self.target() {
-            MirrorTarget::Screen => "the phone screen".to_owned(),
-            MirrorTarget::App(info) => info.title().to_owned(),
-        }
     }
 
     fn monitor_size(&self) -> (i32, i32) {
@@ -334,7 +334,8 @@ impl MirrorWindow {
         spinner.set_size_request(32, 32);
         spinner.set_spinning(true);
         busy.append(&spinner);
-        imp.busy_label.set_text("Opening the phone screen…");
+        imp.busy_label
+            .set_text(&gettext("Opening the phone screen…"));
         imp.busy_label.add_css_class("dim-label");
         imp.busy_label.set_wrap(true);
         imp.busy_label.set_justify(gtk::Justification::Center);
@@ -354,12 +355,12 @@ impl MirrorWindow {
         {
             let page = adw::StatusPage::builder()
                 .icon_name("video-display-symbolic")
-                .title("No video in this build")
-                .description(
+                .title(gettext("No video in this build"))
+                .description(gettext(
                     "This copy of Tether was built without mirroring, so it cannot show the \
                      phone's screen. The buttons above still work. Install the regular Tether \
                      package to see the screen.",
-                )
+                ))
                 .build();
             imp.stack.add_named(&page, Some("video"));
         }
@@ -369,13 +370,13 @@ impl MirrorWindow {
             .set_icon_name(Some("network-offline-symbolic"));
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         buttons.set_halign(gtk::Align::Center);
-        imp.reconnect.set_label("Reconnect");
+        imp.reconnect.set_label(&gettext("Reconnect"));
         imp.reconnect.add_css_class("pill");
         imp.reconnect.add_css_class("suggested-action");
         let win = self.clone();
         imp.reconnect.connect_clicked(move |_| win.start());
         buttons.append(&imp.reconnect);
-        imp.setup.set_label("Open set-up");
+        imp.setup.set_label(&gettext("Open set-up"));
         imp.setup.add_css_class("pill");
         imp.setup.set_visible(false);
         let win = self.clone();
@@ -421,17 +422,23 @@ impl MirrorWindow {
         let all = [
             (
                 "go-previous-symbolic",
-                "Back (right click, Alt+B)",
+                // Translators: tooltip of the phone's Back button; in brackets
+                // the mouse button and the keyboard shortcut that do the same.
+                gettext("Back (right click, Alt+B)"),
                 input::KEYCODE_BACK,
             ),
             (
                 "go-home-symbolic",
-                "Home (middle click, Alt+H)",
+                // Translators: tooltip of the phone's Home button; in brackets
+                // the mouse button and the keyboard shortcut that do the same.
+                gettext("Home (middle click, Alt+H)"),
                 input::KEYCODE_HOME,
             ),
             (
                 "view-grid-symbolic",
-                "Recent apps (Alt+S)",
+                // Translators: tooltip of the phone's Recents button; in
+                // brackets the keyboard shortcut.
+                gettext("Recent apps (Alt+S)"),
                 input::KEYCODE_APP_SWITCH,
             ),
         ];
@@ -439,7 +446,7 @@ impl MirrorWindow {
         let count = if app.is_some() { 1 } else { all.len() };
         for (icon, tooltip, keycode) in all.into_iter().take(count) {
             let b = gtk::Button::from_icon_name(icon);
-            b.set_tooltip_text(Some(tooltip));
+            b.set_tooltip_text(Some(&tooltip));
             b.set_focus_on_click(false);
             let win = self.clone();
             b.connect_clicked(move |_| {
@@ -463,21 +470,23 @@ impl MirrorWindow {
 
         let menu = gio::Menu::new();
         let section = gio::Menu::new();
-        section.append(Some("Paste the clipboard"), Some("mirror.paste"));
+        section.append(Some(&gettext("Paste the clipboard")), Some("mirror.paste"));
         section.append(
-            Some("Type the clipboard as text"),
+            Some(&gettext("Type the clipboard as text")),
             Some("mirror.type-clipboard"),
         );
         menu.append_section(None, &section);
         let section = gio::Menu::new();
         if app.is_some() {
             section.append(
-                Some("Open on the phone screen"),
+                // Translators: menu entry of an app window: show the app on the
+                // phone's own screen instead.
+                Some(&gettext("Open on the phone screen")),
                 Some("mirror.open-on-phone"),
             );
         }
         section.append(
-            Some("Play phone audio on this PC"),
+            Some(&gettext("Play phone audio on this PC")),
             Some("mirror.phone-audio"),
         );
         menu.append_section(None, &section);
@@ -486,23 +495,29 @@ impl MirrorWindow {
             let sizes = gio::Menu::new();
             for preset in SizePreset::ALL {
                 sizes.append(
-                    Some(preset.label()),
+                    Some(&preset.label()),
                     Some(&format!("mirror.size::{}", preset.as_str())),
                 );
             }
-            section.append_submenu(Some("Window size"), &sizes);
+            section.append_submenu(Some(&gettext("Window size")), &sizes);
         } else {
-            section.append(Some("Fit the window to the screen"), Some("mirror.fit"));
+            // Translators: menu entry: resize the window so that the phone's
+            // screen fills it exactly.
+            section.append(
+                Some(&gettext("Fit the window to the screen")),
+                Some("mirror.fit"),
+            );
         }
-        section.append(Some("Full screen"), Some("mirror.fullscreen"));
-        section.append(Some("Stay on top"), Some("mirror.keep-above"));
+        section.append(Some(&gettext("Full screen")), Some("mirror.fullscreen"));
+        // Translators: menu entry: keep this window above other windows.
+        section.append(Some(&gettext("Stay on top")), Some("mirror.keep-above"));
         menu.append_section(None, &section);
         let section = gio::Menu::new();
-        section.append(Some("Close"), Some("window.close"));
+        section.append(Some(&gettext("Close")), Some("window.close"));
         menu.append_section(None, &section);
         let menu_button = gtk::MenuButton::builder()
             .icon_name("open-menu-symbolic")
-            .tooltip_text("Menu")
+            .tooltip_text(gettext("Menu"))
             .menu_model(&menu)
             .build();
         header.pack_end(&menu_button);
@@ -511,9 +526,9 @@ impl MirrorWindow {
             // Typing into an app's own display is unreliable on some phones;
             // pasting always works, so it gets a button.
             imp.paste.set_icon_name("edit-paste-symbolic");
-            imp.paste.set_tooltip_text(Some(
+            imp.paste.set_tooltip_text(Some(&gettext(
                 "Paste this computer's clipboard into the app (Ctrl+V)",
-            ));
+            )));
             imp.paste.set_focus_on_click(false);
             let win = self.clone();
             imp.paste.connect_clicked(move |_| {
@@ -524,9 +539,9 @@ impl MirrorWindow {
             self.watch_size();
         } else {
             imp.screen_off.set_icon_name("display-brightness-symbolic");
-            imp.screen_off.set_tooltip_text(Some(
+            imp.screen_off.set_tooltip_text(Some(&gettext(
                 "Turn the phone's own screen off while it is shown here (Alt+O)",
-            ));
+            )));
             imp.screen_off.set_focus_on_click(false);
             let win = self.clone();
             imp.screen_off.connect_toggled(move |b| {
@@ -696,24 +711,37 @@ impl MirrorWindow {
         let session = imp.session.get();
         imp.closing.set(false);
         imp.banner.set_revealed(false);
-        let subject = self.subject();
-        self.show_busy(&format!("Opening {subject}…"));
+        let (opening, failed) = match self.target() {
+            MirrorTarget::Screen => (
+                gettext("Opening the phone screen…"),
+                gettext("Could not open the phone screen"),
+            ),
+            MirrorTarget::App(info) => (
+                // Translators: {app} is the name of a phone app.
+                gettext_f("Opening {app}…", &[("app", &info.title())]),
+                // Translators: {app} is the name of a phone app.
+                gettext_f("Could not open {app}", &[("app", &info.title())]),
+            ),
+        };
+        self.show_busy(&opening);
 
         let app = TetherApplication::default();
         let d = self.device().snapshot();
         if d.enhanced_state != EnhancedState::Ready {
             let info = app.daemon_info().unwrap_or_default();
             let status = enhanced_status(&d, info.adb_state, &info.adb_version);
-            self.show_ended(status.title, &status.description);
+            self.show_ended(&status.title, &status.description);
             return;
         }
         if self.is_app() {
             if let Err(block) = app_window_block(&d) {
                 let title = match block {
-                    AppWindowBlock::Unsupported => "Apps cannot open in windows on this phone",
-                    _ => "The phone screen is not ready",
+                    AppWindowBlock::Unsupported => {
+                        gettext("Apps cannot open in windows on this phone")
+                    }
+                    _ => gettext("The phone screen is not ready"),
                 };
-                self.show_ended(title, block.text());
+                self.show_ended(&title, &block.text());
                 return;
             }
         }
@@ -754,7 +782,7 @@ impl MirrorWindow {
                 Ok(ok) => ok,
                 Err(e) => {
                     warn!(device = %device_id, "StartMirror failed: {e}");
-                    win.show_ended(&format!("Could not open {subject}"), &e.to_string());
+                    win.show_ended(&failed, &e.to_string());
                     return;
                 }
             };
@@ -783,11 +811,11 @@ impl MirrorWindow {
                     imp.screen_off.set_active(options.screen_off);
                     imp.updating.set(false);
                     win.update_controls();
-                    win.show_busy("Waiting for the first picture…");
+                    win.show_busy(&gettext("Waiting for the first picture…"));
                 }
                 Err(e) => {
                     let _ = backend.stop_mirror(&device_id, &mirror_id).await;
-                    win.show_ended(&format!("Could not open {subject}"), &e.to_string());
+                    win.show_ended(&failed, &e.to_string());
                     return;
                 }
             }
@@ -884,7 +912,7 @@ impl MirrorWindow {
         }
         self.stop_session();
         if !self.is_app() {
-            self.show_ended("The phone screen stopped", text);
+            self.show_ended(&gettext("The phone screen stopped"), text);
             return;
         }
         // The app may just have been closed on the phone: the signal that
@@ -896,7 +924,15 @@ impl MirrorWindow {
         glib::timeout_add_local_once(APP_CLOSED_GRACE, move || {
             let imp = win.imp();
             if !imp.closing.get() && imp.session.get() == session {
-                win.show_ended(&format!("{} stopped", win.subject()), &text);
+                let title = match win.target() {
+                    MirrorTarget::Screen => gettext("The phone screen stopped"),
+                    // Translators: {app} is the name of a phone app whose
+                    // window stopped working.
+                    MirrorTarget::App(info) => {
+                        gettext_f("{app} stopped", &[("app", &info.title())])
+                    }
+                };
+                win.show_ended(&title, &text);
             }
         });
     }
@@ -1080,7 +1116,10 @@ impl MirrorWindow {
                 .configure_mirror(&device_id, &mirror_id, config)
                 .await
             {
-                win.toast(&format!("Could not switch the phone's screen: {e}"));
+                win.toast(&gettext_f(
+                    "Could not switch the phone's screen: {error}",
+                    &[("error", &e)],
+                ));
                 let imp = win.imp();
                 imp.updating.set(true);
                 imp.screen_off.set_active(!off);
@@ -1190,8 +1229,10 @@ impl MirrorWindow {
                 // Let the reader carry on without video; input still works.
                 self.slot().clear();
                 imp.picture.set_paintable(gdk::Paintable::NONE);
-                imp.banner
-                    .set_title(&format!("The video cannot be shown: {e}"));
+                imp.banner.set_title(&gettext_f(
+                    "The video cannot be shown: {error}",
+                    &[("error", &e)],
+                ));
                 imp.banner.set_revealed(true);
                 imp.stack.set_visible_child_name("video");
             }
@@ -1335,10 +1376,10 @@ impl MirrorWindow {
                         win.send(&input::text_event(&text));
                     }
                 }
-                Ok(_) => win.toast("The clipboard has no text"),
+                Ok(_) => win.toast(&gettext("The clipboard has no text")),
                 Err(e) => {
                     debug!("clipboard read failed: {e}");
-                    win.toast("The clipboard has no text");
+                    win.toast(&gettext("The clipboard has no text"));
                 }
             }
         });

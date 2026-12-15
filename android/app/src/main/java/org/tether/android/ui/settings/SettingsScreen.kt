@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -50,8 +51,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import org.tether.android.AppGraph
 import org.tether.android.BuildConfig
+import org.tether.android.R
 import org.tether.android.core.Permissions
 import org.tether.android.service.TetherService
+import org.tether.android.transport.Protocol
 import org.tether.android.ui.rememberResumeTick
 
 @Composable
@@ -101,8 +104,8 @@ fun SettingsScreen(onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") } },
+                title = { Text(stringResource(R.string.settings_title)) },
+                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back)) } },
             )
         },
     ) { padding ->
@@ -117,154 +120,153 @@ fun SettingsScreen(onBack: () -> Unit) {
             OutlinedTextField(
                 value = name,
                 onValueChange = { name = it },
-                label = { Text("Device name") },
-                supportingText = { Text("Shown on your PC and in network discovery. Takes effect on the next connection.") },
+                label = { Text(stringResource(R.string.settings_device_name)) },
+                supportingText = { Text(stringResource(R.string.settings_device_name_hint)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { saveName() }),
                 modifier = Modifier.fillMaxWidth(),
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.End) {
-                TextButton(onClick = { saveName() }, enabled = name.trim().isNotEmpty() && name.trim() != settings?.deviceName) { Text("Save") }
+                TextButton(onClick = { saveName() }, enabled = name.trim().isNotEmpty() && name.trim() != settings?.deviceName) { Text(stringResource(R.string.settings_save)) }
             }
             HorizontalDivider()
             SwitchRow(
-                title = "Run on boot",
-                subtitle = "Start the background service after the phone restarts or Tether is updated",
+                title = stringResource(R.string.settings_run_on_boot),
+                subtitle = stringResource(R.string.settings_run_on_boot_desc),
                 checked = settings?.runOnBoot ?: true,
             ) { v -> scope.launch { AppGraph.settings.setRunOnBoot(v) } }
             SwitchRow(
-                title = "Include ongoing notifications",
-                subtitle = "Also mirror persistent notifications such as downloads, navigation and running services",
+                title = stringResource(R.string.settings_include_ongoing),
+                subtitle = stringResource(R.string.settings_include_ongoing_desc),
                 checked = settings?.includeOngoing ?: false,
             ) { v -> scope.launch { AppGraph.settings.setIncludeOngoing(v) } }
 
             HorizontalDivider()
             Spacer(Modifier.height(12.dp))
-            Text("Features synced to your PC", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_features_title), style = MaterialTheme.typography.titleSmall)
             Text(
-                "A switch that is off hides the feature from the PC on the next connection.",
+                stringResource(R.string.settings_features_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             SwitchRow(
-                title = "Messages",
-                subtitle = if (hasMessages) "SMS/MMS conversations and replies" else "Permission missing – tap to grant",
+                title = stringResource(R.string.settings_messages),
+                subtitle = stringResource(if (hasMessages) R.string.settings_messages_desc else R.string.settings_permission_missing),
                 checked = (settings?.syncMessages ?: true) && hasMessages,
                 onTap = if (hasMessages) null else ({ permissionLauncher.launch(Permissions.MESSAGES + Permissions.PHONE_STATE) }),
             ) { v -> if (hasMessages) scope.launch { AppGraph.settings.setSyncMessages(v) } else permissionLauncher.launch(Permissions.MESSAGES + Permissions.PHONE_STATE) }
             SwitchRow(
-                title = "Contacts",
-                subtitle = if (hasContacts) "Names and photos for callers and messages" else "Permission missing – tap to grant",
+                title = stringResource(R.string.settings_contacts),
+                subtitle = stringResource(if (hasContacts) R.string.settings_contacts_desc else R.string.settings_permission_missing),
                 checked = (settings?.syncContacts ?: true) && hasContacts,
                 onTap = if (hasContacts) null else ({ permissionLauncher.launch(Permissions.CONTACTS) }),
             ) { v -> if (hasContacts) scope.launch { AppGraph.settings.setSyncContacts(v) } else permissionLauncher.launch(Permissions.CONTACTS) }
             SwitchRow(
-                title = "Media controls",
-                subtitle = if (hasListener) "Now playing and playback controls on the PC" else "Needs notification access",
+                title = stringResource(R.string.settings_media),
+                subtitle = stringResource(if (hasListener) R.string.settings_media_desc else R.string.settings_media_needs_access),
                 checked = (settings?.syncMedia ?: true) && hasListener,
                 onTap = if (hasListener) null else ({ open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, withPackage = false) }),
             ) { v -> if (hasListener) scope.launch { AppGraph.settings.setSyncMedia(v) } else open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, withPackage = false) }
             SwitchRow(
-                title = "Photos",
-                subtitle = if (hasPhotos) "Browse and copy photos, screenshots and videos" else "Permission missing – tap to grant",
+                title = stringResource(R.string.settings_photos),
+                subtitle = stringResource(if (hasPhotos) R.string.settings_photos_desc else R.string.settings_permission_missing),
                 checked = (settings?.syncPhotos ?: true) && hasPhotos,
                 onTap = if (hasPhotos) null else ({ permissionLauncher.launch(Permissions.PHOTOS) }),
             ) { v -> if (hasPhotos) scope.launch { AppGraph.settings.setSyncPhotos(v) } else permissionLauncher.launch(Permissions.PHOTOS) }
             SwitchRow(
-                title = "Accept files automatically",
-                subtitle = "Files from paired PCs are saved to Downloads/Tether without asking",
+                title = stringResource(R.string.settings_auto_accept),
+                subtitle = stringResource(R.string.settings_auto_accept_desc),
                 checked = settings?.autoAcceptFiles ?: true,
             ) { v -> scope.launch { AppGraph.settings.setAutoAcceptFiles(v) } }
             SwitchRow(
-                title = "Clipboard",
-                subtitle = "Let the PC set this phone's clipboard; send yours from the Quick Settings tile",
+                title = stringResource(R.string.settings_clipboard),
+                subtitle = stringResource(R.string.settings_clipboard_desc),
                 checked = settings?.clipboardEnabled ?: true,
             ) { v -> scope.launch { AppGraph.settings.setClipboardEnabled(v) } }
             SwitchRow(
-                title = "Calls",
-                subtitle = if (hasCalls) "Incoming call alerts, answer, decline, hang up, mute and dial from the PC" else "Permission missing – tap to grant",
+                title = stringResource(R.string.settings_calls),
+                subtitle = stringResource(if (hasCalls) R.string.settings_calls_desc else R.string.settings_permission_missing),
                 checked = (settings?.syncCalls ?: true) && hasCalls,
                 onTap = if (hasCalls) null else ({ permissionLauncher.launch(Permissions.CALLS) }),
             ) { v -> if (hasCalls) scope.launch { AppGraph.settings.setSyncCalls(v) } else permissionLauncher.launch(Permissions.CALLS) }
             SwitchRow(
-                title = "Call history",
-                subtitle = if (hasCallLog) "Recent, missed and dialled calls on the PC" else "Permission missing – tap to grant",
+                title = stringResource(R.string.settings_call_log),
+                subtitle = stringResource(if (hasCallLog) R.string.settings_call_log_desc else R.string.settings_permission_missing),
                 checked = (settings?.syncCallLog ?: true) && hasCallLog,
                 onTap = if (hasCallLog) null else ({ permissionLauncher.launch(arrayOf(android.Manifest.permission.READ_CALL_LOG)) }),
             ) { v -> if (hasCallLog) scope.launch { AppGraph.settings.setSyncCallLog(v) } else permissionLauncher.launch(arrayOf(android.Manifest.permission.READ_CALL_LOG)) }
             SwitchRow(
-                title = "Bluetooth for calls",
-                subtitle = if (hasBluetooth) "Let the PC see this phone's Bluetooth pairing and call-audio status" else "Nearby devices permission missing – tap to grant",
+                title = stringResource(R.string.settings_bluetooth),
+                subtitle = stringResource(if (hasBluetooth) R.string.settings_bluetooth_desc else R.string.settings_bluetooth_missing),
                 checked = (settings?.bluetoothEnabled ?: true) && hasBluetooth,
                 onTap = if (hasBluetooth) null else ({ permissionLauncher.launch(Permissions.BLUETOOTH) }),
             ) { v -> if (hasBluetooth) scope.launch { AppGraph.settings.setBluetoothEnabled(v) } else permissionLauncher.launch(Permissions.BLUETOOTH) }
             LinkRow(
-                title = "Make the PC the call audio device",
-                subtitle = "Pair the PC in Bluetooth settings and keep it connected; Android then plays calls through the PC. " +
-                    "Disconnect earbuds or other headsets if calls should go to the PC.",
+                title = stringResource(R.string.settings_call_audio),
+                subtitle = stringResource(R.string.settings_call_audio_desc),
             ) { open(Settings.ACTION_BLUETOOTH_SETTINGS, withPackage = false) }
             if (!hasPhoneState) {
                 LinkRow(
-                    title = "Signal and SIM status",
-                    subtitle = "Grant phone-state permission to show signal bars and the carrier on the PC",
+                    title = stringResource(R.string.settings_signal),
+                    subtitle = stringResource(R.string.settings_signal_desc),
                 ) { permissionLauncher.launch(Permissions.PHONE_STATE) }
             }
 
             HorizontalDivider()
             Spacer(Modifier.height(12.dp))
-            Text("Special access", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_special_access), style = MaterialTheme.typography.titleSmall)
             LinkRow(
-                title = "Do Not Disturb access",
-                subtitle = if (hasPolicy) "Granted – the PC can change Do Not Disturb" else "Needed to change Do Not Disturb from the PC",
+                title = stringResource(R.string.settings_dnd),
+                subtitle = stringResource(if (hasPolicy) R.string.settings_dnd_granted else R.string.settings_dnd_needed),
             ) { open(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS, withPackage = false) }
             LinkRow(
-                title = "Full-screen alerts",
-                subtitle = if (hasFullScreen) "Granted – \"Find my phone\" shows over the lock screen" else "Needed so \"Find my phone\" can show over the lock screen",
+                title = stringResource(R.string.settings_fullscreen),
+                subtitle = stringResource(if (hasFullScreen) R.string.settings_fullscreen_granted else R.string.settings_fullscreen_needed),
             ) { open(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT) }
             LinkRow(
-                title = "All files access",
-                subtitle = if (hasAllFiles) "Granted – photos deleted from the PC are removed without a prompt" else "Optional: lets the PC delete photos without a confirmation on the phone",
+                title = stringResource(R.string.settings_all_files),
+                subtitle = stringResource(if (hasAllFiles) R.string.settings_all_files_granted else R.string.settings_all_files_optional),
             ) { open(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION) }
             LinkRow(
-                title = "Notification access",
-                subtitle = if (hasListener) "Granted" else "Needed for notification mirroring and media controls",
+                title = stringResource(R.string.settings_notif_access),
+                subtitle = stringResource(if (hasListener) R.string.common_granted else R.string.settings_notif_access_needed),
             ) { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS, withPackage = false) }
 
             HorizontalDivider()
             Spacer(Modifier.height(12.dp))
-            Text("Background service", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_service_title), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
             Text(
-                if (running) "Running (listening on port 7360)" else "Stopped",
+                if (running) stringResource(R.string.settings_service_running, Protocol.PORT.toString()) else stringResource(R.string.settings_service_stopped),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = { if (running) TetherService.stop(context) else TetherService.start(context) }) {
-                Text(if (running) "Stop service" else "Start service")
+                Text(stringResource(if (running) R.string.settings_service_stop else R.string.settings_service_start))
             }
             Spacer(Modifier.height(20.dp))
             HorizontalDivider()
             Spacer(Modifier.height(12.dp))
-            Text("This phone's device id", style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.settings_device_id_title), style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(4.dp))
             SelectionContainer {
                 Text(
-                    identity?.deviceId ?: "generating…",
+                    identity?.deviceId ?: stringResource(R.string.settings_device_id_generating),
                     style = MaterialTheme.typography.bodySmall,
                     fontFamily = FontFamily.Monospace,
                 )
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "SHA-256 of this phone's TLS key. The PC shows the same value once paired.",
+                stringResource(R.string.settings_device_id_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(20.dp))
             Text(
-                "Tether ${BuildConfig.VERSION_NAME} · protocol v1 · GPL-3.0-or-later",
+                stringResource(R.string.settings_about, BuildConfig.VERSION_NAME),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

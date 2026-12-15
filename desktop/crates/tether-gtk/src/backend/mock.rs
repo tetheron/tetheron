@@ -25,6 +25,11 @@ use tokio::sync::Mutex;
 use tracing::info;
 
 mod enhance;
+mod pairing;
+#[cfg(test)]
+mod save_media;
+#[cfg(test)]
+mod sims;
 mod webcam;
 
 use super::mock_data::{self as data, Rng};
@@ -143,6 +148,9 @@ struct State {
     ring_deadline: HashMap<String, u64>,
     /// Dialing call id → when the callee answers.
     dial_answer_at: HashMap<String, u64>,
+    /// `TETHER_MOCK_SIMS=ask`: the phone has no default SIM for calls, so a
+    /// `Dial` without a SIM is refused with `choose_sim`.
+    no_default_call_sim: bool,
     /// When the next fake incoming call rings.
     next_incoming_ms: u64,
     caller_index: usize,
@@ -402,11 +410,41 @@ impl State {
     }
 }
 
+/// `TETHER_MOCK_FETCH_FAIL=<n>`: whether fetching this media id fails.
+fn mock_fetch_fails(id: &str) -> bool {
+    std::env::var("TETHER_MOCK_FETCH_FAIL")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+        .filter(|n| *n > 0)
+        .is_some_and(|n| id.bytes().map(u64::from).sum::<u64>() % n == 0)
+}
+
 /// Fake backend. Cheap to clone (shared state).
 #[derive(Clone)]
 pub struct MockBackend {
     state: Arc<Mutex<State>>,
     tx: EventSender,
+    /// Runs `save_media` jobs on top of the fake `FetchMedia`.
+    saver: super::save_media::ClientSaver,
+}
+
+/// `TETHER_MOCK_SIMS`: `1` (single SIM), `2` (default) or `ask` (two SIMs
+/// and no default for calls: a call without a SIM is refused with
+/// `choose_sim`). A call with a SIM the phone does not have is always
+/// refused with `unknown_sim`.
+fn mock_sims_setting() -> Option<String> {
+    std::env::var("TETHER_MOCK_SIMS").ok()
+}
+
+fn mock_sim_count() -> usize {
+    sim_count_for(mock_sims_setting().as_deref())
+}
+
+fn sim_count_for(setting: Option<&str>) -> usize {
+    match setting {
+        Some("1") => 1,
+        _ => 2,
+    }
 }
 
 impl std::fmt::Debug for MockBackend {
@@ -522,6 +560,61 @@ fn sample_notifications(next_key: &mut u64) -> Vec<Notification> {
             false,
             false,
         ),
+        // Several notifications of one app: the list groups them.
+        mk(
+            "org.telegram.messenger",
+            "Telegram",
+            "Grace Hopper",
+            "The compiler meeting moved to Thursday.",
+            60 * 4,
+            true,
+            true,
+        ),
+        mk(
+            "org.telegram.messenger",
+            "Telegram",
+            "Linux users",
+            "Linus: the patch is in.",
+            60 * 12,
+            true,
+            true,
+        ),
+        mk(
+            "com.instagram.android",
+            "Instagram",
+            "margaret.h",
+            "margaret.h liked your photo.",
+            60 * 7,
+            false,
+            false,
+        ),
+        mk(
+            "com.instagram.android",
+            "Instagram",
+            "katherine_j",
+            "katherine_j started following you.",
+            60 * 40,
+            false,
+            false,
+        ),
+        mk(
+            "com.instagram.android",
+            "Instagram",
+            "annie.e",
+            "annie.e commented: what a view",
+            60 * 55,
+            false,
+            false,
+        ),
+        mk(
+            "com.instagram.android",
+            "Instagram",
+            "dorothy.v",
+            "dorothy.v mentioned you in a comment.",
+            60 * 90,
+            false,
+            false,
+        ),
     ]
 }
 
@@ -555,6 +648,8 @@ impl MockBackend {
                 auto_accept_files: true,
                 clipboard_sync: ClipboardSyncMode::Both,
                 message_notifications: true,
+                group_notifications_by_app: true,
+                file_manager_entries: true,
                 call_audio_on_pc: true,
                 call_ringtone: true,
                 pause_media_on_call: true,
@@ -574,6 +669,7 @@ impl MockBackend {
             contacts,
             media,
             rng: Some(rng),
+            no_default_call_sim: mock_sims_setting().as_deref() == Some("ask"),
             ..Default::default()
         };
         let _ = std::fs::create_dir_all(dir.join("Downloads"));
@@ -604,6 +700,7 @@ impl MockBackend {
                     network_type: "5G".into(),
                     level: 3,
                     data_active: true,
+                    ..Default::default()
                 },
                 SimInfo {
                     sub_id: 2,
@@ -611,8 +708,12 @@ impl MockBackend {
                     network_type: "LTE".into(),
                     level: 2,
                     data_active: false,
+                    ..Default::default()
                 },
-            ],
+            ]
+            .into_iter()
+            .take(mock_sim_count())
+            .collect(),
             wifi_ssid: "Hopper-5G".into(),
             wifi_level: 4,
             airplane_mode: false,
@@ -754,9 +855,11 @@ impl MockBackend {
         enhance::init(&mut state);
         webcam::init(&mut state);
 
+        let saver = super::save_media::ClientSaver::new(tx.clone());
         let backend = Arc::new(Self {
             state: Arc::new(Mutex::new(state)),
             tx,
+            saver,
         });
         let sim = backend.clone();
         tokio::spawn(async move { sim.simulate().await });
@@ -764,6 +867,7 @@ impl MockBackend {
     }
 
     async fn emit(&self, ev: BackendEvent) {
+        self.saver.observe(&ev);
         let _ = self.tx.send(ev).await;
     }
 
@@ -1080,16 +1184,10 @@ impl MockBackend {
             }
 
             if tick == 8 && !quiet {
-                // The tablet asks to pair with us.
-                let mut st = self.state.lock().await;
-                if let Ok(d) = st.device_mut(TABLET_ID) {
-                    if d.pair_state == PairState::None && !d.paired {
-                        d.pair_state = PairState::RequestedByPeer;
-                        d.pairing_sas = "754516".into();
-                    }
-                }
-                drop(st);
-                self.emit_device(TABLET_ID).await;
+                // The tablet asks to pair with us; the prompt follows its
+                // reveal (ADR-0020).
+                self.peer_requests_pair(TABLET_ID, pairing::REVEAL_DELAY)
+                    .await;
             }
 
             if tick % 20 == 0 {
@@ -1413,6 +1511,18 @@ impl Backend for MockBackend {
         Ok(())
     }
 
+    async fn set_group_notifications_by_app(&self, enabled: bool) -> Result<()> {
+        self.state.lock().await.info.group_notifications_by_app = enabled;
+        self.emit_daemon().await;
+        Ok(())
+    }
+
+    async fn set_file_manager_entries(&self, enabled: bool) -> Result<()> {
+        self.state.lock().await.info.file_manager_entries = enabled;
+        self.emit_daemon().await;
+        Ok(())
+    }
+
     async fn list_devices(&self) -> Result<Vec<DeviceSnapshot>> {
         Ok(self.state.lock().await.devices.clone())
     }
@@ -1491,30 +1601,12 @@ impl Backend for MockBackend {
     }
 
     async fn request_pair(&self, device_id: &str) -> Result<()> {
-        {
-            let mut st = self.state.lock().await;
-            let d = st.device_mut(device_id)?;
-            d.pair_state = PairState::RequestedByUs;
-            d.pairing_sas.clear();
-        }
-        self.emit_device(device_id).await;
-        // Peer answers after a moment with its nonce → SAS known.
-        let me = self.clone();
-        let id = device_id.to_owned();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(1500)).await;
-            {
-                let mut st = me.state.lock().await;
-                if let Ok(d) = st.device_mut(&id) {
-                    if d.pair_state == PairState::RequestedByUs {
-                        d.pair_state = PairState::Confirming;
-                        d.pairing_sas = "246492".into();
-                    }
-                }
-            }
-            me.emit_device(&id).await;
-        });
-        Ok(())
+        self.request_pair_scripted(
+            device_id,
+            pairing::ANSWER_DELAY,
+            pairing::scripted_failure(),
+        )
+        .await
     }
 
     async fn confirm_pair(&self, device_id: &str) -> Result<()> {
@@ -1570,7 +1662,7 @@ impl Backend for MockBackend {
         self.emit(BackendEvent::PairingFinished {
             device_id: device_id.to_owned(),
             success: false,
-            reason: "rejected".into(),
+            reason: "user".into(),
         })
         .await;
         Ok(())
@@ -1690,6 +1782,7 @@ impl Backend for MockBackend {
     async fn dismiss_notification(&self, device_id: &str, key: &str) -> Result<()> {
         {
             let mut st = self.state.lock().await;
+            st.device_mut(device_id)?;
             if let Some(list) = st.notifications.get_mut(device_id) {
                 list.retain(|n| n.key != key);
             }
@@ -1842,6 +1935,7 @@ impl Backend for MockBackend {
                         message_count: 0,
                         archived: false,
                         photo_path,
+                        reply_sim: Some(sub_id).filter(|id| *id >= 0),
                     },
                 );
             }
@@ -2440,6 +2534,12 @@ impl Backend for MockBackend {
         let id = id.to_owned();
         tokio::spawn(async move {
             let path_str = match cached {
+                // `TETHER_MOCK_FETCH_FAIL=<n>`: about one original in n
+                // never arrives (failed downloads in the Photos tab).
+                _ if mock_fetch_fails(&id) => {
+                    tokio::time::sleep(Duration::from_millis(300)).await;
+                    String::new()
+                }
                 Some(p) => p,
                 None => {
                     tokio::time::sleep(Duration::from_millis(900)).await;
@@ -2467,6 +2567,15 @@ impl Backend for MockBackend {
                     }
                 }
             };
+            if path_str.is_empty() {
+                me.emit(BackendEvent::MediaFetchFailed {
+                    device_id: PHONE_ID.into(),
+                    request_id: rid.clone(),
+                    id: id.clone(),
+                    error: "the phone could not read the file".into(),
+                })
+                .await;
+            }
             me.emit(BackendEvent::MediaFetched {
                 device_id: PHONE_ID.into(),
                 request_id: rid,
@@ -2523,6 +2632,27 @@ impl Backend for MockBackend {
             .await;
         });
         Ok(request_id)
+    }
+
+    async fn save_media(
+        &self,
+        device_id: &str,
+        items: &[super::SaveMediaItem],
+        folder: &str,
+    ) -> Result<String> {
+        self.state.lock().await.require_phone(device_id)?;
+        let me = self.clone();
+        let device = device_id.to_owned();
+        let fetch: super::save_media::FetchStarter = Arc::new(move |id: String| {
+            let (me, device) = (me.clone(), device.clone());
+            Box::pin(async move { me.fetch_media(&device, &id).await })
+        });
+        self.saver.start(device_id, items, folder, fetch)
+    }
+
+    async fn cancel_save_media(&self, _device_id: &str, job_id: &str) -> Result<()> {
+        self.saver.cancel(job_id);
+        Ok(())
     }
 
     async fn get_albums(&self, device_id: &str) -> Result<Vec<String>> {
@@ -2610,6 +2740,17 @@ impl Backend for MockBackend {
             st.require_phone(device_id)?;
             if !st.phone().is_some_and(|d| d.connected) {
                 return Err(BackendError::Daemon("the phone is not connected".into()));
+            }
+            // The phone's own answers about the SIM of a call.
+            if sub_id < 0 {
+                if st.no_default_call_sim {
+                    return Err(BackendError::Daemon("choose_sim".into()));
+                }
+            } else if !st
+                .phone()
+                .is_some_and(|d| d.sims.iter().any(|s| s.sub_id == sub_id))
+            {
+                return Err(BackendError::Daemon("unknown_sim".into()));
             }
             let request_id = st.next_id("dial");
             // "fail" in the number simulates the phone refusing (e.g. no signal).

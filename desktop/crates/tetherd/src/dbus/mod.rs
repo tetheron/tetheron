@@ -10,6 +10,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use tether_core::{Core, Device, Event};
+use tether_i18n::gettext_f;
 use tracing::{debug, info, warn};
 use zbus::zvariant::OwnedObjectPath;
 use zbus::Connection;
@@ -17,6 +18,7 @@ use zbus::Connection;
 use crate::battery::LowBatteryWatcher;
 use crate::config::ConfigStore;
 use crate::features::Features;
+use crate::file_manager::{FileManagerEntries, Phone};
 use crate::notify::NotificationMirror;
 use daemon::{DaemonIface, DaemonIfaceSignals};
 use device::{DeviceIface, DeviceIfaceSignals};
@@ -75,6 +77,8 @@ pub const DAEMON_PATH: &str = "/org/tether/Daemon";
 
 /// Object path of a device.
 pub fn device_path(id: &str) -> OwnedObjectPath {
+    // The fallback is a constant that is a valid path.
+    #[allow(clippy::expect_used)]
     OwnedObjectPath::try_from(format!("/org/tether/Devices/{id}")).unwrap_or_else(|_| {
         OwnedObjectPath::try_from("/org/tether/Devices/invalid").expect("static path is valid")
     })
@@ -106,6 +110,18 @@ impl Registry {
     }
 }
 
+/// The paired phones, for the entries in the file manager's menu.
+pub fn paired_phones(core: &Core) -> Vec<Phone> {
+    core.devices()
+        .into_iter()
+        .filter(|d| d.paired)
+        .map(|d| Phone {
+            id: d.id,
+            name: d.name,
+        })
+        .collect()
+}
+
 /// Packages seen per device (for `GetAppNotificationSettings`).
 pub type KnownPackages = Arc<Mutex<HashMap<String, BTreeSet<String>>>>;
 
@@ -118,6 +134,7 @@ pub struct Bridge {
     packages: KnownPackages,
     mirror: Option<Arc<NotificationMirror>>,
     features: Arc<Features>,
+    file_manager: Option<Arc<FileManagerEntries>>,
     battery: LowBatteryWatcher,
     snapshots: HashMap<String, Device>,
 }
@@ -141,9 +158,17 @@ impl Bridge {
             packages,
             mirror,
             features,
+            file_manager: None,
             battery: LowBatteryWatcher::default(),
             snapshots: HashMap::new(),
         }
+    }
+
+    /// Keep these entries of the file manager's menu in line with the
+    /// paired phones.
+    pub fn with_file_manager(mut self, entries: Arc<FileManagerEntries>) -> Self {
+        self.file_manager = Some(entries);
+        self
     }
 
     /// Whether a mirrored phone notification from `package` should be skipped
@@ -158,18 +183,43 @@ impl Bridge {
             && self.core.peer_has_capability(device_id, "messages")
     }
 
+    /// Bring the entries in the file manager's menu in line with the paired
+    /// phones and the `file_manager_entries` option. Cheap while nothing
+    /// changed.
+    fn sync_file_manager(&self) {
+        if let Some(entries) = &self.file_manager {
+            entries.sync(
+                self.config.get().file_manager_entries,
+                &paired_phones(&self.core),
+                false,
+            );
+        }
+    }
+
     /// Register existing devices, then forward events until the core stops.
     pub async fn run(mut self) {
         let mut rx = self.core.subscribe();
         for d in self.core.devices() {
             self.add_device(&d.id).await;
         }
+        self.sync_file_manager();
         loop {
             match rx.recv().await {
                 Ok(ev) => {
                     let what = short_debug(&ev);
                     let started = std::time::Instant::now();
+                    // Paired, unpaired, renamed.
+                    let about_devices = matches!(
+                        ev,
+                        Event::DeviceAdded(_)
+                            | Event::DeviceRemoved(_)
+                            | Event::DeviceChanged(_)
+                            | Event::PairingFinished { .. }
+                    );
                     self.handle(ev).await;
+                    if about_devices {
+                        self.sync_file_manager();
+                    }
                     let took = started.elapsed();
                     if took > std::time::Duration::from_secs(2) {
                         warn!("event handler took {} ms: {what}", took.as_millis());
@@ -184,6 +234,7 @@ impl Bridge {
                             self.device_changed(&d.id).await;
                         }
                     }
+                    self.sync_file_manager();
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
             }
@@ -201,14 +252,16 @@ impl Bridge {
                 initiated_by_us,
             } => {
                 // Desktop notification so the user notices a phone-initiated request
-                // even without the GTK window open.
-                if !initiated_by_us {
+                // even without the GTK window open. Only once there is a code to
+                // compare: the responder has none before the peer revealed its
+                // nonce (ADR-0020), and a request alone must not pop up.
+                if !initiated_by_us && !sas.trim().is_empty() {
                     if let Some(m) = &self.mirror {
                         let name = self
                             .core
                             .device(&device_id)
                             .map(|d| d.name)
-                            .unwrap_or_else(|| device_id[..8].to_string());
+                            .unwrap_or_else(|| short_id(&device_id).to_string());
                         m.post_pair_request(&device_id, &name, &sas).await;
                     }
                 }
@@ -286,7 +339,8 @@ impl Bridge {
                     {
                         debug!("mirror of {package} call notification suppressed: calls feature posts its own");
                     } else if let Some(m) = &self.mirror {
-                        m.post(&device_id, &notification).await;
+                        m.post(&device_id, &notification, cfg.group_notifications_by_app)
+                            .await;
                     }
                 }
             }
@@ -302,7 +356,7 @@ impl Bridge {
                     }
                 }
                 if let Some(m) = &self.mirror {
-                    m.close(&device_id, &key).await;
+                    m.phone_removed(&device_id, &key).await;
                 }
             }
             Event::NotificationActionRequested { .. }
@@ -311,7 +365,10 @@ impl Bridge {
             Event::PeerDisconnected {
                 device_id, reason, ..
             } => {
-                info!("{} disconnected on purpose ({reason})", &device_id[..8]);
+                info!(
+                    "{} disconnected on purpose ({reason})",
+                    short_id(&device_id)
+                );
                 self.device_changed(&device_id).await;
             }
             Event::PeerRequest { .. } | Event::StreamOffered { .. } => {}
@@ -339,6 +396,11 @@ impl Bridge {
                 self.registry.insert(id);
                 self.snapshots.insert(id.to_string(), dev.clone());
                 info!("exported {}", path.as_str());
+                if dev.connected && dev.paired {
+                    if let Some(m) = &self.mirror {
+                        m.session_started(id);
+                    }
+                }
                 self.features.on_device_changed(None, &dev).await;
                 if let Ok(d) = self
                     .conn
@@ -461,17 +523,28 @@ impl Bridge {
         if let Some(level) = self.battery.check(&cur) {
             info!("{} battery low: {level}%", cur.name);
             if let Some(m) = &self.mirror {
-                m.simple(
-                    "battery-caution",
-                    &format!("{} battery low", cur.name),
-                    &format!("{level}% remaining"),
-                )
-                .await;
+                // Translators: {device} is the name of a phone; title of a notification.
+                let summary = gettext_f("{device} battery low", &[("device", &cur.name)]);
+                // Translators: {percent} is the charge of the phone's battery, a number from 0 to 100.
+                let body = gettext_f("{percent}% remaining", &[("percent", &level)]);
+                m.simple("battery-caution", &summary, &body).await;
+            }
+        }
+        if cur.connected && cur.paired && !(prev.connected && prev.paired) {
+            // The phone's notification snapshot follows.
+            if let Some(m) = &self.mirror {
+                m.session_started(id);
             }
         }
         self.features.on_device_changed(Some(&prev), &cur).await;
         self.snapshots.insert(id.to_string(), cur);
     }
+}
+
+/// Start of a device id or blob hash for logs. Both are 64 hex characters
+/// when valid; anything that cannot be cut after 8 bytes is returned whole.
+pub fn short_id(id: &str) -> &str {
+    id.get(..8).unwrap_or(id)
 }
 
 /// The first ~80 characters of `v`'s `Debug` output (formatting stops early).

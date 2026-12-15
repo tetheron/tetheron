@@ -17,15 +17,19 @@ use tracing::{debug, trace, warn};
 
 use crate::device::DeviceKind;
 use crate::error::{Error, Result};
-use crate::framing::{envelope, read_frame, write_frame, SeqCounter};
+use crate::framing::{
+    envelope, read_frame_limited, write_frame, SeqCounter, MAX_FRAME_LEN, MAX_UNTRUSTED_FRAME_LEN,
+};
 use crate::pairing::is_device_id;
+use crate::pairing::short_id;
 use crate::tls::peer_fingerprint;
 
 /// Send a `Ping` after this much outbound silence.
 pub const PING_INTERVAL: Duration = Duration::from_secs(15);
 /// Drop the connection after this much inbound silence.
 pub const IDLE_TIMEOUT: Duration = Duration::from_secs(45);
-/// The peer must send `Hello` within this time after the TLS handshake.
+/// The peer must send its first frame (`Hello` or `StreamOpen`) within this
+/// time after the TLS handshake.
 pub const HELLO_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Who dialled.
@@ -108,6 +112,16 @@ impl SessionHandle {
     pub fn set_paired(&self, paired: bool) {
         self.paired.store(paired, Ordering::SeqCst);
     }
+    /// Largest frame accepted from the peer right now: 64 KiB until it is
+    /// trusted, 4 MiB afterwards. Read per frame, so the limit rises on this
+    /// session the moment pairing completes.
+    pub fn frame_limit(&self) -> u32 {
+        if self.is_paired() {
+            MAX_FRAME_LEN
+        } else {
+            MAX_UNTRUSTED_FRAME_LEN
+        }
+    }
 }
 
 /// Frames an unpaired session may carry.
@@ -119,6 +133,7 @@ pub fn is_allowed_unpaired(msg: &Msg) -> bool {
             | Msg::Pong(_)
             | Msg::PairRequest(_)
             | Msg::PairResponse(_)
+            | Msg::PairReveal(_)
             | Msg::PairConfirm(_)
             | Msg::PairReject(_)
             | Msg::Unpair(_)
@@ -161,17 +176,30 @@ pub(crate) enum Inbound {
     Stream(Box<InboundStream>),
 }
 
-/// We dialled: fingerprint the peer, send our `Hello`, read and validate theirs.
+/// Frame limit for a peer whose certificate is or is not in the trust store.
+pub(crate) fn frame_limit_for(trusted: bool) -> u32 {
+    if trusted {
+        MAX_FRAME_LEN
+    } else {
+        MAX_UNTRUSTED_FRAME_LEN
+    }
+}
+
+/// We dialled: fingerprint the peer, send our `Hello`, read and validate
+/// theirs. `is_trusted` tells whether a fingerprint is in the trust store; it
+/// decides the size limit of the first frame.
 pub(crate) async fn handshake_outbound(
     mut stream: TlsStream<TcpStream>,
     our_hello: Hello,
     remote: SocketAddr,
     session_id: u64,
+    is_trusted: impl FnOnce(&str) -> bool,
 ) -> Result<Established> {
     let (fp, cert) = peer_fingerprint(stream.get_ref().1)?;
+    let limit = frame_limit_for(is_trusted(&fp));
     let mut seq = SeqCounter::new();
     write_frame(&mut stream, &envelope(seq.advance(), Msg::Hello(our_hello))).await?;
-    let env = tokio::time::timeout(HELLO_TIMEOUT, read_frame(&mut stream))
+    let env = tokio::time::timeout(HELLO_TIMEOUT, read_frame_limited(&mut stream, || limit))
         .await
         .map_err(|_| Error::HandshakeTimeout)??;
     let hello = match env.msg {
@@ -197,17 +225,23 @@ pub(crate) async fn handshake_outbound(
 
 /// The peer dialled: read its first frame before answering. A `Hello` starts a
 /// session (we reply with ours); a `StreamOpen` is a secondary stream and gets
-/// no `Hello` back.
+/// no `Hello` back. `fp` and `cert` come from [`peer_fingerprint`];
+/// `first_frame_limit` is 64 KiB unless the certificate is trusted.
 pub(crate) async fn accept_inbound(
     mut stream: TlsStream<TcpStream>,
     our_hello: Hello,
     remote: SocketAddr,
     session_id: u64,
+    fp: String,
+    cert: Vec<u8>,
+    first_frame_limit: u32,
 ) -> Result<Inbound> {
-    let (fp, cert) = peer_fingerprint(stream.get_ref().1)?;
-    let env = tokio::time::timeout(HELLO_TIMEOUT, read_frame(&mut stream))
-        .await
-        .map_err(|_| Error::HandshakeTimeout)??;
+    let env = tokio::time::timeout(
+        HELLO_TIMEOUT,
+        read_frame_limited(&mut stream, || first_frame_limit),
+    )
+    .await
+    .map_err(|_| Error::HandshakeTimeout)??;
     match env.msg {
         Some(Msg::Hello(hello)) => {
             let mut seq = SeqCounter::new();
@@ -261,10 +295,12 @@ fn finish_handshake(
             hello.device_id, fp
         )));
     }
-    let name = if hello.name.trim().is_empty() {
-        fp[..8].to_string()
+    // The name is the peer's own text and is shown before it is trusted.
+    let name = crate::limits::sanitize_name(&hello.name);
+    let name = if name.is_empty() {
+        short_id(&fp).to_string()
     } else {
-        hello.name.clone()
+        name
     };
     let peer = PeerInfo {
         device_id: fp,
@@ -345,7 +381,10 @@ pub(crate) async fn drive<H: FrameHandler>(est: Established, handler: H) {
     loop {
         tokio::select! {
             _ = cancel.cancelled() => break,
-            res = tokio::time::timeout(IDLE_TIMEOUT, read_frame(&mut reader)) => {
+            res = tokio::time::timeout(
+                IDLE_TIMEOUT,
+                read_frame_limited(&mut reader, || handle.frame_limit()),
+            ) => {
                 match res {
                     Err(_) => {
                         debug!(session = handle.id, peer = %handle.peer.name, "idle timeout, dropping connection");
@@ -360,8 +399,9 @@ pub(crate) async fn drive<H: FrameHandler>(est: Established, handler: H) {
                         break;
                     }
                     Ok(Ok(env)) => {
-                        if last_seq != 0 && env.seq != last_seq + 1 {
-                            debug!(session = handle.id, "seq gap: expected {} got {}", last_seq + 1, env.seq);
+                        let expected = last_seq.wrapping_add(1);
+                        if last_seq != 0 && env.seq != expected {
+                            debug!(session = handle.id, "seq gap: expected {expected} got {}", env.seq);
                         }
                         last_seq = env.seq;
                         match env.msg {
@@ -391,6 +431,7 @@ pub fn msg_name(msg: Option<&Msg>) -> &'static str {
         Some(Msg::Disconnect(_)) => "Disconnect",
         Some(Msg::PairRequest(_)) => "PairRequest",
         Some(Msg::PairResponse(_)) => "PairResponse",
+        Some(Msg::PairReveal(_)) => "PairReveal",
         Some(Msg::PairConfirm(_)) => "PairConfirm",
         Some(Msg::PairReject(_)) => "PairReject",
         Some(Msg::Unpair(_)) => "Unpair",
@@ -461,6 +502,7 @@ pub fn required_capability(msg: &Msg) -> Option<&'static str> {
         | Msg::Pong(_)
         | Msg::PairRequest(_)
         | Msg::PairResponse(_)
+        | Msg::PairReveal(_)
         | Msg::PairConfirm(_)
         | Msg::PairReject(_)
         | Msg::Unpair(_)

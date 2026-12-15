@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+    Languages the app is offered in (Android settings > Apps > Tetheron > Language).
+    List a language here only when its values-<lang>/strings.xml is complete; TranslationsTest
+    enforces this. Languages that are not listed are left out of the APK (app/build.gradle.kts).
+    See docs/contributing/translating.md.
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+</locale-config>

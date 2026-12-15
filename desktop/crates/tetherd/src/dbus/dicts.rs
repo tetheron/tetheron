@@ -19,8 +19,9 @@ pub fn put<'a>(map: &mut Dict, key: &str, value: impl Into<Value<'a>>) {
     }
 }
 
-/// Conversation dict.
-pub fn conversation_dict(t: &ThreadRow, display_name: &str, photo_path: &str) -> Dict {
+/// Conversation dict; `sub_id` is the SIM a reply goes out on by default
+/// (-1 = the phone's default).
+pub fn conversation_dict(t: &ThreadRow, display_name: &str, photo_path: &str, sub_id: i32) -> Dict {
     let mut m = Dict::new();
     put(&mut m, "thread_id", t.thread_id.clone());
     put(&mut m, "addresses", t.addresses.clone());
@@ -31,6 +32,7 @@ pub fn conversation_dict(t: &ThreadRow, display_name: &str, photo_path: &str) ->
     put(&mut m, "message_count", t.message_count);
     put(&mut m, "archived", t.archived);
     put(&mut m, "photo_path", photo_path.to_string());
+    put(&mut m, "sub_id", sub_id);
     m
 }
 

@@ -7,6 +7,7 @@ use gtk::glib;
 
 use crate::application::TetherApplication;
 use crate::backend::OfferedFile;
+use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::models::DeviceObject;
 use crate::util;
 
@@ -16,10 +17,14 @@ impl FileOfferDialog {
     /// Build the alert dialog; call `.present(Some(&window))` on the result.
     pub fn build(dev: &DeviceObject, transfer_id: &str, files: &[OfferedFile]) -> adw::AlertDialog {
         let total: u64 = files.iter().map(|f| f.size).sum();
-        let heading = match files.len() {
-            1 => format!("{} wants to send a file", dev.name()),
-            n => format!("{} wants to send {n} files", dev.name()),
-        };
+        let n = files.len() as u64;
+        // Translators: {device} is the name of a phone, {n} the number of files.
+        let heading = ngettext_f(
+            "{device} wants to send a file",
+            "{device} wants to send {n} files",
+            n,
+            &[("device", &dev.name()), ("n", &n)],
+        );
         let download_dir = TetherApplication::default()
             .daemon_info()
             .map(|i| i.download_dir)
@@ -27,10 +32,14 @@ impl FileOfferDialog {
             .unwrap_or_else(|| "~/Downloads/Tether".to_owned());
         let dialog = adw::AlertDialog::builder()
             .heading(heading)
-            .body(format!(
-                "{} in total. Accepted files are saved to {}.",
-                util::format_size(total),
-                download_dir
+            // Translators: {size} is a file size such as "3.4 MB", {folder} a
+            // folder path.
+            .body(gettext_f(
+                "{size} in total. Accepted files are saved to {folder}.",
+                &[
+                    ("size", &util::format_size(total)),
+                    ("folder", &download_dir),
+                ],
             ))
             .close_response("decline")
             .default_response("accept")
@@ -49,15 +58,22 @@ impl FileOfferDialog {
             list.append(&row);
         }
         if files.len() > 6 {
+            let more = (files.len() - 6) as u64;
+            // Translators: last row of a list of files; {n} files are not listed.
             let row = adw::ActionRow::builder()
-                .title(format!("and {} more", files.len() - 6))
+                .title(ngettext_f(
+                    "and {n} more",
+                    "and {n} more",
+                    more,
+                    &[("n", &more)],
+                ))
                 .build();
             row.add_css_class("dim-label");
             list.append(&row);
         }
         dialog.set_extra_child(Some(&list));
-        dialog.add_response("decline", "Decline");
-        dialog.add_response("accept", "Accept");
+        dialog.add_response("decline", &gettext("Decline"));
+        dialog.add_response("accept", &gettext("Accept"));
         dialog.set_response_appearance("accept", adw::ResponseAppearance::Suggested);
 
         let device_id = dev.id();
@@ -73,9 +89,12 @@ impl FileOfferDialog {
                     .accept_file_offer(&device_id, &transfer_id, accept)
                     .await
                 {
-                    app.toast(&format!("Could not answer the file offer: {e}"));
+                    app.toast(&gettext_f(
+                        "Could not answer the file offer: {error}",
+                        &[("error", &e)],
+                    ));
                 } else if accept {
-                    app.toast("Receiving files…");
+                    app.toast(&gettext("Receiving files…"));
                 }
             });
         });

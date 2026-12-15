@@ -44,6 +44,9 @@ class DiscoveryRepository(scope: CoroutineScope) {
         source: DiscoverySource,
     ) {
         if (id.isEmpty() && addresses.isEmpty()) return
+        // Beacons and mDNS records come from anyone on the network.
+        @Suppress("NAME_SHADOWING")
+        val name = org.tether.android.transport.Protocol.cleanName(name)
         val now = System.currentTimeMillis()
         _desktops.update { map ->
             val key = if (id.isNotEmpty()) id else "manual:${addresses.first()}"

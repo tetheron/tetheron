@@ -31,8 +31,16 @@ without any account or cloud service.
 - **Pairing** is the only moment a human is in the loop: either a six-digit short
   authentication string derived from both identities and both fresh nonces,
   confirmed on both screens, or a QR code carrying a single-use secret proven by
-  HMAC. A LAN attacker who intercepts first contact must make both SAS values
-  match (probability 10^-6 per attempt) or possess the QR secret.
+  HMAC. In code pairing the initiator commits to its nonce before the other
+  nonce is sent and reveals it afterwards (ADR-0020), so a LAN attacker who
+  intercepts first contact has one guess at making both codes match
+  (probability 10^-6 per attempt), or must possess the QR secret. Versions
+  before 0.6.0 sent both nonces without a commitment; there an attacker in
+  the middle could search for a matching code. Update both devices, or pair
+  with the QR code, which was not affected.
+- **Before pairing** a peer gets little: a few connections per address, frames
+  of at most 64 KiB, one pairing prompt at a time, and a growing wait after a
+  rejected request (`docs/reference/protocol.md`, "Limits before pairing").
 - **No cloud, no telemetry.** Nothing leaves the LAN unless the user adds a
   manual address or, in a future milestone, configures a relay; a relay forwards
   opaque TLS bytes and cannot read content.

@@ -12,6 +12,7 @@ use tracing::debug;
 use super::{Core, Inner};
 use crate::device::{Event, PeerRequest};
 use crate::error::Result;
+use crate::pairing::short_id;
 use crate::session::{msg_name, required_capability, SessionHandle};
 
 /// Highest `CallLogRequest.limit` the phone honours (docs/reference/protocol.md).
@@ -33,7 +34,7 @@ impl Inner {
                 debug!(
                     "{} from {} ignored: capability {cap} not shared",
                     msg_name(Some(&msg)),
-                    &s.peer.device_id[..8]
+                    short_id(&s.peer.device_id)
                 );
                 return;
             }

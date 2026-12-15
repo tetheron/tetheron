@@ -21,6 +21,12 @@ the id from `tether-cli devices` works.
 
 ![The Overview tab with the status header, connection buttons, the media card and the Calls and Phone screen groups](../images/desktop/overview.png)
 
+The list is grouped by app. An app with several notifications has a header
+with the app's name and the number of notifications, and shows the newest
+one below it. Click the header to show them all, and again to fold them.
+**Dismiss All** in the header removes all of that app's notifications on the
+phone. The newest app is at the top.
+
 Each row has:
 
 - one button for every action the phone app offers, for example "Mark as
@@ -85,6 +91,12 @@ desktop** under **Notifications**, or run:
 tether-cli config desktop-notifications false
 ```
 
+The desktop shows one pop-up for each phone app: a new notification replaces
+the earlier pop-up of the same app, and dismissing the pop-up dismisses all
+of that app's notifications on the phone. To get one pop-up for every notification,
+switch off **Group pop-ups by app** under **Notifications** in
+**Preferences**.
+
 The main screen of the Tetheron app on the phone has **Sync notifications**,
 which switches notifications off for every paired desktop, and an **Apps**
 list that excludes single apps. **Include ongoing notifications** in the
@@ -140,8 +152,10 @@ MMS)**) or drop files onto the message box. The message goes out as an MMS.
 Sending MMS has not been confirmed on a carrier network yet. If an MMS fails,
 send it from the phone.
 
-On a phone with two SIMs, a SIM selector (tooltip **SIM used for sending**)
-appears next to the send button.
+On a phone with two SIMs, a SIM selector (tooltip **The SIM that sends the
+message**) appears next to the send button. It starts on the SIM that the
+conversation already uses. In a new conversation it starts on the SIM you last
+chose, or on **Phone's default** if you never chose one.
 
 A message that fails shows **Not sent** and a **Retry** button.
 

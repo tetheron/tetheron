@@ -1,0 +1,28 @@
+# Weekly update pull requests. Minor and patch updates of one ecosystem come
+# in one pull request; major updates come one by one.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /desktop
+    schedule:
+      interval: weekly
+    groups:
+      cargo-minor-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly
+    groups:
+      gradle-minor-patch:
+        update-types: [minor, patch]
+
+  # Also keeps the commit hashes of the pinned third-party actions current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

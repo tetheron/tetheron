@@ -9,6 +9,7 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 
 use crate::application::TetherApplication;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::{DeviceObject, NotificationObject};
 
 mod imp {
@@ -48,7 +49,11 @@ glib::wrapper! {
 impl AppSettingsDialog {
     pub fn new(device: &DeviceObject) -> Self {
         let dialog: Self = glib::Object::builder()
-            .property("title", format!("Notifications from {}", device.name()))
+            .property(
+                "title",
+                // Translators: {device} is the name of a phone; dialog title.
+                gettext_f("Notifications from {device}", &[("device", &device.name())]),
+            )
             .property("content-width", 480)
             .property("content-height", 560)
             .build();
@@ -65,18 +70,18 @@ impl AppSettingsDialog {
         let imp = self.imp();
         let header = adw::HeaderBar::new();
         let page = adw::PreferencesPage::new();
-        imp.group.set_title("Apps");
-        imp.group.set_description(Some(
+        imp.group.set_title(&gettext("Apps"));
+        imp.group.set_description(Some(&gettext(
             "Apps that are switched off are filtered on the phone and never reach this computer.",
-        ));
+        )));
         page.add(&imp.group);
 
         imp.status
             .set_icon_name(Some("preferences-system-notifications-symbolic"));
-        imp.status.set_title("No apps yet");
-        imp.status.set_description(Some(
+        imp.status.set_title(&gettext("No apps yet"));
+        imp.status.set_description(Some(&gettext(
             "Apps appear here once the phone has sent a notification from them.",
-        ));
+        )));
         imp.status.add_css_class("compact");
 
         let spinner = gtk::Spinner::builder()
@@ -113,7 +118,10 @@ impl AppSettingsDialog {
                 match backend.get_app_notification_settings(&dev.id()).await {
                     Ok(s) => s,
                     Err(e) => {
-                        app.toast(&format!("Could not load app settings: {e}"));
+                        app.toast(&gettext_f(
+                            "Could not load app settings: {error}",
+                            &[("error", &e)],
+                        ));
                         BTreeMap::new()
                     }
                 };
@@ -173,7 +181,11 @@ impl AppSettingsDialog {
                         .set_app_notifications_enabled(&device_id, &pkg, enabled)
                         .await
                     {
-                        app.toast(&format!("Could not update {pkg}: {e}"));
+                        // Translators: {app} is the package name of a phone app.
+                        app.toast(&gettext_f(
+                            "Could not update {app}: {error}",
+                            &[("app", &pkg), ("error", &e)],
+                        ));
                         // Revert without re-triggering.
                         row.set_sensitive(false);
                         row.set_active(!enabled);

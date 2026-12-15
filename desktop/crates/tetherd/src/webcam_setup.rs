@@ -9,6 +9,8 @@
 
 use std::path::{Path, PathBuf};
 
+use tether_i18n::{gettext, gettext_f};
+
 use crate::webcam::CARD_LABEL;
 
 /// The packaged set-up script (polkit action `org.tether.webcam-setup`).
@@ -18,7 +20,9 @@ pub const SCRIPT_ENV: &str = "TETHER_WEBCAM_SETUP";
 /// Actions the script knows.
 pub const ACTIONS: [&str; 3] = ["load", "persist", "remove"];
 /// Shown when the module is missing (the apps show the install command).
-pub const INSTALL_HINT: &str = "The virtual camera driver (v4l2loopback) is not installed";
+pub fn install_hint() -> String {
+    gettext("The virtual camera driver (v4l2loopback) is not installed")
+}
 
 const SECURE_BOOT_VAR: &str =
     "sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c";
@@ -204,18 +208,29 @@ pub fn detect(
         let detail = if !last_error.is_empty() {
             last_error.to_string()
         } else if !configured.is_empty() {
-            format!("webcam_device {configured:?} is not a v4l2loopback device")
+            let value = format!("{configured:?}");
+            // Translators: webcam_device is a key of the configuration file, {value} what it is set to.
+            gettext_f(
+                "webcam_device {value} is not a v4l2loopback device",
+                &[("value", &value)],
+            )
         } else if devices.is_empty() {
-            format!("v4l2loopback is loaded without a device named \"{CARD_LABEL}\"")
+            // Translators: v4l2loopback is the kernel module of the virtual camera, {name} the name its device should have.
+            gettext_f(
+                "v4l2loopback is loaded without a device named \"{name}\"",
+                &[("name", &CARD_LABEL)],
+            )
         } else {
-            format!(
-                "v4l2loopback is loaded without a device named \"{CARD_LABEL}\" (it has {}); \
+            let devices = devices
+                .iter()
+                .map(|(nr, name)| format!("/dev/video{nr} \"{name}\""))
+                .collect::<Vec<_>>()
+                .join(", ");
+            // Translators: {name} is the name the device should have, {devices} a list of the devices that exist; webcam_device is a key of the configuration file.
+            gettext_f(
+                "v4l2loopback is loaded without a device named \"{name}\" (it has {devices}); \
                  set webcam_device to use one of them",
-                devices
-                    .iter()
-                    .map(|(nr, name)| format!("/dev/video{nr} \"{name}\""))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                &[("name", &CARD_LABEL), ("devices", &devices)],
             )
         };
         return status("no_device", detail, String::new());
@@ -224,20 +239,23 @@ pub fn detect(
         let detail = if !last_error.is_empty() {
             last_error.to_string()
         } else if probe.secure_boot() == Some(true) {
-            "The virtual camera driver is installed but not loaded. Secure Boot is on: \
-             loading works only if the module was signed with an enrolled key"
-                .to_string()
+            gettext(
+                "The virtual camera driver is installed but not loaded. Secure Boot is on: \
+                 loading works only if the module was signed with an enrolled key",
+            )
         } else {
-            "The virtual camera driver is installed but not loaded".to_string()
+            gettext("The virtual camera driver is installed but not loaded")
         };
         return status("not_loaded", detail, String::new());
     }
     let detail = match (probe.module_source_present(), probe.kernel_release()) {
-        (true, Some(release)) => format!(
+        // Translators: {release} is the version of the running kernel; keep the command as it is.
+        (true, Some(release)) => gettext_f(
             "v4l2loopback is installed but was not built for the running kernel {release} \
-             (try: sudo dkms autoinstall)"
+             (try: sudo dkms autoinstall)",
+            &[("release", &release)],
         ),
-        _ => INSTALL_HINT.to_string(),
+        _ => install_hint(),
     };
     status("not_installed", detail, String::new())
 }
@@ -246,16 +264,22 @@ pub fn detect(
 pub fn explain(line: &str) -> String {
     let line = line.trim().trim_start_matches("error:").trim();
     if line.contains("Key was rejected by service") {
-        return "Secure Boot rejected the virtual camera driver: its signing key is not \
-                enrolled. Enrol the machine owner key (sudo mokutil --import \
-                /var/lib/shim-signed/mok/MOK.der, then reboot and confirm) and try again"
-            .to_string();
+        // Translators: keep the command as it is.
+        return gettext(
+            "Secure Boot rejected the virtual camera driver: its signing key is not \
+             enrolled. Enrol the machine owner key (sudo mokutil --import \
+             /var/lib/shim-signed/mok/MOK.der, then reboot and confirm) and try again",
+        );
     }
     if line.contains("Operation not permitted") || line.contains("Lockdown") {
-        return format!("The kernel refused to load the virtual camera driver ({line})");
+        // Translators: {error} is the kernel's message.
+        return gettext_f(
+            "The kernel refused to load the virtual camera driver ({error})",
+            &[("error", &line)],
+        );
     }
     if line.is_empty() {
-        return "The set-up script failed".to_string();
+        return gettext("The set-up script failed");
     }
     line.to_string()
 }
@@ -317,9 +341,19 @@ pub async fn run_setup(launcher: &[String], script: &Path, action: &str) -> Resu
         return Err(format!("unknown action {action:?}"));
     }
     if !script.is_file() {
-        return Err(format!(
-            "The set-up script {} is not installed",
-            script.display()
+        // The AppImage cannot install the root-owned helper by itself.
+        if let Some(appimage) = std::env::var_os("APPIMAGE").filter(|v| !v.is_empty()) {
+            let path = Path::new(&appimage).display();
+            // Translators: {path} is the path of the AppImage file; keep the command as it is.
+            return Err(gettext_f(
+                "The webcam set-up is not installed. Run this once in a terminal: sudo {path} --install-system",
+                &[("path", &path)],
+            ));
+        }
+        let path = script.display();
+        return Err(gettext_f(
+            "The set-up script {path} is not installed. It comes with the Tetheron package, version 0.5.0 or newer; install or update the package and try again.",
+            &[("path", &path)],
         ));
     }
     let out = tokio::process::Command::new(program)
@@ -331,7 +365,10 @@ pub async fn run_setup(launcher: &[String], script: &Path, action: &str) -> Resu
         .output()
         .await
         .map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => format!("{program} is not installed"),
+            // Translators: {program} is the name of a command (pkexec, systemd-run).
+            std::io::ErrorKind::NotFound => {
+                gettext_f("{program} is not installed", &[("program", &program)])
+            }
             _ => format!("cannot run {program}: {e}"),
         })?;
     let text = format!(
@@ -352,7 +389,7 @@ pub async fn run_setup(launcher: &[String], script: &Path, action: &str) -> Resu
         // pkexec: 126 = the user dismissed the prompt, 127 = not authorised.
         Some(126) => Err("cancelled".to_string()),
         Some(127) if last.is_empty() || last.contains("Not authorized") => {
-            Err("Not authorised to set up the virtual camera".to_string())
+            Err(gettext("Not authorised to set up the virtual camera"))
         }
         _ => Err(explain(&last)),
     }
@@ -414,7 +451,7 @@ mod tests {
         // Nothing there.
         let s = detect(&probe, &OK, "", "");
         assert_eq!(s.state, "not_installed");
-        assert_eq!(s.detail, INSTALL_HINT);
+        assert_eq!(s.detail, install_hint());
         assert!(s.device.is_empty() && !s.persistent);
         assert_eq!(probe.secure_boot(), None);
 

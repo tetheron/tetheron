@@ -18,12 +18,17 @@ protects against.
 
 ## Pair by QR code
 
-The QR code carries the desktop's addresses and a single-use secret, so there
-is no code to compare and the devices need not discover each other first.
+This is the recommended way to pair. The QR code carries the desktop's
+addresses and a single-use secret, so there is no code to compare and the
+devices need not discover each other first. It also works when the two
+devices run different versions of Tetheron.
 
 1. On the desktop, open the app and click **Add device** (the **+** button in
    the sidebar), then **Show pairing QR…**. With no device in the list, the
-   **Show pairing QR…** button is in the middle of the window.
+   **Show pairing QR…** button is in the middle of the window. For a phone
+   that is already in the sidebar, **Pair with QR Code…** on its **Overview**
+   tab opens the same dialog. So does the **Show pairing QR** action of the
+   Tetheron launcher icon, and `tether --pairing-qr`.
 
    The **Pair by QR** dialog shows the code. It is valid for five minutes.
    **New code** creates a fresh one, and the previous one stops working.
@@ -47,8 +52,9 @@ click **New code** on the desktop and scan again.
 
 ## Pair by six-digit code
 
-Both devices show a six-digit code that is derived from their keys. You
-compare the two and confirm on both. Either device can start.
+Use the code when the phone cannot scan the QR code. Both devices show a
+six-digit code that is derived from their keys. You compare the two and
+confirm on both. Either device can start.
 
 1. Start the pairing on one device:
 
@@ -56,7 +62,8 @@ compare the two and confirm on both. Either device can start.
      tap **Pair** next to it.
    - On the desktop, open the app on the phone first, so that the desktop
      can see it. Select the phone in the sidebar, where its status is
-     **Available to pair**, and click **Pair** on the **Overview** tab.
+     **Available to pair**, and click **Pair with a Code** on the
+     **Overview** tab.
 
 2. Look at both screens. The phone shows the code under **Pair with** or
    **wants to pair**. The desktop shows it on the phone's **Overview** tab,
@@ -81,6 +88,19 @@ compare the two and confirm on both. Either device can start.
 When the phone app is in the background, a pairing request from the desktop
 arrives as a notification, **Pairing request from** and the desktop's name.
 Tap it to open the code.
+
+### If pairing does not finish
+
+The desktop says why in a **Pairing did not finish** dialog.
+
+| The dialog says | Do this |
+|---|---|
+| The phone runs a version of Tetheron from before a security fix for pairing with a code | Update Tetheron on the phone, or click **Show QR Code** and pair by QR code |
+| There were too many pairing attempts | Wait a moment, or start the pairing on the desktop. **Show QR Code** opens the QR dialog. |
+| Pairing timed out | Start again and confirm on both devices within 60 seconds |
+| The phone is busy with another pairing request | Close that request on the phone, then start again |
+| The connection was lost | Check that both devices are on the same network, then start again |
+| The two devices did not agree on the pairing data | Start again. If it happens again, do not pair on this network. |
 
 ## Pair from the command line
 

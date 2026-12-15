@@ -24,9 +24,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.tether.android.AppGraph
+import org.tether.android.R
 import org.tether.android.ui.theme.TetherTheme
 
 /** Full-screen "your PC is ringing this phone" screen with a Stop button. */
@@ -51,12 +53,12 @@ class RingActivity : ComponentActivity() {
                 ) {
                     Icon(Icons.Filled.NotificationsActive, contentDescription = null, modifier = Modifier.size(96.dp), tint = MaterialTheme.colorScheme.onErrorContainer)
                     Spacer(Modifier.height(24.dp))
-                    Text("Your PC is ringing this phone", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(stringResource(R.string.ring_title), style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onErrorContainer)
                     Spacer(Modifier.height(8.dp))
-                    Text("It stops by itself after a minute.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onErrorContainer)
+                    Text(stringResource(R.string.ring_auto_stop), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onErrorContainer)
                     Spacer(Modifier.height(48.dp))
                     Button(onClick = { AppGraph.ring.stop(); finish() }, modifier = Modifier.fillMaxWidth().height(64.dp)) {
-                        Text("Stop", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.action_stop), style = MaterialTheme.typography.titleLarge)
                     }
                 }
             }

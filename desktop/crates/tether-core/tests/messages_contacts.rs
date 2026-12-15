@@ -591,6 +591,7 @@ async fn frames_are_gated_on_peer_capabilities() {
     // A phone that only speaks M1 plus disconnect.
     let phone = start_core_with(tmp.path(), "Phone", DeviceKind::Phone, |c| {
         c.capabilities = [
+            "pair.commit",
             "battery",
             "deviceinfo",
             "notifications",

@@ -1,4 +1,5 @@
 [package]
+publish = false
 name = "tetherd"
 description = "Tetheron: your Android phone on your Linux desktop (daemon, app and command-line client)"
 version.workspace = true
@@ -9,6 +10,7 @@ license.workspace = true
 tether-core.workspace = true
 tether-proto.workspace = true
 tether-distro.workspace = true
+tether-i18n.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
 zbus.workspace = true
@@ -51,8 +53,9 @@ tempfile.workspace = true
 # Debian packaging (cargo-deb). ONE package `tether` is built from this crate and
 # carries all three binaries plus the systemd/D-Bus/ufw/desktop integration
 # files. Build: desktop/packaging/build-deb.sh  (= cargo build --release
-# --workspace && cargo deb -p tetherd --no-build). Paths are relative to this
-# crate directory except `target/release/`, which cargo-deb resolves itself.
+# --workspace && po/compile.sh && cargo deb -p tetherd --no-build). Paths are
+# relative to this crate directory except `target/release/`, which cargo-deb
+# resolves itself.
 # See desktop/packaging/README.md and docs/adr/0008-distribution.md.
 # ---------------------------------------------------------------------------
 [package.metadata.deb]
@@ -92,10 +95,16 @@ assets = [
     # webcam set-up (ADR-0019): run through pkexec, see the polkit action
     ["../../packaging/webcam/tether-webcam-setup", "usr/libexec/tether/", "755"],
     ["../../packaging/webcam/org.tether.webcam-setup.policy", "usr/share/polkit-1/actions/", "644"],
-    # desktop entry, icon and AppStream metainfo from the GTK crate
-    ["../tether-gtk/data/org.tether.Tether.desktop", "usr/share/applications/", "644"],
+    # desktop entry, icon and AppStream metainfo from the GTK crate. The two
+    # text files come from po/compile.sh, which merges the translations into
+    # them and writes to target/share (spelled `target/release/..` because
+    # cargo-deb finds the target directory only by the prefix `target/release/`).
+    ["target/release/../share/applications/org.tether.Tether.desktop", "usr/share/applications/", "644"],
     ["../tether-gtk/data/icons/hicolor/scalable/apps/org.tether.Tether.svg", "usr/share/icons/hicolor/scalable/apps/", "644"],
-    ["../tether-gtk/data/org.tether.Tether.metainfo.xml", "usr/share/metainfo/", "644"],
+    ["target/release/../share/metainfo/org.tether.Tether.metainfo.xml", "usr/share/metainfo/", "644"],
+    # translations (ADR-0021): one line for each language in po/LINGUAS, in
+    # the same order; po/check.sh compares the two lists. Example:
+    # ["target/release/../share/locale/ru/LC_MESSAGES/tether.mo", "usr/share/locale/ru/LC_MESSAGES/", "644"],
     # WirePlumber drop-ins for call audio (documented, never installed into a config dir)
     ["../../packaging/wireplumber/51-tether.lua", "usr/share/doc/tether/wireplumber/", "644"],
     ["../../packaging/wireplumber/51-tether.conf", "usr/share/doc/tether/wireplumber/", "644"],

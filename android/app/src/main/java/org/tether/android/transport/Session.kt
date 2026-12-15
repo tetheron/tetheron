@@ -15,6 +15,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.tether.android.core.TLog
 import org.tether.android.core.TrustedDesktop
+import org.tether.android.pairing.PairingLink
 import org.tether.proto.v1.Envelope
 import org.tether.proto.v1.Hello
 import org.tether.proto.v1.Ping
@@ -71,16 +72,21 @@ class Session(
      * connections (Hello) from secondary streams (StreamOpen). Consumed as the peer's Hello.
      */
     private val firstFrame: Envelope? = null,
-) {
+) : PairingLink {
     val peerFingerprint: String get() = connection.peerFingerprint
     val outbound: Boolean get() = connection.outbound
 
     private val _state = MutableStateFlow<SessionState>(SessionState.Handshaking)
     val state: StateFlow<SessionState> = _state.asStateFlow()
 
-    @Volatile var peer: PeerInfo? = null; private set
+    @Volatile override var peer: PeerInfo? = null; private set
     val isPaired: Boolean get() = _state.value is SessionState.Paired
     val trusted: TrustedDesktop? get() = (_state.value as? SessionState.Paired)?.trusted
+
+    override val remoteHost: String? get() = connection.remoteAddress?.address?.hostAddress
+    override val remoteEndpoint: String?
+        get() = connection.remoteAddress?.let { "${it.address?.hostAddress ?: it.hostString}:${it.port}" }
+    override val peerCertificateDer: ByteArray? get() = connection.peerCertificate?.encoded
 
     private val scope = CoroutineScope(parentScope.coroutineContext + SupervisorJob(parentScope.coroutineContext[Job]))
     private val closing = AtomicBoolean(false)
@@ -99,7 +105,7 @@ class Session(
             validateHello(hello)
             val info = PeerInfo(
                 deviceId = hello.device_id,
-                name = hello.name.ifBlank { hello.device_id.take(8) },
+                name = Protocol.cleanName(hello.name).ifBlank { hello.device_id.take(8) },
                 kind = hello.kind,
                 capabilities = hello.capabilities.toSet(),
                 appVersion = hello.app_version,
@@ -115,6 +121,7 @@ class Session(
                 reason = "superseded"
                 return
             }
+            if (trustedRecord != null) allowTrustedFrames()
             _state.value = if (trustedRecord != null) SessionState.Paired(info, trustedRecord) else SessionState.Unpaired(info)
             connection.setReadTimeout(Protocol.DEAD_AFTER_MS)
             scope.launch { keepalive() }
@@ -207,18 +214,26 @@ class Session(
     }
 
     /** Sends a frame; the builder receives the next seq. Throws [IOException] if the socket is gone. */
-    suspend fun send(build: (seq: Long) -> Envelope) {
+    override suspend fun send(build: (seq: Long) -> Envelope) {
         if (connection.isClosed) throw IOException("connection closed")
         connection.send(build)
     }
 
     /** Upgrades an unpaired session after a successful pairing. */
-    suspend fun markPaired(record: TrustedDesktop) {
+    override suspend fun markPaired(record: TrustedDesktop) {
         val info = peer ?: return
         if (_state.value is SessionState.Paired) return
+        allowTrustedFrames()
         _state.value = SessionState.Paired(info, record)
         handler.onPaired(this)
     }
+
+    /** The peer is trusted from here on: frames up to 4 MiB (docs/reference/protocol.md "Limits before pairing"). */
+    override fun allowTrustedFrames() {
+        connection.maxFrameBytes = Protocol.MAX_FRAME_TRUSTED
+    }
+
+    override fun closeLink(reason: String) = close(reason)
 
     /** Closes the connection; the run loop then reports [reason] to the handler. */
     fun close(reason: String = "closed by app", quietly: Boolean = false) {

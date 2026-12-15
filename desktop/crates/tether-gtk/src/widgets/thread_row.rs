@@ -7,6 +7,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::glib;
 
+use crate::i18n::gettext;
 use crate::models::ConversationObject;
 use crate::util;
 use crate::widgets::avatar;
@@ -140,7 +141,7 @@ impl ThreadRow {
         imp.title.set_text(&title);
         imp.snippet.set_text(&if c.snippet.is_empty() {
             if c.message_count == 0 {
-                "No messages yet".to_owned()
+                gettext("No messages yet")
             } else {
                 "…".to_owned()
             }

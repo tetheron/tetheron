@@ -4,10 +4,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use tether_i18n::{gettext, gettext_f};
 use tether_proto::v1::{self as pb};
 use tracing::{debug, info};
 
 use super::{device_props_changed, device_signal, lock, DeviceState, Features};
+use crate::dbus::short_id;
 
 /// Bus name of the GTK app (GApplication id).
 const GTK_APP_ID: &str = "org.tether.Tether";
@@ -97,6 +99,19 @@ pub fn dnd_filter_from_str(s: &str) -> Option<pb::DndFilter> {
         "none" | "total" => pb::DndFilter::None,
         _ => return None,
     })
+}
+
+/// A remembered SIM as the default for a new message or call: itself while
+/// the phone still has it (or has not told its SIMs yet), else -1, the
+/// phone's own default.
+pub fn usable_sim(remembered: Option<i32>, connectivity: &Option<pb::Connectivity>) -> i32 {
+    let Some(sub_id) = remembered.filter(|s| *s >= 0) else {
+        return -1;
+    };
+    match connectivity {
+        Some(c) if !c.sims.is_empty() && !c.sims.iter().any(|s| s.sub_id == sub_id) => -1,
+        _ => sub_id,
+    }
 }
 
 /// `(sub_id, carrier, network_type, level, data_active)` tuples for the `Sims` property.
@@ -218,10 +233,10 @@ impl Features {
                     match me.ctx.core.send_clipboard(&id, &text) {
                         Ok(()) => info!(
                             "clipboard to {} ({} bytes, daemon poller)",
-                            &id[..8],
+                            short_id(&id),
                             text.len()
                         ),
-                        Err(e) => debug!("clipboard to {}: {e}", &id[..8]),
+                        Err(e) => debug!("clipboard to {}: {e}", short_id(&id)),
                     }
                 }
             }
@@ -262,10 +277,13 @@ impl Features {
                         .core
                         .device(&dev.id)
                         .map(|d| d.name)
-                        .unwrap_or_else(|| "phone".into());
+                        // Translators: stands in for the name of a phone when it is not known, as in "Shared from phone".
+                        .unwrap_or_else(|| gettext("phone"));
+                    // Translators: {device} is the name of a phone; title of a notification.
+                    let summary = gettext_f("Shared from {device}", &[("device", &name)]);
                     m.simple(
                         "edit-paste",
-                        &format!("Shared from {name}"),
+                        &summary,
                         &text.chars().take(300).collect::<String>(),
                     )
                     .await;
@@ -352,5 +370,34 @@ impl Features {
             wifi_level_changed,
             airplane_mode_changed
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remembered_sim_is_used_while_the_phone_has_it() {
+        let sims = |ids: &[i32]| {
+            Some(pb::Connectivity {
+                sims: ids
+                    .iter()
+                    .map(|i| pb::SimInfo {
+                        sub_id: *i,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            })
+        };
+        assert_eq!(usable_sim(Some(2), &sims(&[1, 2])), 2);
+        // The SIM was taken out: the phone's default.
+        assert_eq!(usable_sim(Some(2), &sims(&[1, 3])), -1);
+        // SIMs unknown (no connectivity yet, or no permission): trust it.
+        assert_eq!(usable_sim(Some(2), &None), 2);
+        assert_eq!(usable_sim(Some(2), &sims(&[])), 2);
+        assert_eq!(usable_sim(None, &sims(&[1])), -1);
+        assert_eq!(usable_sim(Some(-1), &sims(&[1])), -1);
     }
 }

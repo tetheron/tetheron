@@ -53,6 +53,45 @@ tether-cli transfers 5b7a
 tether-cli cancel-transfer 5b7a <transfer-id>
 ```
 
+### Send from the file manager
+
+The daemon adds an entry for each paired phone to the right-click menu of
+your file manager. It follows the phone: the entry is renamed with it and
+goes when you unpair it.
+
+1. Select one or more files in the file manager. Folders cannot be sent.
+2. Right-click and choose **Send to** *phone's name* **using Tetheron**.
+
+| File manager | Where the entry is |
+|---|---|
+| Nemo (Linux Mint, Cinnamon) | In the right-click menu |
+| Dolphin (KDE Plasma) | In the right-click menu |
+| Files (GNOME) | Under **Scripts** in the right-click menu |
+
+A desktop notification tells you when the files have arrived, and when they
+could not be sent, for example because the phone is not connected. The
+transfer also appears on the **Files** tab.
+
+An entry that is new can take a moment to show. Files (GNOME) shows
+**Scripts** only after it was restarted: run `nautilus -q`, then open it
+again.
+
+To remove the entries, open **Preferences** and switch off **Send to phone
+from the file manager** under **Files**, or run:
+
+```sh
+tether-cli config file-manager-entries false
+```
+
+Thunar (Xfce) keeps its actions in a file that Tetheron does not change. Add
+the entry yourself: choose **Edit → Configure custom actions…**, add an
+action with the command below, and tick **Other Files** and the other file
+types on its **Appearance Conditions** tab.
+
+```sh
+tether-cli send-file --notify 5b7a %F
+```
+
 ## Send files from the phone to the desktop
 
 1. On the phone, select the files in any app and tap **Share**.
@@ -129,11 +168,39 @@ Then:
   application.
 - Right-click a photo and choose **Save as…** or **Copy**. **Copy** puts the
   image on the desktop clipboard.
-- For several photos, click the selection button (tooltip **Select photos**),
-  click the photos you want, then use the buttons in the bar that appears.
-  **Select all** is in the right-click menu.
 - Drag a photo onto a file manager window or into an application that accepts
   files. The original is downloaded when you drop it.
+
+### Download many photos
+
+1. Select the photos. Any of these works:
+   - Hold Ctrl and click photos one by one.
+   - Click one photo with Ctrl held, then hold Shift and click another to
+     select everything in between.
+   - Move the pointer over a photo and click the round check mark in its
+     corner.
+   - Click the selection button (tooltip **Select photos**), then click the
+     photos you want. On a touchscreen, press and hold a photo.
+   - Press Ctrl+A to select all photos that are loaded. If the phone has
+     more in this view, a bar offers **Select everything**, which loads the
+     rest of the current filter and album and selects it.
+2. Click **Download** in the bar at the bottom. The originals go to the
+   folder for received files (see "Change the download directory"
+   above). To use another folder, open the menu next to the button and
+   choose **Download to…**.
+3. A line above the bar shows the progress, for example "Downloading 12 of
+   240". **Cancel** stops the download; files that are already downloaded
+   stay.
+4. When the download ends, the line says how many items were downloaded.
+   **Show in folder** opens the folder. If some items failed, **Details**
+   lists them, and **Try again** downloads only those.
+
+A download never replaces a file. If the folder already has a file of the
+same name, the new one is saved as `name (2).jpg`, then `name (3).jpg`.
+
+Press Escape to clear the selection. To move several photos by hand, select
+them and drag one of them onto a file manager window. For more than a few
+dozen, **Download** is faster and shows progress.
 
 From the command line:
 
@@ -180,6 +247,6 @@ The grant survives app updates but not an uninstall.
 - [Command-line tools](../reference/cli.md) lists every option of the commands
   used here.
 - [Configuration and files](../reference/configuration.md) describes
-  `download_dir`, `auto_accept_files` and where the daemon caches photos.
+  `download_dir`, `auto_accept_files`, `file_manager_entries` and where the daemon caches photos.
 - [Android permissions and grants](../reference/android-permissions.md) lists
   every grant.

@@ -118,6 +118,11 @@ payload() {
 644 share/polkit-1/actions/org.tether.webcam-setup.policy /usr/share/polkit-1/actions/org.tether.webcam-setup.policy
 644 ufw/tether /etc/ufw/applications.d/tether
 EOF
+    # The translations: the languages this tarball has.
+    for catalogue in "$script_dir"/share/locale/*/LC_MESSAGES/tether.mo; do
+        [ -f "$catalogue" ] || continue
+        echo "644 ${catalogue#"$script_dir"/} $prefix/${catalogue#"$script_dir"/}"
+    done
 }
 
 # Directories that hold nothing but Tetheron's files; removed when empty.
@@ -418,6 +423,12 @@ do_uninstall() {
 
     payload | while read -r _ _ target; do
         rm -f -- "$destdir$target"
+    done
+    # The translations of whatever version was installed. The directories
+    # stay: other programs' translations live in them.
+    for catalogue in "$destdir$prefix"/share/locale/*/LC_MESSAGES/tether.mo; do
+        [ -f "$catalogue" ] || continue
+        rm -f -- "$catalogue"
     done
     own_dirs | while read -r dir; do
         rmdir -- "$destdir$dir" 2>/dev/null || true

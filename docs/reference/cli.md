@@ -90,6 +90,24 @@ six-digit pairing code and asks whether the codes match. An answer of `y`,
 `Y` or `yes` confirms. Anything else rejects. After confirming, the command
 waits up to 90 s for the phone and prints `paired with <name>`.
 
+Pairing by QR code is the preferred way: run [`qr`](#qr) and scan the code
+with the Tetheron app. It needs no code to compare and also works with a
+phone whose app is older.
+
+A pairing that fails prints the reason and ends with status 1:
+
+| Reason | Printed | What to do |
+|---|---|---|
+| `user` | the pairing was rejected on one of the devices | Start again |
+| `timeout` | nobody confirmed the code in time | Start again and confirm on both devices |
+| `mismatch` | the devices did not agree on the code | Start again; never confirm a code that differs |
+| `busy` | the other device is busy with another pairing | Try again in a moment |
+| `disconnected` | the connection was lost during pairing | Check the network and start again |
+| `upgrade` | the other device runs a version that is too old for pairing by code | Update Tetheron on it, or pair with `tether-cli qr` |
+| `rate` | too many pairing attempts | Wait a minute, or pair with `tether-cli qr` |
+
+Every failure also prints the hint to pair by QR code.
+
 | Option | Effect |
 |---|---|
 | `-y`, `--yes` | Confirm the code without asking |
@@ -206,8 +224,10 @@ after a change. The change takes effect at once and is written to
 | `discoverable` | Switch | `true` |
 | `desktop-notifications` | Switch | `true` |
 | `message-notifications` | Switch | `true` |
+| `group-notifications-by-app` | Switch | `true` |
 | `download-dir` | Absolute path, a path starting with `~/`, or empty for the default | `~/Downloads/Tether` |
 | `auto-accept-files` | Switch | `true` |
+| `file-manager-entries` | Switch | `true` |
 | `clipboard-sync` | `off`, `to_phone`, `from_phone`, `both` | `both` |
 | `call-audio-on-pc` | Switch | `true` |
 | `call-ringtone` | Switch | `true` |
@@ -309,7 +329,7 @@ The message becomes an MMS when `--attach` or `--to` is used. Prints
 |---|---|---|
 | `--to <NUMBER>` | Extra recipient, repeatable (group MMS) | |
 | `--attach <FILE>` | Attach a file, repeatable | |
-| `--sim <SUB_ID>` | SIM subscription id (see `status`). `-1` is the phone's default SIM. | `-1` |
+| `--sim <SUB_ID>` | SIM subscription id (see `status`). `-1` uses the SIM the conversation used last, or the phone's default SIM when it has none. | `-1` |
 | `--no-wait` | Return after queueing | |
 
 #### `attachment`
@@ -396,7 +416,7 @@ tether-cli clipboard <ID> get
 #### `send-file`
 
 ```text
-tether-cli send-file [--no-wait] <ID> <PATH>...
+tether-cli send-file [--no-wait | --notify] <ID> <PATH>...
 ```
 
 Offers the files to the phone, prints `offered as <transfer id>` and one
@@ -406,6 +426,7 @@ transfer that fails, is cancelled or is rejected exits with status 1.
 | Option | Effect |
 |---|---|
 | `--no-wait` | Return after offering |
+| `--notify` | For use without a terminal, as in the file manager's entries. Returns after offering. The daemon shows a desktop notification when nothing can be sent (the phone is not connected or not paired any more, only folders were given) and when the transfer ends. Folders among the paths are left out. Exits with status 1 when nothing was offered. |
 
 #### `transfers`
 
@@ -481,7 +502,43 @@ tether-cli fetch <ID> <MEDIA_ID>
 ```
 
 Downloads the original into the daemon's cache and prints its path. Waits up
-to 10 minutes.
+to 10 minutes. A failure prints the reason (`fetch failed: <reason>`). The
+cache keeps an original for 7 days; use `save-photos` to keep files.
+
+#### `save-photos`
+
+```text
+tether-cli save-photos --to <DIR> [--album <NAME>] [--kind <KIND>]
+                       [--since <DATE>] [--limit <N>] [--all]
+                       <ID> [MEDIA_ID]...
+```
+
+Saves originals into `DIR`, which is created when missing. With media ids
+it saves those. Without ids it saves what the options select, newest first,
+and asks the phone for older parts of the gallery as needed.
+
+| Option | Effect | Default |
+|---|---|---|
+| `--to <DIR>` | Target directory (required) | |
+| `--album <NAME>` | Only this album (see `albums`) | all albums |
+| `--kind <KIND>` | `all`, `image`, `video` or `screenshot` | `all` |
+| `--since <DATE>` | Only items from this day on: `YYYY-MM-DD` (UTC) or Unix time in milliseconds | |
+| `--limit <N>` | At most `N` items | no limit |
+| `--all` | The whole gallery; needed when no id and no other selection is given | |
+
+The daemon writes the files. A file that exists is never overwritten: the
+new one is named `name (2).jpg`, `name (3).jpg` and so on. Incomplete
+downloads are hidden files that are renamed when complete. On a terminal the
+command shows progress on standard error; every failed item is printed as
+`failed: <media id>: <reason>`. The last line is
+`done: <n> saved, <m> failed, in <DIR>`. Ctrl-C stops the save and keeps the
+files written so far. The exit status is 1 when an item failed or the save
+was stopped.
+
+```sh
+tether-cli save-photos 3f9a --album Camera --since 2026-12-01 --to ~/Pictures/Phone
+tether-cli save-photos 3f9a 1042 1043 1077 --to .
+```
 
 #### `delete-photo`
 
@@ -503,7 +560,7 @@ tether-cli calls <ID>
 
 Prints the current calls and a summary line. A call line has the form
 `[<call id>] <status> <direction> <who> route=<route>`, followed by flags
-(`muted`, `audio on pc`, the duration of an active call). The summary line
+(`muted`, `audio on pc`, `sim <SUB_ID>`, the duration of an active call). The summary line
 shows whether calls can be controlled, whether dialling is possible, where
 the call audio is, the number of unseen missed calls and the Bluetooth state
 and address.
@@ -533,7 +590,13 @@ reports the outgoing call (up to 16 s), its call line.
 
 | Option | Effect | Default |
 |---|---|---|
-| `--sim <SUB_ID>` | SIM subscription id. `-1` is the phone's default. | `-1` |
+| `--sim <SUB_ID>` | SIM subscription id (see `status`). `-1` is the phone's default SIM for calls. | `-1` |
+
+On a phone with several SIMs and no default SIM for calls the command fails
+and lists the SIMs to choose from with `--sim`. Once the phone has said so,
+a later call to a number that is in the call log uses the SIM of the last
+call with that number. A `--sim` value the phone does not have fails the
+same way.
 
 #### `mute`
 
@@ -561,7 +624,8 @@ tether-cli calllog [--missed] [--limit <N>] [--seen] <ID>
 ```
 
 Prints the cached call log, newest first: time, type, duration, name and
-number, `(new)` for unseen missed calls. The last line gives the number of
+number, `[sim <SUB_ID>]` when the phone reported the SIM, `(new)` for unseen
+missed calls. The last line gives the number of
 unseen missed calls.
 
 | Option | Effect | Default |
@@ -707,6 +771,7 @@ runs presents the existing window.
 | Option | Effect |
 |---|---|
 | `-b`, `--background` | Start without showing the window. The autostart entry uses this option. |
+| `--pairing-qr` | Open the window with the **Pair by QR** dialog. In a running app the dialog opens there and the command returns. The launcher action **Show pairing QR** uses this option. |
 | `--mirror <DEVICE-ID>` | Open the phone-screen window of a device. The id may be a unique prefix. In a running app the window opens there and the command returns. |
 | `--screen-off` | With `--mirror`: switch the phone's own screen off while it is shown |
 | `--app <DEVICE-ID> <PACKAGE>` | Open one phone app in its own window, likewise. Pinned launchers use this option. |
@@ -747,6 +812,8 @@ when another instance owns the bus name. Settings come from
 | `ANDROID_ADB_SERVER_PORT` | `tetherd` | Port of your own adb server when `adb_server = "shared"`. Default 5037. |
 | `WAYLAND_DISPLAY`, `DISPLAY` | `tetherd` | Select the clipboard tool (`wl-copy` or `xclip`). The clipboard watcher of the daemon runs only on X11. |
 | `TETHER_VIDEO_DECODER` | `tetherd`, `tether` | Name of a GStreamer H.264 decoder element to try before the built-in list (`vah264dec`, `nvh264dec`, `v4l2slh264dec`, `avdec_h264`, `openh264dec`). Used by the mirror windows and, from 0.5.0, the webcam. |
+| `LANG`, `LC_ALL`, `LC_MESSAGES`, `LANGUAGE` | `tetherd`, `tether` | Language of the app and of the daemon's notifications, when Tetheron is offered in it. `tether-cli` is English only. The daemon takes them from the user's systemd manager, so a change applies at the next login. |
+| `TETHER_CLI` | `tetherd` | Absolute path of `tether-cli` that the daemon writes into the file manager's entries. The AppImage sets it to its launcher. Default: `tether-cli` next to `tetherd`, else `tether-cli` on `PATH`. |
 | `TETHER_APP` | `tether-cli` | Program that `mirror` and `app` start. Default: `tether` next to `tether-cli`, else `tether` on `PATH`. |
 
 ### Development only
@@ -760,6 +827,7 @@ and for testing. Do not set them for normal use.
 | `TETHER_PORT` | `tetherd` | TCP and UDP port, overriding `port` in `config.toml` |
 | `TETHER_PEER_PORT` | `tetherd` | Port a phone that dialled in is assumed to listen on. Default 7360. |
 | `TETHER_ADB_PORT` | `tetherd` | Port of the private adb server, overriding `adb_server_port` |
+| `TETHER_LOCALEDIR` | `tetherd`, `tether` | Directory with the translations (`<language>/LC_MESSAGES/tether.mo`), instead of `../share/locale` seen from the program ([Translate Tetheron](../contributing/translating.md)) |
 | `TETHER_WEBCAM_SETUP` (0.5.0) | `tetherd` | Path of the virtual camera set-up script, instead of `/usr/libexec/tether/tether-webcam-setup` |
 | `TETHER_TEST_WEBCAM_DEVICE` (0.5.0) | `tetherd` test suite | Device node for one optional test. Not read by the installed program. |
 

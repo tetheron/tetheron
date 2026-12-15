@@ -14,9 +14,13 @@ use tracing::{debug, info, warn};
 
 use super::Inner;
 use crate::error::{Error, Result};
-use crate::session::{self, Direction, Inbound, SessionHandle};
+use crate::limits::HandshakeSlot;
+use crate::pairing::short_id;
+use crate::session::{self, frame_limit_for, Direction, Inbound, SessionHandle};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+/// The TLS handshake must finish within this time (both directions). The
+/// first frame then has [`session::HELLO_TIMEOUT`].
 const TLS_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Bind the IPv4 listener (and, when binding the wildcard, an IPv6-only one on
@@ -56,9 +60,16 @@ pub(crate) async fn accept_loop(inner: Arc<Inner>, listener: TcpListener) {
             accepted = listener.accept() => {
                 match accepted {
                     Ok((stream, remote)) => {
+                        // Cap on connections that have not sent a first frame yet
+                        // (crate::limits). Over it the connection is closed here, before
+                        // a task or any TLS state exists for it.
+                        let Some(slot) = inner.handshakes.try_enter(remote.ip()) else {
+                            debug!("inbound {remote}: too many connections in handshake; closed");
+                            continue;
+                        };
                         let inner = inner.clone();
                         tokio::spawn(async move {
-                            if let Err(e) = handle_inbound(inner, stream, remote).await {
+                            if let Err(e) = handle_inbound(inner, stream, remote, slot).await {
                                 debug!("inbound {remote}: {e}");
                             }
                         });
@@ -73,27 +84,47 @@ pub(crate) async fn accept_loop(inner: Arc<Inner>, listener: TcpListener) {
     }
 }
 
-async fn handle_inbound(inner: Arc<Inner>, stream: TcpStream, remote: SocketAddr) -> Result<()> {
+async fn handle_inbound(
+    inner: Arc<Inner>,
+    stream: TcpStream,
+    remote: SocketAddr,
+    slot: HandshakeSlot,
+) -> Result<()> {
     let _ = stream.set_nodelay(true);
     let acceptor = TlsAcceptor::from(inner.tls.server.clone());
     let tls = tokio::time::timeout(TLS_TIMEOUT, acceptor.accept(stream))
         .await
         .map_err(|_| Error::HandshakeTimeout)??;
+    let tls = TlsStream::Server(tls);
+    // The certificate is known from here on, before any frame is read.
+    let (fp, cert) = crate::tls::peer_fingerprint(tls.get_ref().1)?;
+    let trusted = inner.is_trusted(&fp);
+    // A trusted device is identified by the handshake and stops counting
+    // towards the cap now: a paired phone opens several stream connections at
+    // once and must not be held to four. Everyone else keeps the slot until
+    // the first frame is in, and may send 64 KiB at most.
+    let slot = (!trusted).then_some(slot);
     let sid = inner.next_session_id();
-    match session::accept_inbound(TlsStream::Server(tls), inner.our_hello(), remote, sid).await? {
+    let accepted = session::accept_inbound(
+        tls,
+        inner.our_hello(),
+        remote,
+        sid,
+        fp,
+        cert,
+        frame_limit_for(trusted),
+    )
+    .await;
+    drop(slot);
+    match accepted? {
         Inbound::Session(est) => {
             inner.start_session(est, Direction::Inbound, remote)?;
         }
         Inbound::Stream(mut inbound) => {
-            let paired = inner
-                .trust
-                .lock()
-                .map(|t| t.contains(&inbound.peer_id))
-                .unwrap_or(false);
-            if !paired {
+            if !trusted {
                 warn!(
                     "stream connection from unpaired {} ({remote}); closing",
-                    &inbound.peer_id[..8]
+                    short_id(&inbound.peer_id)
                 );
                 let _ = inbound.stream.shutdown().await;
                 return Ok(());
@@ -179,8 +210,14 @@ impl Inner {
             .await
             .map_err(|_| Error::HandshakeTimeout)??;
         let sid = self.next_session_id();
-        let est = session::handshake_outbound(TlsStream::Client(tls), self.our_hello(), addr, sid)
-            .await?;
+        let est = session::handshake_outbound(
+            TlsStream::Client(tls),
+            self.our_hello(),
+            addr,
+            sid,
+            |fp| self.is_trusted(fp),
+        )
+        .await?;
         self.start_session(est, Direction::Outbound, addr)
     }
 
@@ -212,8 +249,8 @@ impl Inner {
         if fp != expected_peer {
             return Err(Error::Protocol(format!(
                 "{addr} answered as {} instead of {}",
-                &fp[..8],
-                &expected_peer[..8]
+                short_id(&fp),
+                short_id(expected_peer)
             )));
         }
         Ok(TlsStream::Client(tls))
@@ -226,11 +263,7 @@ impl Inner {
         direction: Direction,
         remote: SocketAddr,
     ) -> Result<Arc<SessionHandle>> {
-        let paired = self
-            .trust
-            .lock()
-            .map(|t| t.contains(&est.handle.peer.device_id))
-            .unwrap_or(false);
+        let paired = self.is_trusted(&est.handle.peer.device_id);
         est.handle.set_paired(paired);
         if direction == Direction::Outbound {
             // Even if this session loses the duplicate race below, the address is
@@ -240,11 +273,42 @@ impl Inner {
             rec.remember_addr(remote);
         }
         if !self.attach(&est.handle) {
-            return Err(Error::Protocol("duplicate session dropped".into()));
+            return Err(Error::Protocol(
+                "session not kept (duplicate, or no room for another unpaired session)".into(),
+            ));
         }
         let handle = est.handle.clone();
         tokio::spawn(session::drive(est, self.clone()));
         Ok(handle)
+    }
+
+    /// We dialled an address known for `wanted` and another device answered.
+    /// Unless that device is trusted, the session is closed again: a false
+    /// discovery record (anyone can send a beacon with a paired device's id
+    /// and their own address) must not make us collect sessions with
+    /// strangers, which the cap on unpaired sessions does not cover because
+    /// we dialled them. Automatic dials of `wanted` then back off.
+    ///
+    /// Dials by address (a manual address, the address in a QR code) do not
+    /// come through here: there no particular id is expected.
+    fn on_wrong_answer(&self, wanted: &str, answered: &Arc<SessionHandle>) {
+        let mut st = self.lock();
+        let now = Instant::now();
+        if let Some(rec) = st.devices.record_mut(wanted) {
+            rec.misdial_until = Some(now + rec.backoff);
+            rec.backoff = (rec.backoff * 2).min(super::MAX_BACKOFF);
+        }
+        let pairing = st.pairings.values().any(|c| c.session_id == answered.id);
+        if !answered.is_paired() && !pairing {
+            info!(
+                "closing session {} with {} ({}): it answered at an address of {}",
+                answered.id,
+                answered.peer.name,
+                short_id(&answered.peer.device_id),
+                short_id(wanted)
+            );
+            answered.close();
+        }
     }
 
     /// Dial a device's known addresses in order until one yields a session
@@ -258,7 +322,7 @@ impl Inner {
             if !st.dialing.insert(id.to_string()) {
                 return Err(Error::Protocol(format!(
                     "already dialling device {}",
-                    &id[..8]
+                    short_id(id)
                 )));
             }
             match st.devices.record_mut(id) {
@@ -279,12 +343,15 @@ impl Inner {
                     result = Ok(h);
                     break;
                 }
-                Ok(h) => debug!(
-                    "{addr} answered as {} instead of {}",
-                    &h.peer.device_id[..8],
-                    &id[..8]
-                ),
-                Err(e) => debug!("dial {addr} for {}: {e}", &id[..8]),
+                Ok(h) => {
+                    debug!(
+                        "{addr} answered as {} instead of {}",
+                        short_id(&h.peer.device_id),
+                        short_id(id)
+                    );
+                    self.on_wrong_answer(id, &h);
+                }
+                Err(e) => debug!("dial {addr} for {}: {e}", short_id(id)),
             }
             if let Some(s) = self.lock().session_for(id) {
                 result = Ok(s);

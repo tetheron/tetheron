@@ -1,0 +1,75 @@
+#!/bin/sh
+# Test the tarball's install script without root and without touching the
+# system: install into a scratch directory with DESTDIR, look at the result,
+# uninstall, and expect nothing left.
+#
+# Usage: desktop/packaging/tarball/test.sh [tarball]
+# Default: the newest desktop/target/tarball/tether-*.tar.gz
+# (build one with desktop/packaging/build-tarball.sh).
+set -eu
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+workspace_dir=$(CDPATH='' cd -- "$script_dir/../.." && pwd)
+
+fail() {
+    echo "FAIL: $*" >&2
+    exit 1
+}
+
+tarball=${1:-}
+if [ -z "$tarball" ]; then
+    # shellcheck disable=SC2012
+    tarball=$(ls -t "$workspace_dir"/target/tarball/tether-*.tar.gz 2>/dev/null | head -n 1)
+fi
+if [ -z "$tarball" ] || [ ! -f "$tarball" ]; then
+    fail "no tarball; run desktop/packaging/build-tarball.sh first"
+fi
+
+tmp=$(mktemp -d)
+trap 'rm -rf -- "$tmp"' EXIT
+tar -xzf "$tarball" -C "$tmp"
+cd "$tmp"/tether-*/
+
+./install.sh --help >/dev/null || fail "--help"
+
+# Default prefix.
+DESTDIR="$tmp/root" ./install.sh --skip-checks >/dev/null || fail "install with DESTDIR"
+for program in tetherd tether tether-cli tether-uninstall; do
+    [ -x "$tmp/root/usr/local/bin/$program" ] || fail "$program is not installed as a program"
+done
+grep -q '^ExecStart=/usr/local/bin/tetherd$' "$tmp/root/usr/local/lib/systemd/user/tetherd.service" ||
+    fail "the unit does not start /usr/local/bin/tetherd"
+grep -q '^Exec=/usr/local/bin/tetherd$' "$tmp/root/usr/local/share/dbus-1/services/org.tether.Daemon.service" ||
+    fail "the D-Bus file does not start /usr/local/bin/tetherd"
+[ -x "$tmp/root/usr/libexec/tether/tether-webcam-setup" ] || fail "the webcam helper is not at its fixed place"
+[ -f "$tmp/root/usr/share/polkit-1/actions/org.tether.webcam-setup.policy" ] || fail "the polkit action is missing"
+
+# Every file the script lists is there.
+# shellcheck disable=SC2016
+sed -n '/^payload() {/,/^}/p' install.sh | awk '/^[0-9][0-9][0-9] /{print $3}' |
+    sed 's|\$prefix|/usr/local|' | while read -r path; do
+    [ -e "$tmp/root$path" ] || fail "$path was not installed"
+done
+
+# The translations the tarball has are installed under the prefix.
+for catalogue in share/locale/*/LC_MESSAGES/tether.mo; do
+    [ -f "$catalogue" ] || continue
+    [ -f "$tmp/root/usr/local/$catalogue" ] || fail "$catalogue was not installed"
+done
+
+# A custom prefix reaches the unit and the D-Bus file.
+DESTDIR="$tmp/r2" ./install.sh --skip-checks --prefix /opt/tether >/dev/null || fail "install with --prefix"
+grep -q '^ExecStart=/opt/tether/bin/tetherd$' "$tmp/r2/opt/tether/lib/systemd/user/tetherd.service" ||
+    fail "the unit ignores --prefix"
+grep -q '^Exec=/opt/tether/bin/tetherd$' "$tmp/r2/opt/tether/share/dbus-1/services/org.tether.Daemon.service" ||
+    fail "the D-Bus file ignores --prefix"
+
+# The installed copy removes everything again.
+DESTDIR="$tmp/root" "$tmp/root/usr/local/bin/tether-uninstall" >/dev/null || fail "tether-uninstall"
+left=$(find "$tmp/root" -type f)
+[ -z "$left" ] || fail "uninstall left files behind: $left"
+DESTDIR="$tmp/r2" ./install.sh --uninstall --prefix /opt/tether >/dev/null || fail "--uninstall with --prefix"
+left=$(find "$tmp/r2" -type f)
+[ -z "$left" ] || fail "uninstall left files behind: $left"
+
+echo "install.sh: ok ($(basename -- "$tarball"))"

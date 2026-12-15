@@ -19,7 +19,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -86,8 +85,19 @@ class TetherEngine(
     private val sessionsMutex = Mutex()
     private val dialers = HashMap<String, Job>()
 
-    /** Inbound TLS handshakes in flight; excess sockets are closed so stalled peers cannot exhaust fds. */
-    private val handshakes = Semaphore(MAX_INBOUND_HANDSHAKES)
+    /**
+     * Accepted connections in the TLS handshake or waiting for their first frame (32 in
+     * total, 4 per remote address); excess sockets are closed at once.
+     */
+    private val handshakes = HandshakeGate()
+
+    /**
+     * Accepted sessions past Hello whose peer is not trusted (8 in total, 2 per remote
+     * address). Sessions this phone dialled are not counted and never evicted: only the
+     * user creates them (find-PC screen, QR code, manual address), one per tap, and the
+     * limits exist for what a stranger can open from the network.
+     */
+    private val unpaired = UnpairedSessionTable<Session>()
 
     val deviceId: String? get() = if (::identity.isInitialized) identity.deviceId else null
 
@@ -127,6 +137,7 @@ class TetherEngine(
             dialers.clear()
         }
         val open = _sessions.value.values.toList()
+        unpaired.clear()
         _sessions.value = emptyMap()
         _dialing.value = emptySet()
         holdSet.clearAll()
@@ -171,7 +182,21 @@ class TetherEngine(
                     return false
                 }
                 TLog.d(TAG, "dedupe: replacing existing connection to ${peer.name}")
+                unpaired.remove(existing)
                 existing.close("superseded", quietly = true)
+            }
+            if (!session.outbound && trust.get(peer.deviceId) == null) {
+                val address = session.remoteHost ?: "?"
+                when (val admission = unpaired.admit(session, address) { pairing.isPairingOn(it) }) {
+                    UnpairedSessionTable.Admission.Refused -> {
+                        TLog.w(TAG, "too many unpaired sessions, all of them pairing; refusing $address")
+                        return false
+                    }
+                    is UnpairedSessionTable.Admission.Admitted -> admission.evicted?.let { old ->
+                        TLog.i(TAG, "unpaired session limit: closing the oldest idle one for $address")
+                        old.close("replaced by a newer unpaired connection")
+                    }
+                }
             }
             _sessions.update { it + (peer.deviceId to session) }
         }
@@ -180,6 +205,7 @@ class TetherEngine(
 
     override suspend fun onPaired(session: Session) {
         val peer = session.peer ?: return
+        unpaired.remove(session)
         val addr = session.connection.remoteAddress?.let { "${it.address.hostAddress}:${it.port}" }
         trust.recordContact(peer.deviceId, addr, peer.name)
         // A successful connection in either direction lifts a hold (the peer dialled in, or we did on user action).
@@ -202,6 +228,7 @@ class TetherEngine(
         when {
             envelope.pair_request != null -> pairing.onPairRequest(session, envelope.pair_request)
             envelope.pair_response != null -> pairing.onPairResponse(session, envelope.pair_response)
+            envelope.pair_reveal != null -> pairing.onPairReveal(session, envelope.pair_reveal)
             envelope.pair_confirm != null -> pairing.onPairConfirm(session)
             envelope.pair_reject != null -> pairing.onPairReject(session, envelope.pair_reject)
             envelope.unpair != null -> {
@@ -253,6 +280,7 @@ class TetherEngine(
 
     override suspend fun onClosed(session: Session, reason: String) {
         val id = session.peer?.deviceId
+        unpaired.remove(session)
         if (id != null) {
             sessionsMutex.withLock {
                 if (_sessions.value[id] === session) _sessions.update { it - id }
@@ -378,8 +406,14 @@ class TetherEngine(
         return withContext(Dispatchers.IO) {
             val socket = tls.connect(address)
             val (fp, cert) = TlsContextFactory.peerFingerprint(socket)
+            // docs/reference/protocol.md "Limits before pairing": a session we dialled is closed when the
+            // peer that answers is not the device we meant to reach, so a false discovery record
+            // cannot make the phone collect sessions. Stricter than the rule on purpose: another
+            // *trusted* device answering is closed too (the QR code and the reconnect loop both
+            // need exactly that id). The caller sees a failed dial and applies its backoff.
             if (expectedId != null && fp != expectedId) {
                 runCatching { socket.close() }
+                TLog.w(TAG, "$address answered as ${fp.take(8)}…, expected ${expectedId.take(8)}…; closed")
                 throw IOException("peer identity mismatch at $address")
             }
             val connection = Connection(socket, outbound = true, peerFingerprint = fp, peerCertificate = cert)
@@ -398,16 +432,20 @@ class TetherEngine(
                 TLog.i(TAG, "listening on :${Protocol.PORT}")
                 while (scope.isActive && !srv.isClosed) {
                     val socket = withContext(Dispatchers.IO) { srv.accept() as SSLSocket }
-                    if (!handshakes.tryAcquire()) {
-                        TLog.w(TAG, "too many inbound handshakes in flight; refusing ${socket.inetAddress}")
+                    val address = socket.inetAddress?.hostAddress ?: "?"
+                    if (!handshakes.tryEnter(address)) {
+                        TLog.w(TAG, "too many connections not past their first frame; refusing $address")
                         runCatching { socket.close() }
                         continue
                     }
                     scope.launch(Dispatchers.IO) {
+                        // Left once: early for a trusted certificate, else when the first frame is in.
+                        val left = java.util.concurrent.atomic.AtomicBoolean(false)
+                        val leave = { if (left.compareAndSet(false, true)) handshakes.leave(address) }
                         try {
-                            accepted(socket)
+                            accepted(socket, leave)
                         } finally {
-                            handshakes.release()
+                            leave()
                         }
                     }
                 }
@@ -427,15 +465,35 @@ class TetherEngine(
      * desktop → secondary stream (no Hello); anything else is the peer's Hello and the
      * connection becomes a control session.
      */
-    private suspend fun accepted(socket: SSLSocket) {
+    private suspend fun accepted(socket: SSLSocket, leaveHandshakeGate: () -> Unit) {
         var connection: Connection? = null
+        // Read timeouts restart with every byte; these two bound each phase as a whole.
+        var watchdog = scope.launch {
+            delay(Protocol.HANDSHAKE_TIMEOUT_MS)
+            TLog.d(TAG, "TLS handshake from ${socket.inetAddress} took too long; closing")
+            runCatching { socket.close() }
+        }
         try {
             tls.prepareServerSide(socket)
+            watchdog.cancel()
             val (fp, cert) = TlsContextFactory.peerFingerprint(socket)
             val conn = Connection(socket, outbound = false, peerFingerprint = fp, peerCertificate = cert)
             connection = conn
+            // 64 KiB until the certificate is found in the trust store (Connection's default).
+            if (trust.get(fp) != null) {
+                conn.maxFrameBytes = Protocol.MAX_FRAME_TRUSTED
+                // A trusted certificate stops counting once the TLS handshake is done: a paired
+                // desktop opens its control connection and up to four streams at the same time.
+                leaveHandshakeGate()
+            }
             conn.setReadTimeout(Protocol.HELLO_TIMEOUT_MS)
+            watchdog = scope.launch {
+                delay(Protocol.FIRST_FRAME_TIMEOUT_MS)
+                TLog.d(TAG, "no first frame from ${socket.inetAddress} in time; closing")
+                conn.close()
+            }
             val first = conn.receive() ?: throw IOException("peer closed before its first frame")
+            watchdog.cancel()
             val open = first.stream_open
             if (open != null) {
                 if (trust.get(fp) == null) {
@@ -450,6 +508,8 @@ class TetherEngine(
         } catch (e: Exception) {
             TLog.d(TAG, "inbound handshake failed from ${socket.inetAddress}: ${e.message}")
             connection?.close() ?: runCatching { socket.close() }
+        } finally {
+            watchdog.cancel()
         }
     }
 
@@ -555,6 +615,5 @@ class TetherEngine(
     private companion object {
         const val TAG = "Engine"
         const val STABLE_CONNECTION_MS = 10_000L
-        const val MAX_INBOUND_HANDSHAKES = 16
     }
 }

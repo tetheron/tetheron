@@ -8,6 +8,8 @@ Tetheron, start with the tutorial
 
 - [Install Tetheron on Linux](install-desktop.md): install, update or remove
   the `.deb` or the tarball, open the firewall, start the daemon.
+- [Install the AppImage](install-appimage.md): run Tetheron from one file
+  without root rights, set it up for your user, update or remove it.
 - [Install Tetheron on Android](install-android.md): install the phone app
   with adb or from the phone's browser, verify, update or remove it.
 - [Grant Android permissions](set-up-android-permissions.md): give the phone

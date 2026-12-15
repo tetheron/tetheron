@@ -13,6 +13,7 @@ use tracing::{info, warn};
 use super::{Core, Inner, DISCONNECT_GRACE};
 use crate::device::Event;
 use crate::error::Result;
+use crate::pairing::short_id;
 use crate::session::SessionHandle;
 
 /// `Clipboard.text` larger than this is dropped (docs/reference/protocol.md).
@@ -42,7 +43,7 @@ impl Inner {
             info!(
                 "{} ({}) disconnected on purpose (reason {reason}, hold {}s); holding",
                 s.peer.name,
-                &id[..8],
+                short_id(&id),
                 d.hold_seconds
             );
             st.devices.changed(&id);
@@ -66,7 +67,7 @@ impl Inner {
         if c.text.len() > CLIPBOARD_MAX_BYTES {
             warn!(
                 "clipboard from {} exceeds 1 MiB ({} bytes); ignored",
-                &s.peer.device_id[..8],
+                short_id(&s.peer.device_id),
                 c.text.len()
             );
             return;

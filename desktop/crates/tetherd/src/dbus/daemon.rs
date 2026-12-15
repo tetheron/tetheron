@@ -10,6 +10,7 @@ use zbus::zvariant::{ObjectPath, OwnedObjectPath};
 use super::{Registry, TetherError};
 use crate::config::{ConfigStore, CLIPBOARD_MODES};
 use crate::features::Features;
+use crate::file_manager::FileManagerEntries;
 
 /// Root interface implementation.
 pub struct DaemonIface {
@@ -17,6 +18,7 @@ pub struct DaemonIface {
     config: Arc<ConfigStore>,
     registry: Arc<Registry>,
     features: Arc<Features>,
+    file_manager: Arc<FileManagerEntries>,
 }
 
 impl DaemonIface {
@@ -26,12 +28,14 @@ impl DaemonIface {
         config: Arc<ConfigStore>,
         registry: Arc<Registry>,
         features: Arc<Features>,
+        file_manager: Arc<FileManagerEntries>,
     ) -> Self {
         Self {
             core,
             config,
             registry,
             features,
+            file_manager,
         }
     }
 }
@@ -164,6 +168,32 @@ impl DaemonIface {
         self.config.update(|c| c.message_notifications = on);
     }
 
+    /// Show the notifications of one phone app as one desktop notification.
+    #[zbus(property)]
+    fn group_notifications_by_app(&self) -> bool {
+        self.config.get().group_notifications_by_app
+    }
+
+    #[zbus(property)]
+    fn set_group_notifications_by_app(&mut self, on: bool) {
+        self.config.update(|c| c.group_notifications_by_app = on);
+    }
+
+    /// Keep a "Send to <phone> using Tetheron" entry in the file manager's
+    /// right-click menu for each paired phone.
+    #[zbus(property)]
+    fn file_manager_entries(&self) -> bool {
+        self.config.get().file_manager_entries
+    }
+
+    /// Off removes the entries at once.
+    #[zbus(property)]
+    fn set_file_manager_entries(&mut self, on: bool) {
+        self.config.update(|c| c.file_manager_entries = on);
+        self.file_manager
+            .sync(on, &super::paired_phones(&self.core), true);
+    }
+
     /// Route call audio to the PC automatically when a call connects (needs `BtState = connected`).
     #[zbus(property)]
     fn call_audio_on_pc(&self) -> bool {
@@ -249,6 +279,21 @@ impl DaemonIface {
         let st = self.features.device(&id).map_err(failed)?;
         self.features
             .accept_incoming(&st, &transfer_id, accept)
+            .await
+            .map_err(failed)
+    }
+
+    /// `SendFiles` for a caller without a window, such as an entry of the
+    /// file manager's menu: the daemon also shows a desktop notification
+    /// when nothing can be sent and when the transfer ends. `device` is a
+    /// device id. Folders among `paths` are left out. Returns the transfer id.
+    async fn send_files_with_notification(
+        &self,
+        device: String,
+        paths: Vec<String>,
+    ) -> zbus::fdo::Result<String> {
+        self.features
+            .send_files_with_notification(&device, paths)
             .await
             .map_err(failed)
     }

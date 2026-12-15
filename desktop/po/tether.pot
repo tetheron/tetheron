@@ -1,0 +1,4843 @@
+# Text of the Tetheron desktop app and daemon (text domain "tether").
+# Copyright (C) Tetheron contributors
+# This file is distributed under the same license as the tetheron package.
+# How to translate: https://tetheron.github.io/tetheron/contributing/translating.html
+#
+#, fuzzy
+msgid ""
+msgstr ""
+"Project-Id-Version: tetheron\n"
+"Report-Msgid-Bugs-To: https://github.com/tetheron/tetheron/issues\n"
+"PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
+"Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
+"Language-Team: LANGUAGE <LL@li.org>\n"
+"Language: \n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#. Translators: the four texts that follow stand in the place of a package name after the word "install", as in "(install the GStreamer base plug-ins)".
+#: crates/tether-distro/src/lib.rs
+msgid "the GStreamer base plug-ins"
+msgstr ""
+
+#: crates/tether-distro/src/lib.rs
+msgid "the GStreamer good plug-ins"
+msgstr ""
+
+#: crates/tether-distro/src/lib.rs
+msgid "the GStreamer bad plug-ins"
+msgstr ""
+
+#: crates/tether-distro/src/lib.rs
+msgid "an H.264 decoder for GStreamer"
+msgstr ""
+
+#. Translators: {package} is the name of a software package.
+#: crates/tether-distro/src/lib.rs
+#, python-brace-format
+msgid "Install the package “{package}”."
+msgstr ""
+
+#: crates/tether-distro/src/lib.rs
+msgid "Install the GStreamer base plug-ins."
+msgstr ""
+
+#: crates/tether-distro/src/lib.rs
+msgid "Install the GStreamer good plug-ins."
+msgstr ""
+
+#: crates/tether-distro/src/lib.rs
+msgid "Install the GStreamer bad plug-ins."
+msgstr ""
+
+#: crates/tether-distro/src/lib.rs
+msgid "Install an H.264 decoder for GStreamer."
+msgstr ""
+
+#: crates/tether-distro/src/lib.rs
+msgid "The package comes from the RPM Fusion Free repository."
+msgstr ""
+
+#: crates/tether-distro/src/lib.rs
+msgid "For another kernel than “linux”, name its headers package in place of “linux-headers”."
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "Start without showing the window (tray only)"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "Run against an in-process fake daemon (needs the `mock` feature)"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "Open the phone-screen window of a device"
+msgstr ""
+
+#. Translators: in the output of "tether --help": stands for the value of the option --mirror, the id of a device.
+#: crates/tether-gtk/src/application.rs
+msgid "DEVICE-ID"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "With --mirror: turn the phone's own screen off while it is shown"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "Open the window with the pairing QR code"
+msgstr ""
+
+#. Translators: stands for the name of a device that is not known, in sentences like "Paired with {device}".
+#: crates/tether-gtk/src/application.rs
+msgid "the other device"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "Message could not be sent"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Message could not be sent: {error}"
+msgstr ""
+
+#. Translators: {name} is the name of a file, or a phrase like "3 files".
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Transfer of {name} failed"
+msgstr ""
+
+#. Translators: {name} is the name of a file, or a phrase like "3 files".
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Transfer of {name} failed: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "The phone could not carry out the call command"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Call failed: {error}"
+msgstr ""
+
+#. Translators: title of a file chooser; {device} is the name of a phone.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Send files to {device}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "Nothing to send: only regular files can be transferred"
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#. Translators: {device} is the name of a phone; title of a notification.
+#: crates/tether-gtk/src/application.rs crates/tetherd/src/features/files.rs
+#, python-brace-format
+msgid "{device} is not connected"
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "{device} does not support file transfers"
+msgstr ""
+
+#. Translators: {name} is the name of a file, {device} the name of a phone.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Sending {name} to {device}"
+msgstr ""
+
+#. Translators: {n} is a number of files (two or more), {device} the name of a phone.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Sending {n} file to {device}"
+msgid_plural "Sending {n} files to {device}"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not send files: {error}"
+msgstr ""
+
+#. Translators: {name} is the name of a file, {device} the name of a phone.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Received {name} from {device}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs crates/tetherd/src/notify.rs
+msgid "Open folder"
+msgstr ""
+
+#. Translators: title of a notification; {device} is the name of a phone.
+#. Translators: {device} is the name of a phone; title of a notification.
+#: crates/tether-gtk/src/application.rs crates/tetherd/src/notify.rs
+#, python-brace-format
+msgid "File received from {device}"
+msgstr ""
+
+#. Translators: button of a notification about a received file: open the file.
+#: crates/tether-gtk/src/application.rs
+#: crates/tether-gtk/src/backend/enhance.rs
+#: crates/tether-gtk/src/widgets/photos_view.rs crates/tetherd/src/notify.rs
+msgid "Open"
+msgstr ""
+
+#. Translators: {url} is a web address shared by the phone.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not open {url}: {error}"
+msgstr ""
+
+#. Translators: {device} is the name of a phone, {text} the start of the text or the web address it shared.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "{device} shared: {text}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs crates/tether-gtk/src/clipboard.rs
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Copy"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs crates/tether-gtk/src/clipboard.rs
+msgid "Copied to the clipboard"
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "{device} does not support messages"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not place the call: {error}"
+msgstr ""
+
+#. Translators: {device} is the name of a phone, {number} the phone number that is called.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "{device} has more than one SIM and no default for calls. The call to {number} is placed with the SIM you choose."
+msgstr ""
+
+#. Translators: {device} is the name of a phone, {number} the phone number that is called.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "The SIM chosen for this call is no longer in {device}. The call to {number} is placed with the SIM you choose."
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "Choose a SIM for this call"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#: crates/tether-gtk/src/dialogs/add_address.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Cancel"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs crates/tether-gtk/src/calls/in_call.rs
+#, python-brace-format
+msgid "Could not switch the call audio: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not answer the call: {error}"
+msgstr ""
+
+#. Translators: title of a notification about a phone app that could not be opened.
+#: crates/tether-gtk/src/application.rs
+msgid "Phone app"
+msgstr ""
+
+#. Translators: {id} is the device id that was given on the command line.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Tether does not know a device “{id}”."
+msgstr ""
+
+#. Translators: {app} is the name of a phone app, {device} the name of the phone.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Opened {app} on {device}"
+msgstr ""
+
+#. Translators: {app} is the name of a phone app.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not open {app}: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not switch the phone audio: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not switch the webcam on: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not switch the webcam off: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not change the camera: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "This computer has no place for launcher entries"
+msgstr ""
+
+#. Translators: {app} is the name of a phone app.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "{app} is now in this computer's app menu"
+msgstr ""
+
+#. Translators: {app} is the name of a phone app.
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "{app} was removed from the app menu"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not update the app menu: {error}"
+msgstr ""
+
+#. Translators: title of a notification about a phone-screen window that could not be opened.
+#: crates/tether-gtk/src/application.rs
+#: crates/tether-gtk/src/dialogs/preferences.rs
+#: crates/tether-gtk/src/enhance/wizard.rs
+#: crates/tether-gtk/src/mirror/window.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Phone screen"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "Keep your Android phone and your Linux desktop in sync: notifications, messages, calls, photos, files, media and clipboard, over your own network."
+msgstr ""
+
+#. Translators: your name(s), one per line; shown in the About dialog.
+#: crates/tether-gtk/src/application.rs
+msgid "translator-credits"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+#, python-brace-format
+msgid "Could not start the Tether service: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "The phone asks which SIM to use for this call. Start the call on the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/application.rs
+msgid "The phone no longer has the SIM chosen for this call. Start the call on the phone."
+msgstr ""
+
+#. Translators: printed in the terminal; "tether --app" is the command and stays as it is, the words in <…> name its two values.
+#: crates/tether-gtk/src/apps/mod.rs
+msgid "usage: tether --app <device id> <package>"
+msgstr ""
+
+#. Translators: printed in the terminal; {package} is what the user typed where the package name of a phone app belongs.
+#: crates/tether-gtk/src/apps/mod.rs
+#, python-brace-format
+msgid "“{package}” is not an app's package name"
+msgstr ""
+
+#. Translators: description of a phone app in the computer's app menu, when the phone has no name.
+#: crates/tether-gtk/src/apps/pin.rs
+msgid "On your phone"
+msgstr ""
+
+#. Translators: description of a phone app in the computer's app menu; {phone} is the name of the phone the app is on.
+#: crates/tether-gtk/src/apps/pin.rs
+#, python-brace-format
+msgid "On {phone}"
+msgstr ""
+
+#. Translators: an error, shown after "Could not update the app menu: ".
+#: crates/tether-gtk/src/apps/pin.rs
+msgid "not a valid app"
+msgstr ""
+
+#. Translators: a window size for a phone app: as narrow as a phone.
+#: crates/tether-gtk/src/backend/apps.rs
+msgctxt "window size"
+msgid "Phone"
+msgstr ""
+
+#. Translators: a window size for a phone app: like a tablet.
+#: crates/tether-gtk/src/backend/apps.rs
+msgctxt "window size"
+msgid "Tablet"
+msgstr ""
+
+#. Translators: a window size for a phone app: wide, like a monitor.
+#: crates/tether-gtk/src/backend/apps.rs
+msgctxt "window size"
+msgid "Wide"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+msgid "To open apps in their own windows, set up the phone screen first."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+msgid "Apps open in windows once the phone screen is ready again."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+msgid "This phone cannot show apps in their own windows. They can still be opened on the phone screen."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Starts when the phone screen is ready."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Starting…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+msgid "Music, videos and games on the phone play through this computer's speakers."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+msgid "Playing here and on the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+msgid "Playing here; the phone itself is silent. A few apps do not allow their sound to be passed on."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+msgid "Playing here; the phone itself is silent."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+msgid "This phone cannot pass its sound on to a computer."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/apps.rs
+msgid "The phone's sound could not be played here."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Incoming call"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Calling…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "On call"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "On hold"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Call ended"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Unknown caller"
+msgstr ""
+
+#. Translators: where the sound of a phone call plays: this computer, the phone's earpiece, or the phone's loudspeaker.
+#: crates/tether-gtk/src/backend/calls.rs
+msgctxt "call audio"
+msgid "PC"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgctxt "call audio"
+msgid "Phone"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgctxt "call audio"
+msgid "Speaker"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Bluetooth not available"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Bluetooth is off"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Call audio not set up"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Call audio disconnected"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Call audio through this PC"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "No Bluetooth adapter found (or BlueZ is not running). Calls can still be controlled here; audio stays on the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Turn on Bluetooth on this PC to talk through it. Answering and dialing work without it."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Pair the phone over Bluetooth once to talk through this PC during calls."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Paired, but the hands-free link is down. Connect to take calls on this PC."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "This PC is the phone's hands-free device; answered calls can play here."
+msgstr ""
+
+#. Translators: the kind of one call in the call history.
+#: crates/tether-gtk/src/backend/calls.rs
+msgctxt "call log entry"
+msgid "Incoming"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgctxt "call log entry"
+msgid "Outgoing"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgctxt "call log entry"
+msgid "Missed"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgctxt "call log entry"
+msgid "Declined"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgctxt "call log entry"
+msgid "Blocked"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgctxt "call log entry"
+msgid "Voicemail"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Unknown number"
+msgstr ""
+
+#. Translators: how long a call lasted, in seconds.
+#: crates/tether-gtk/src/backend/calls.rs
+#, python-brace-format
+msgid "{s} s"
+msgstr ""
+
+#. Translators: how long a call lasted, in minutes and seconds ("3 min 05 s").
+#: crates/tether-gtk/src/backend/calls.rs
+#, python-brace-format
+msgid "{m} min {s} s"
+msgstr ""
+
+#. Translators: how long a call lasted, in hours and minutes ("1 h 02 min").
+#: crates/tether-gtk/src/backend/calls.rs
+#, python-brace-format
+msgid "{h} h {m} min"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Turning on Bluetooth…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Looking for your phone…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs crates/tether-gtk/src/util.rs
+msgid "Pairing…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Confirm the code"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Connecting call audio…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Call audio is set up"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Pairing failed"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Powering on this PC's Bluetooth adapter."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Keep Bluetooth on and the phone unlocked; Tether is looking for it nearby."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Asking the phone to pair. Watch for a prompt on the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Confirm the same code on your phone."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Connecting the hands-free link so calls can play on this PC."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Calls you answer on this PC will play through its speakers and microphone."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/calls.rs
+msgid "Make sure Bluetooth is on on both devices and try again."
+msgstr ""
+
+#. Translators: a SIM card without a name, by its number: "SIM 1".
+#: crates/tether-gtk/src/backend/calls.rs
+#, python-brace-format
+msgid "SIM {n}"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/dbus.rs
+msgid "The phone screen is not ready yet"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/dbus.rs
+msgid "This is not available with this phone or computer"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/dbus.rs
+msgid "Tether sent a request the service did not accept"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/dbus.rs
+msgid "The phone could not do that"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/dbus.rs
+#: crates/tether-gtk/src/backend/save_media.rs
+msgid "Nothing was selected."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/dbus.rs
+msgid "At most 10000 items can be downloaded at once. Select fewer items."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "This version of the Tether service has no phone screen support"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The adb tool is not installed on this computer"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The installed adb tool is too old (version 34 or newer is needed)"
+msgstr ""
+
+#. Translators: {version} is a version number such as 33.0.3; "adb" is the name of a program.
+#: crates/tether-gtk/src/backend/enhance.rs
+#, python-brace-format
+msgid "adb {version} is too old (version 34 or newer is needed)"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "adb is installed"
+msgstr ""
+
+#. Translators: these four are buttons next to the state of the "phone screen" feature (verbs).
+#. Translators: button (verb): set up the virtual camera.
+#: crates/tether-gtk/src/backend/enhance.rs
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "Set up"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Turn on"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+#: crates/tether-gtk/src/enhance/wizard.rs
+#: crates/tether-gtk/src/widgets/apps_view.rs
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Try again"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Set up viewing and controlling the phone's screen from this computer"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Switch Wireless debugging back on, on the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Restart Tether's helper on the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Show the phone's screen in a window"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Phone screen is not available"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Not set up"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Wireless debugging is off"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Phone screen cannot reach the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Waiting for permission on the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Getting the phone screen ready…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Phone screen is ready"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Phone screen stopped working"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Showing the phone's screen needs the adb tool. Install the “adb” package on this computer, then try again."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The installed adb tool is too old (version 34 or newer is needed). Install a newer “adb” package, then try again."
+msgstr ""
+
+#. Translators: {version} is a version number such as 33.0.3; "adb" is the name of a program and of a package.
+#: crates/tether-gtk/src/backend/enhance.rs
+#, python-brace-format
+msgid "adb {version} is too old (version 34 or newer is needed). Install a newer “adb” package, then try again."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Showing the phone's screen is not available on this computer."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "See and control your phone's screen from this computer. Set-up takes a minute and is done once."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The phone switched Wireless debugging off (Samsung phones do this after a restart). Tether can turn it back on."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The phone switched Wireless debugging off (Samsung phones do this after a restart). Turn it on again under Settings → Developer options → Wireless debugging, or connect the phone by USB."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The phone is not connected to Tether right now. The phone screen comes back when it reconnects."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Tether cannot reach the phone for screen sharing. Check that the phone and this computer are on the same Wi-Fi network, or connect the phone by USB."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Unlock the phone and allow debugging for this computer when it asks. If no question appears, run the set-up again."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Starting Tether's helper on the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Connected over USB."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Connected over Wi-Fi."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Connected."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Tether's helper on the phone stopped unexpectedly."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The phone screen was closed."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The phone could not keep encoding its screen."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The display that was shown is gone."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The connection to the phone was lost."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Tether's helper on the phone stopped."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The app was closed on the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The phone screen is already shown somewhere else."
+msgstr ""
+
+#. Translators: {reason} is a short technical reason from the phone.
+#: crates/tether-gtk/src/backend/enhance.rs
+#, python-brace-format
+msgid "The phone screen stopped: {reason}"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Waiting for the phone to scan the code…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "The phone answered. Pairing…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Paired. Connecting to the phone…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Connected. Checking that it is the same phone…"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Paired with the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Pairing did not work."
+msgstr ""
+
+#. Translators: {error} is an error message from the adb tool.
+#: crates/tether-gtk/src/backend/enhance.rs
+#, python-brace-format
+msgid "Pairing did not work: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Notification access"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Lets the Tether app read your notifications so they can appear on this computer."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Keep running in the background"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Stops Android from putting the Tether app to sleep to save battery."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "App permissions"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Allows everything the Tether app asks for (messages, contacts, call log, photos, phone) in one go instead of one prompt each."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "All files access"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Lets the Tether app read and save files anywhere in the phone's shared storage."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Read system logs"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Lets the Tether app read the phone's log, which helps when reporting problems."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Display over other apps"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Lets the Tether app show its own windows on top of other apps, for example when the phone is being found."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Sensitive notifications"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Lets one-time codes and other notifications that Android hides from apps reach this computer."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Call controls"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Lets the Tether app answer and end calls and switch where their sound plays."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Change protected settings"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/enhance.rs
+msgid "Lets the Tether app switch Wireless debugging back on by itself after the phone restarts, so the phone screen keeps working."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+#: crates/tether-gtk/src/dialogs/preferences.rs crates/tether-gtk/src/tray.rs
+#: crates/tether-gtk/src/window.rs
+msgid "Tether service is not running"
+msgstr ""
+
+#. Translators: {error} is a technical error message from D-Bus, the system the app uses to talk to the Tether service.
+#: crates/tether-gtk/src/backend/mod.rs
+#, python-brace-format
+msgid "D-Bus error: {error}"
+msgstr ""
+
+#. Translators: an error message: the phone or computer an action was meant for is not known (any more).
+#: crates/tether-gtk/src/backend/mod.rs
+msgid "unknown device"
+msgstr ""
+
+#. Translators: these five are states of "Do not disturb" on the phone.
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "do not disturb"
+msgid "Off"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Priority only"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Alarms only"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Total silence"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "do not disturb"
+msgid "Unknown"
+msgstr ""
+
+#. Translators: these four say in which direction the clipboard is shared between computer and phone.
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "clipboard sync"
+msgid "Off"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgid "Desktop to phone"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgid "Phone to desktop"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgid "Both directions"
+msgstr ""
+
+#. Translators: these seven are states of a file transfer.
+#: crates/tether-gtk/src/backend/mod.rs
+msgid "Waiting for the other side"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "file transfer"
+msgid "Starting"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "file transfer"
+msgid "Transferring"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "file transfer"
+msgid "Done"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "file transfer"
+msgid "Failed"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "file transfer"
+msgid "Cancelled"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "file transfer"
+msgid "Declined"
+msgstr ""
+
+#. Translators: title of a file transfer whose files are not known (noun).
+#: crates/tether-gtk/src/backend/mod.rs
+msgid "Transfer"
+msgstr ""
+
+#. Translators: title of a file transfer of several files.
+#. Translators: body of a notification about files sent to a phone. {n} is 2 or more.
+#: crates/tether-gtk/src/backend/mod.rs crates/tetherd/src/features/files.rs
+#, python-brace-format
+msgid "{n} file"
+msgid_plural "{n} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: these four are filters of the phone's photos: everything, photos, videos, screenshots.
+#: crates/tether-gtk/src/backend/mod.rs
+msgctxt "photos filter"
+msgid "All"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+#: crates/tether-gtk/src/widgets/device_page.rs
+msgid "Photos"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgid "Videos"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/mod.rs
+msgid "Screenshots"
+msgstr ""
+
+#. Translators: in all these sentences {name} is the name of the other device (the phone).
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "Pairing with {name} was declined."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "Pairing with {name} timed out. The code was not confirmed on both devices within one minute."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "Pairing with {name} was stopped because the two devices did not agree on the pairing data. Try again. If this happens again, do not pair on this network."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "{name} is busy with another pairing request. Finish or close that request, then try again."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "The connection to {name} was lost before pairing finished. Check that both devices are on the same network, then try again."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "{name} runs a version of Tetheron from before a security fix for pairing with a code. Update Tetheron on the phone, or pair with the QR code, which works across versions."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "There were too many pairing attempts with {name}. Wait a moment, or start pairing from this PC."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "Pairing with {name} failed."
+msgstr ""
+
+#. Translators: {name} is the name of the other device, {reason} a short technical reason code.
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "Pairing with {name} failed ({reason})."
+msgstr ""
+
+#. Translators: {name} is the name of the other device; shown as a toast.
+#: crates/tether-gtk/src/backend/pairing.rs
+#, python-brace-format
+msgid "Paired with {name}."
+msgstr ""
+
+#. Translators: {error} is the system's error message.
+#: crates/tether-gtk/src/backend/save_media.rs
+#, python-brace-format
+msgid "The file from the phone could not be read: {error}"
+msgstr ""
+
+#. Translators: {error} is the system's error message.
+#: crates/tether-gtk/src/backend/save_media.rs
+#, python-brace-format
+msgid "The file could not be written to the folder: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/save_media.rs
+msgid "The phone did not send this file."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/save_media.rs
+msgid "The phone took too long to send this file."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/save_media.rs
+msgid "No folder was chosen."
+msgstr ""
+
+#. Translators: {folder} is a path, {error} the system's error message.
+#: crates/tether-gtk/src/backend/save_media.rs
+#, python-brace-format
+msgid "The folder {folder} cannot be used: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "The virtual camera is ready"
+msgstr ""
+
+#. Translators: {camera} is the name of the virtual camera, "Tether Phone Camera".
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "Call apps list it as “{camera}”."
+msgstr ""
+
+#. Translators: {camera} is the name of the virtual camera, "Tether Phone Camera"; {device} is a path such as /dev/video42.
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "Call apps list it as “{camera}” ({device})."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "One package is missing"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "The virtual camera needs the kernel module “v4l2loopback”, which is not installed for the running system. Install it with this command in a terminal, then check again."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "The virtual camera needs the kernel module “v4l2loopback”, which is not installed for the running system. Install it with your distribution's package manager, then check again."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "The virtual camera is not set up yet"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Everything needed is installed. Setting it up asks for your password once, because adding a camera device needs administrator rights."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Another program already uses virtual cameras on this computer, but there is none for Tether yet. Setting it up asks for your password once and adds one."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Not available on this computer"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "The Tether service on this computer was built without webcam support, or a part it needs (GStreamer “v4l2sink”) is missing."
+msgstr ""
+
+#. Translators: in these four, "Ready" is the state of the virtual camera, {device} is a path such as /dev/video42, and the part after the dot says how long the camera exists: created again each time the computer starts, or gone after the next restart.
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Ready · created at every start"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Ready · until the next restart"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "Ready ({device}) · created at every start"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "Ready ({device}) · until the next restart"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Needs a package that is not installed on this computer"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Not set up yet on this computer"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Set up the virtual camera first."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Video call apps on this computer can use the phone's camera. The camera stays on for as long as this is switched on."
+msgstr ""
+
+#. Translators: {camera} is the name of the virtual camera, "Tether Phone Camera".
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "On. Choose “{camera}” as the camera in the call app."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "This phone's camera cannot be used as a webcam."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "The phone's camera could not be started."
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Front camera"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Back camera"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "External camera"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Camera"
+msgstr ""
+
+#. Translators: a second or third camera on the same side of the phone: {camera} is "Back camera", {n} its number ("Back camera 2").
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "{camera} {n}"
+msgstr ""
+
+#. Translators: how the picture of the phone's camera is rotated.
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Turned a quarter clockwise"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Upside down"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Turned a quarter anticlockwise"
+msgstr ""
+
+#: crates/tether-gtk/src/backend/webcam.rs
+msgid "Not rotated"
+msgstr ""
+
+#. Translators: the video the phone's camera sends: {width} and {height} in pixels, {fps} pictures per second.
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "{width} × {height} at {fps} fps from the phone"
+msgstr ""
+
+#. Translators: the video the phone's camera sends: {width} and {height} in pixels.
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "{width} × {height} from the phone"
+msgstr ""
+
+#. Translators: the video that video call apps on the computer get: {width} and {height} in pixels, {fps} pictures per second.
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "{width} × {height} at {fps} fps for call apps"
+msgstr ""
+
+#. Translators: the video that video call apps on the computer get: {width} and {height} in pixels.
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "{width} × {height} for call apps"
+msgstr ""
+
+#. Translators: {name} is the technical name of the video decoder in use.
+#: crates/tether-gtk/src/backend/webcam.rs
+#, python-brace-format
+msgid "decoder {name}"
+msgstr ""
+
+#. Translators: window title; {caller} is a contact name or a phone number.
+#. Translators: {caller} is a contact name or a phone number.
+#. Translators: {caller} is a contact name or a phone number; title of a notification.
+#: crates/tether-gtk/src/calls/banner.rs crates/tether-gtk/src/calls/mod.rs
+#: crates/tetherd/src/notify.rs
+#, python-brace-format
+msgid "Incoming call from {caller}"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Silence the ringer (the call keeps ringing silently)"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Hide (the phone keeps ringing)"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs crates/tether-gtk/src/calls/in_call.rs
+#: crates/tether-gtk/src/dialogs/file_offer.rs crates/tetherd/src/notify.rs
+msgid "Decline"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Decline the call"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Answer on phone"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Answer and keep the audio on the phone"
+msgstr ""
+
+#. Translators: {device} is the name of a phone; "silenced" means the ringer was silenced.
+#: crates/tether-gtk/src/calls/banner.rs
+#, python-brace-format
+msgid "Incoming call · {device} · silenced"
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/calls/banner.rs
+#, python-brace-format
+msgid "Incoming call · {device}"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Answer on PC"
+msgstr ""
+
+#. Translators: button (verb): answer the incoming call.
+#. Translators: button on the notification of an incoming call (verb).
+#: crates/tether-gtk/src/calls/banner.rs crates/tetherd/src/notify.rs
+msgid "Answer"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Answer and talk through this PC"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Answer the call; audio stays on the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Audio stays on the phone. Set up call audio on the Calls tab to talk through this PC."
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Audio stays on the phone."
+msgstr ""
+
+#. Translators: "Phone" is the name of the Android permission.
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "The phone does not allow Tether to answer calls (grant the Phone permission)."
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+#, python-brace-format
+msgid "Could not decline the call: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+msgid "Ringer silenced"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/banner.rs
+#, python-brace-format
+msgid "Could not silence the call: {error}"
+msgstr ""
+
+#. Translators: window title (noun): a phone call.
+#. Translators: verb; tooltip of the button that places the call.
+#: crates/tether-gtk/src/calls/in_call.rs
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "Call"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Mute the microphone"
+msgstr ""
+
+#. Translators: caption under the microphone button (verb).
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Mute"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Keypad (not available, see why)"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid ""
+"Android only lets the phone's own dialer send touch tones, so Tether cannot offer an in-call keypad.\n"
+"\n"
+"For menus or PIN codes, use the keypad on the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "No in-call keypad"
+msgstr ""
+
+#. Translators: switch on the Calls tab that shows the dial pad.
+#: crates/tether-gtk/src/calls/in_call.rs
+#: crates/tether-gtk/src/widgets/calls_view.rs
+msgid "Keypad"
+msgstr ""
+
+#. Translators: heading above the choice of where the call audio plays.
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Audio"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Hang up"
+msgstr ""
+
+#. Translators: window title; {caller} is a contact name or a phone number.
+#: crates/tether-gtk/src/calls/in_call.rs
+#, python-brace-format
+msgid "Call with {caller}"
+msgstr ""
+
+#. Translators: caption under the microphone button while the microphone is muted.
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Muted"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Bluetooth call audio is not connected. Set it up on the Calls tab."
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Talk through this PC's speakers and microphone"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Use the phone's earpiece"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Use the phone's loudspeaker"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "To talk through this PC, set up call audio on the Calls tab."
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Call audio through this PC needs Bluetooth."
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Audio on this PC"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Audio on the phone's speaker"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Audio on the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Cancel the call"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+msgid "Answer (puts the current call on hold)"
+msgstr ""
+
+#. Translators: {time} is the duration of the call so far, such as "1:05".
+#: crates/tether-gtk/src/calls/in_call.rs
+#, python-brace-format
+msgid "On hold · {time}"
+msgstr ""
+
+#. Translators: {time} is how long the call lasted, such as "1:05".
+#: crates/tether-gtk/src/calls/in_call.rs
+#, python-brace-format
+msgid "Call ended · {time}"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+#, python-brace-format
+msgid "Could not end the call: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/in_call.rs
+#, python-brace-format
+msgid "Could not change mute: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/calls/mod.rs
+msgid "There is no call in progress"
+msgstr ""
+
+#. Translators: {caller} is a contact name or a phone number.
+#: crates/tether-gtk/src/calls/mod.rs
+#, python-brace-format
+msgid "Calling {caller}…"
+msgstr ""
+
+#. Translators: {caller} is a contact name or a phone number.
+#: crates/tether-gtk/src/calls/mod.rs
+#, python-brace-format
+msgid "{caller} is on hold"
+msgstr ""
+
+#. Translators: {caller} is a contact name or a phone number, {time} the duration of the call so far, such as "3:21".
+#: crates/tether-gtk/src/calls/mod.rs
+#, python-brace-format
+msgid "On a call with {caller} · {time}"
+msgstr ""
+
+#. Translators: {caller} is a contact name or a phone number.
+#: crates/tether-gtk/src/calls/mod.rs
+#, python-brace-format
+msgid "On a call with {caller}"
+msgstr ""
+
+#: crates/tether-gtk/src/clipboard.rs
+msgid "Send the desktop clipboard to the phone. On Wayland the clipboard can only be read while Tether is focused, so automatic sync works when this window is active; use this button otherwise."
+msgstr ""
+
+#: crates/tether-gtk/src/clipboard.rs
+msgid "Send the desktop clipboard to the phone now (automatic sync is controlled in Preferences)"
+msgstr ""
+
+#: crates/tether-gtk/src/clipboard.rs
+msgid "The clipboard has no text to send"
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/clipboard.rs
+#, python-brace-format
+msgid "Clipboard sent to {device}"
+msgstr ""
+
+#: crates/tether-gtk/src/clipboard.rs
+#, python-brace-format
+msgid "Could not send clipboard: {error}"
+msgstr ""
+
+#. Translators: {device} is the name of a phone, {text} the start of the text that was copied from its clipboard.
+#: crates/tether-gtk/src/clipboard.rs
+#, python-brace-format
+msgid "Copied from {device}: {text}"
+msgstr ""
+
+#. Translators: {device} is the name of a phone, {text} the start of the text in its clipboard.
+#: crates/tether-gtk/src/clipboard.rs
+#, python-brace-format
+msgid "Clipboard from {device}: {text}"
+msgstr ""
+
+#. Translators: title of a notification; {device} is the name of a phone.
+#: crates/tether-gtk/src/clipboard.rs
+#, python-brace-format
+msgid "Clipboard from {device}"
+msgstr ""
+
+#: crates/tether-gtk/src/clipboard.rs
+msgid "The phone has not shared any clipboard text yet"
+msgstr ""
+
+#: crates/tether-gtk/src/clipboard.rs
+msgid "Could not access the clipboard"
+msgstr ""
+
+#. Translators: an error, shown after "Could not …: ".
+#: crates/tether-gtk/src/config.rs
+msgid "no config directory"
+msgstr ""
+
+#. Translators: description of the entry that starts the app when the user logs in; shown in the desktop's list of startup programs.
+#: crates/tether-gtk/src/config.rs
+msgid "Keep your phone connected in the background"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/add_address.rs
+msgid "Add device by address"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/add_address.rs
+msgid "Enter the phone's IP address or host name. The port defaults to 7360. Tether dials it right away and remembers it for later."
+msgstr ""
+
+#. Translators: network address (IP address or host name) of the phone.
+#: crates/tether-gtk/src/dialogs/add_address.rs
+msgid "Address"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/add_address.rs
+msgid "Add"
+msgstr ""
+
+#. Translators: {address} is an IP address or host name.
+#: crates/tether-gtk/src/dialogs/add_address.rs
+#, python-brace-format
+msgid "Connecting to {address}…"
+msgstr ""
+
+#. Translators: {address} is an IP address or host name.
+#: crates/tether-gtk/src/dialogs/add_address.rs
+#, python-brace-format
+msgid "Could not add {address}: {error}"
+msgstr ""
+
+#. Translators: {device} is the name of a phone; dialog title.
+#: crates/tether-gtk/src/dialogs/app_settings.rs
+#, python-brace-format
+msgid "Notifications from {device}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/app_settings.rs
+#: crates/tether-gtk/src/widgets/device_page.rs
+msgid "Apps"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/app_settings.rs
+msgid "Apps that are switched off are filtered on the phone and never reach this computer."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/app_settings.rs
+msgid "No apps yet"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/app_settings.rs
+msgid "Apps appear here once the phone has sent a notification from them."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/app_settings.rs
+#, python-brace-format
+msgid "Could not load app settings: {error}"
+msgstr ""
+
+#. Translators: {app} is the package name of a phone app.
+#: crates/tether-gtk/src/dialogs/app_settings.rs
+#, python-brace-format
+msgid "Could not update {app}: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+msgid "Set up call audio"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+msgid "Talk through this PC"
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+#, python-brace-format
+msgid ""
+"Tether pairs {device} with this computer over Bluetooth once. Afterwards, calls you answer here play through the PC's speakers and microphone.\n"
+"\n"
+"Keep Bluetooth on and the phone unlocked and nearby."
+msgstr ""
+
+#. Translators: button that starts the Bluetooth pairing.
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+msgid "Start"
+msgstr ""
+
+#. Translators: {device} is the Bluetooth name of the phone.
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+#, python-brace-format
+msgid "Pairing with {device}. Watch for a prompt on the phone."
+msgstr ""
+
+#. Translators: title of the last wizard page: the set-up is finished.
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Done"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+#: crates/tether-gtk/src/enhance/wizard.rs
+#: crates/tether-gtk/src/mirror/window.rs
+#: crates/tether-gtk/src/widgets/photos_view.rs crates/tether-gtk/src/window.rs
+msgid "Close"
+msgstr ""
+
+#. Translators: button that closes the dialog while pairing goes on.
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+msgid "Hide"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/bt_pairing.rs
+msgid "Pairing continues in the background"
+msgstr ""
+
+#. Translators: {device} is the name of a phone, {n} the number of files.
+#: crates/tether-gtk/src/dialogs/file_offer.rs
+#, python-brace-format
+msgid "{device} wants to send a file"
+msgid_plural "{device} wants to send {n} files"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {size} is a file size such as "3.4 MB", {folder} a folder path.
+#: crates/tether-gtk/src/dialogs/file_offer.rs
+#, python-brace-format
+msgid "{size} in total. Accepted files are saved to {folder}."
+msgstr ""
+
+#. Translators: last row of a list of files; {n} files are not listed.
+#: crates/tether-gtk/src/dialogs/file_offer.rs
+#, python-brace-format
+msgid "and {n} more"
+msgid_plural "and {n} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/dialogs/file_offer.rs
+msgid "Accept"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/file_offer.rs
+#, python-brace-format
+msgid "Could not answer the file offer: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/file_offer.rs
+msgid "Receiving files…"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/image_viewer.rs
+#: crates/tether-gtk/src/widgets/message_bubble.rs
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Open with the default application"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/image_viewer.rs
+msgid "Save a copy…"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/image_viewer.rs
+#, python-brace-format
+msgid "Could not open the file: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/image_viewer.rs
+#, python-brace-format
+msgid "Could not open the folder: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/image_viewer.rs
+msgid "Save a copy"
+msgstr ""
+
+#. Translators: {name} is a file name.
+#. Translators: {name} is the name of the file a photo was saved as.
+#: crates/tether-gtk/src/dialogs/image_viewer.rs
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Saved {name}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/image_viewer.rs
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Could not save: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Preferences"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "General"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "This computer"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "How this desktop appears to phones on the network."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Device name"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Discoverable"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Announce this computer on the local network so phones can find it"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Service version"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Notifications"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Show phone notifications on this desktop"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Mirror them as regular desktop notifications with reply and dismiss actions"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Notify about new messages"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Desktop notification with a Reply action for incoming SMS/MMS (not while the thread is open)"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Group pop-ups by app"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "One pop-up for each phone app. Dismissing it dismisses all of that app's notifications on the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs crates/tether-gtk/src/tray.rs
+#: crates/tether-gtk/src/widgets/device_page.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Calls"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Answer calls on this PC"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Route call audio to the PC's speakers and microphone when you answer (needs Bluetooth call audio)"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Ring on this PC"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Play a ringtone here for incoming calls (not while the phone is silenced or Do not disturb is on)"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Pause media during calls"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Pause music and videos playing on this desktop while a call rings or is active, and resume afterwards"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+#: crates/tether-gtk/src/widgets/device_page.rs
+msgid "Files"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Download folder"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Files sent from the phone are saved here"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Choose a folder"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Accept files from paired phones automatically"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "When off, Tether asks before each incoming transfer"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Send to phone from the file manager"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Adds an entry for each paired phone to the right-click menu of files. Switching this off removes the entries."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Clipboard"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "On Wayland, text copied on this desktop is sent to the phone only while the Tetheron window is focused."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Text copied on this desktop is pushed to the phone; text the phone shares via the Tether tile lands on this clipboard."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Sync clipboard"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Turn the phone's screen off while it is shown here"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Applies when a phone-screen window opens; the button in that window switches it at any time"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Decode video without the graphics card"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Slower, but helps when the picture is garbled or missing. Takes effect the next time a phone-screen window opens"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "This build of Tether cannot show video"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Developer connection tool (adb)"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Desktop integration"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Start Tether in background at login"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Adds an autostart entry that launches `tether --background`"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+#, python-brace-format
+msgid "Could not update autostart entry: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Show tray icon"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Status icon with battery and quick actions; keeps Tether running when the window is closed"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Not available in this build"
+msgstr ""
+
+#. Translators: shown in place of a version number.
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "unknown"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Start the Tether service to change these settings."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+#, python-brace-format
+msgid "Could not save setting: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "Pair by QR"
+msgstr ""
+
+#. Translators: "Scan QR" is a button in the Tetheron phone app.
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "Open Tetheron on your phone and tap Scan QR. The phone connects and pairs, with no code to compare. This is the recommended way to pair."
+msgstr ""
+
+#. Translators: "Pair with a Code" is a button of this app.
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "If the phone cannot scan, select it in the sidebar and choose Pair with a Code."
+msgstr ""
+
+#. Translators: button that makes a new pairing QR code.
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "New code"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "Generate a fresh QR (the previous one stops working)"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "Generating a single-use code…"
+msgstr ""
+
+#. Translators: {name} is the name of this computer.
+#: crates/tether-gtk/src/dialogs/qr.rs
+#, python-brace-format
+msgid "This computer: {name}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "Valid for 5 minutes. Keep this window open while scanning."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "Could not render the QR code."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/qr.rs
+#, python-brace-format
+msgid "Could not create a pairing code: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/qr.rs
+msgid "Phone connected, pairing…"
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/dialogs/qr.rs
+#, python-brace-format
+msgid "{device} connected, pairing…"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Virtual camera"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Video call apps only offer cameras that belong to this computer. A virtual camera is a stand-in camera that Tether adds to the computer and fills with the phone's picture, so every app can choose it like an ordinary webcam."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Copy the command"
+msgstr ""
+
+#. Translators: tooltip of the copy button after the command was copied.
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Copied"
+msgstr ""
+
+#. Translators: "it" is the virtual camera; "start" is the start of the computer.
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Create it at every start"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Otherwise the virtual camera is gone when this computer restarts."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Check again"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Look at this computer again, for example after installing the package"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Add the virtual camera (asks for your password)"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "The virtual camera is ready. Switching the webcam on…"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Waiting for the password prompt…"
+msgstr ""
+
+#. Translators: state of the virtual camera: it exists only until the computer restarts.
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Only until the next restart"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Tether can create the virtual camera at every start, so it is always there."
+msgstr ""
+
+#. Translators: button: create the virtual camera at every start.
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Always create"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Create the virtual camera at every start (asks for your password)"
+msgstr ""
+
+#. Translators: state of the virtual camera.
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Created at every start"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Stopping this removes what Tether added to the system. The camera that exists now stays until the next restart."
+msgstr ""
+
+#. Translators: button: stop creating the virtual camera at every start.
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "Stop"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+msgid "No longer create the virtual camera at start (asks for your password)"
+msgstr ""
+
+#. Translators: {camera} is the name of the virtual camera as apps list it.
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+#, python-brace-format
+msgid "Call apps list “{camera}” only while a phone's webcam switch is on. Switch it on before you open the camera list in the app."
+msgstr ""
+
+#. Translators: {device} is the name of a phone, {camera} the name of the virtual camera as apps list it.
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+#, python-brace-format
+msgid "The webcam of {device} switches on when this is done. Call apps list “{camera}” only while a phone's webcam switch is on. Switch it on before you open the camera list in the app."
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+#: crates/tether-gtk/src/enhance/wizard.rs
+#, python-brace-format
+msgid "That did not work: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+#, python-brace-format
+msgid "The set-up did not finish: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/webcam_setup.rs
+#, python-brace-format
+msgid "Could not check: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/status_row.rs
+msgid "Permissions…"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/status_row.rs
+msgid "Set up again…"
+msgstr ""
+
+#. Translators: menu entry: restart the phone-screen helper on the phone.
+#: crates/tether-gtk/src/enhance/status_row.rs
+msgid "Restart"
+msgstr ""
+
+#. Translators: tooltip of a menu button with further actions.
+#: crates/tether-gtk/src/enhance/status_row.rs
+msgid "More"
+msgstr ""
+
+#. Translators: "Wireless debugging" is the name of an Android setting; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/status_row.rs
+#, python-brace-format
+msgid "Could not turn Wireless debugging on: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/status_row.rs
+#, python-brace-format
+msgid "Could not restart the phone screen: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "See and control your phone from here"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Tether can show your phone's screen in a window on this computer and let you use it with the mouse and keyboard. It can also turn on the permissions the Tether app needs, without tapping through Android's settings."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "What you are allowing"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "A developer connection to the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "This uses Android's debugging tool, adb. It gives this computer a command line (a “shell”) on the phone. Tether uses it to start a small helper that captures the screen and passes on your clicks and typing."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "This is a lot of access"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Through that connection a computer can see the screen, type, install apps and change settings on the phone. Only set this up on a computer you trust and keep to yourself."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "You can take it back"
+msgstr ""
+
+#. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "On the phone, open Settings → Developer options and turn off Wireless debugging and USB debugging, or choose “Revoke USB debugging authorisations”."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Continue"
+msgstr ""
+
+#. Translators: {status} says what is wrong with the adb tool, for example "adb is not installed"; "adb" is a package name.
+#: crates/tether-gtk/src/enhance/wizard.rs
+#, python-brace-format
+msgid "{status}. Install the “adb” package, then check again."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Get the phone ready"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "These steps are for Samsung phones; other phones name them slightly differently."
+msgstr ""
+
+#. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Turn on Developer options"
+msgstr ""
+
+#. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Settings → About phone → Software information, then tap “Build number” seven times and enter your PIN."
+msgstr ""
+
+#. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Turn on Wireless debugging"
+msgstr ""
+
+#. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Settings → Developer options → Wireless debugging. The phone must be on the same Wi-Fi network as this computer. Choose “Always allow on this network” if asked."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Keep that screen open"
+msgstr ""
+
+#. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "The next step pairs the phone from the Wireless debugging screen."
+msgstr ""
+
+#. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Auto Blocker"
+msgstr ""
+
+#. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Samsung's Auto Blocker can stop debugging, above all over USB. If debugging cannot be switched on or set-up is refused, turn off Settings → Security and privacy → Auto Blocker and try again."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "After a restart"
+msgstr ""
+
+#. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Samsung phones switch Wireless debugging off when they restart. Tether tells you when that happens and, once you allow it in the last step, turns it back on by itself."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Pair over Wi-Fi"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "The phone is connected by USB"
+msgstr ""
+
+#. Translators: "USB debugging" is the name of an Android setting; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Use this when USB debugging is on, the cable is plugged in and you allowed this computer on the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "On the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Scan this code with the phone"
+msgstr ""
+
+#. Translators: "Wireless debugging" and "Pair device with QR code" are names in Android's settings; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "On the Wireless debugging screen, tap “Pair device with QR code” and point the camera at this code."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Use a pairing code instead"
+msgstr ""
+
+#. Translators: "Pair device with pairing code" is a name in Android's settings; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "On the phone, tap “Pair device with pairing code” instead and type the six digits it shows."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Pairing code"
+msgstr ""
+
+#. Translators: title of the wizard page where the phone is paired (verb).
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Pair"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Preparing…"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "The QR code could not be made. Use the pairing code below."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+#, python-brace-format
+msgid "Pairing could not start: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "The pairing code has six digits."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Pairing with the code…"
+msgstr ""
+
+#. Translators: {other} and {device} are names of phones.
+#: crates/tether-gtk/src/enhance/wizard.rs
+#, python-brace-format
+msgid "That paired {other}, not {device}. Scan the code with the right phone."
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/enhance/wizard.rs
+#, python-brace-format
+msgid "That paired another phone, not {device}. Scan the code with the right phone."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Connecting"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Connecting to the phone…"
+msgstr ""
+
+#. Translators: "Always allow" is the answer in Android's debugging prompt; use Android's wording in your language.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Keep the phone unlocked. If it asks whether to allow debugging from this computer, choose “Always allow”."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "The phone could not be connected"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "This is taking longer than expected"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Check that the phone is unlocked, on the same network (or plugged in) and that debugging is still switched on."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Starting the helper on the phone…"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "This takes a few seconds."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Permissions for the Tether app"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "The phone is connected. Tether can now switch on the permissions its phone app needs, so you do not have to find each one in Android's settings. Turn on the ones you want; each can be taken back in the phone's settings."
+msgstr ""
+
+#. Translators: button: allow all permissions.
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Allow all"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Permissions"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Reading the phone's permissions…"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+#, python-brace-format
+msgid "Could not read the permissions: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Changing the phone's settings…"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+#, python-brace-format
+msgid "Could not change the permissions: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "The phone reported no permissions."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Everything is allowed."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+#, python-brace-format
+msgid "{n} permission is not allowed yet."
+msgid_plural "{n} permissions are not allowed yet."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {reason} is the phone's reason why a permission could not be switched on.
+#: crates/tether-gtk/src/enhance/wizard.rs
+#, python-brace-format
+msgid "Could not be allowed: {reason}"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Allowed. Take it back in the phone's settings."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "The phone screen is ready"
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Open it any time from the phone's page in Tether. Left click taps, right click goes back, the middle button goes home, and what you type goes to the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/enhance/wizard.rs
+msgid "Open phone screen"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/pipeline.rs crates/tetherd/src/webcam.rs
+#, python-brace-format
+msgid "GStreamer could not start: {error}"
+msgstr ""
+
+#. Translators: follows "The video cannot be shown: " or stands alone in a banner.
+#: crates/tether-gtk/src/mirror/pipeline.rs
+#, python-brace-format
+msgid "the built-in video sink could not be registered: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/pipeline.rs
+msgid "The video parser is not installed."
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/pipeline.rs
+msgid "No H.264 video decoder is installed."
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/pipeline.rs
+msgid "A basic video component is not installed."
+msgstr ""
+
+#. Translators: follows "The video cannot be shown: "; {name} is the technical name of a GStreamer element.
+#: crates/tether-gtk/src/mirror/pipeline.rs
+#, python-brace-format
+msgid "the video component “{name}” is not installed"
+msgstr ""
+
+#. Translators: follows "The video cannot be shown: ".
+#: crates/tether-gtk/src/mirror/pipeline.rs
+#, python-brace-format
+msgid "could not assemble the video pipeline: {error}"
+msgstr ""
+
+#. Translators: follows "The video cannot be shown: "; {decoder} is the technical name of a video decoder.
+#: crates/tether-gtk/src/mirror/pipeline.rs
+#, python-brace-format
+msgid "could not connect the video pipeline ({decoder}): {error}"
+msgstr ""
+
+#. Translators: follows "The video cannot be shown: "; {decoder} is the technical name of a video decoder.
+#: crates/tether-gtk/src/mirror/pipeline.rs
+#, python-brace-format
+msgid "the decoder “{decoder}” did not start: {error}"
+msgstr ""
+
+#. Translators: follows "The video cannot be shown: ".
+#: crates/tether-gtk/src/mirror/pipeline.rs
+msgid "no video decoder is available"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/session.rs
+msgid "The connection to the phone was closed."
+msgstr ""
+
+#. Translators: {error} is a technical reason in English.
+#: crates/tether-gtk/src/mirror/session.rs
+#, python-brace-format
+msgid "The connection to the phone was lost ({error})."
+msgstr ""
+
+#. Translators: {error} is a technical reason in English.
+#: crates/tether-gtk/src/mirror/session.rs
+#, python-brace-format
+msgid "The phone sent data Tether does not understand ({error})."
+msgstr ""
+
+#. Translators: subtitle of an app window; {device} is the name of the phone the app runs on.
+#: crates/tether-gtk/src/mirror/window.rs
+#, python-brace-format
+msgid "On {device}"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Opening the phone screen…"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "No video in this build"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "This copy of Tether was built without mirroring, so it cannot show the phone's screen. The buttons above still work. Install the regular Tether package to see the screen."
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Reconnect"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Open set-up"
+msgstr ""
+
+#. Translators: tooltip of the phone's Back button; in brackets the mouse button and the keyboard shortcut that do the same.
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Back (right click, Alt+B)"
+msgstr ""
+
+#. Translators: tooltip of the phone's Home button; in brackets the mouse button and the keyboard shortcut that do the same.
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Home (middle click, Alt+H)"
+msgstr ""
+
+#. Translators: tooltip of the phone's Recents button; in brackets the keyboard shortcut.
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Recent apps (Alt+S)"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Paste the clipboard"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Type the clipboard as text"
+msgstr ""
+
+#. Translators: menu entry of an app window: show the app on the phone's own screen instead.
+#: crates/tether-gtk/src/mirror/window.rs
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "Open on the phone screen"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Play phone audio on this PC"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Window size"
+msgstr ""
+
+#. Translators: menu entry: resize the window so that the phone's screen fills it exactly.
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Fit the window to the screen"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Full screen"
+msgstr ""
+
+#. Translators: menu entry: keep this window above other windows.
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Stay on top"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Menu"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Paste this computer's clipboard into the app (Ctrl+V)"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Turn the phone's own screen off while it is shown here (Alt+O)"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Could not open the phone screen"
+msgstr ""
+
+#. Translators: {app} is the name of a phone app.
+#: crates/tether-gtk/src/mirror/window.rs
+#, python-brace-format
+msgid "Opening {app}…"
+msgstr ""
+
+#. Translators: {app} is the name of a phone app.
+#: crates/tether-gtk/src/mirror/window.rs
+#, python-brace-format
+msgid "Could not open {app}"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Apps cannot open in windows on this phone"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "The phone screen is not ready"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "Waiting for the first picture…"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "The phone screen stopped"
+msgstr ""
+
+#. Translators: {app} is the name of a phone app whose window stopped working.
+#: crates/tether-gtk/src/mirror/window.rs
+#, python-brace-format
+msgid "{app} stopped"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+#, python-brace-format
+msgid "Could not switch the phone's screen: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+#, python-brace-format
+msgid "The video cannot be shown: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/mirror/window.rs
+msgid "The clipboard has no text"
+msgstr ""
+
+#. Translators: the number of notifications of one app, in the group's header.
+#: crates/tether-gtk/src/models/notification_groups.rs
+#, python-brace-format
+msgid "{n} notification"
+msgid_plural "{n} notifications"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/models/notification_groups.rs
+#, python-brace-format
+msgid "{n} notification could not be dismissed."
+msgid_plural "{n} notifications could not be dismissed."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: tray menu entry; {device} is the name of a phone.
+#: crates/tether-gtk/src/tray.rs
+#, python-brace-format
+msgid "{device} — offline"
+msgstr ""
+
+#. Translators: tray menu entry; {device} is the name of a phone.
+#: crates/tether-gtk/src/tray.rs
+#, python-brace-format
+msgid "{device} — not paired"
+msgstr ""
+
+#. Translators: {n} is a number of unread messages; shown after the name of a phone in the tray menu.
+#: crates/tether-gtk/src/tray.rs
+#, python-brace-format
+msgid "{n} unread"
+msgid_plural "{n} unread"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {n} is a number of missed calls; shown after the name of a phone in the tray menu.
+#: crates/tether-gtk/src/tray.rs
+#, python-brace-format
+msgid "{n} missed"
+msgid_plural "{n} missed"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/tray.rs
+msgid "No phone connected"
+msgstr ""
+
+#: crates/tether-gtk/src/tray.rs
+msgid "No phone paired yet"
+msgstr ""
+
+#: crates/tether-gtk/src/tray.rs crates/tether-gtk/src/widgets/device_row.rs
+#, python-brace-format
+msgid "{n} unread message"
+msgid_plural "{n} unread messages"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/tray.rs
+#, python-brace-format
+msgid "{n} missed call"
+msgid_plural "{n} missed calls"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: tray menu entry; {call} describes the call, like "On a call with Ada".
+#: crates/tether-gtk/src/tray.rs
+#, python-brace-format
+msgid "Return to call — {call}"
+msgstr ""
+
+#: crates/tether-gtk/src/tray.rs
+msgid "Open Tether"
+msgstr ""
+
+#. Translators: tray menu entry that opens the page of a phone.
+#. Translators: button on the banner about a ringing call; it shows the incoming-call window again.
+#: crates/tether-gtk/src/tray.rs crates/tether-gtk/src/widgets/device_page.rs
+msgid "Show"
+msgstr ""
+
+#: crates/tether-gtk/src/tray.rs
+#, python-brace-format
+msgid "Messages ({n} unread)"
+msgid_plural "Messages ({n} unread)"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: heading above the messages that match the search.
+#: crates/tether-gtk/src/tray.rs crates/tether-gtk/src/widgets/device_page.rs
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "Messages"
+msgstr ""
+
+#: crates/tether-gtk/src/tray.rs
+#, python-brace-format
+msgid "Calls ({n} missed)"
+msgid_plural "Calls ({n} missed)"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/tray.rs
+#, python-brace-format
+msgid "Send files to {device}…"
+msgstr ""
+
+#: crates/tether-gtk/src/tray.rs
+msgid "Send clipboard"
+msgstr ""
+
+#: crates/tether-gtk/src/tray.rs
+msgid "Pairing QR…"
+msgstr ""
+
+#: crates/tether-gtk/src/tray.rs
+msgid "Quit"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs
+msgid "Wants to pair"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs
+msgid "Confirm pairing code"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Connected"
+msgstr ""
+
+#. Translators: status of a phone in the sidebar; {battery} is its battery level with a symbol, like "87 % 🔋".
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "Connected · {battery}"
+msgstr ""
+
+#. Translators: toast after the user pressed Disconnect.
+#: crates/tether-gtk/src/util.rs crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Disconnected"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs
+msgid "Paired, reconnecting…"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs
+msgid "Paired, offline"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Available to pair"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs
+msgid "Seen earlier, offline"
+msgstr ""
+
+#. Translators: how long ago something happened: less than a minute.
+#: crates/tether-gtk/src/util.rs
+msgid "now"
+msgstr ""
+
+#. Translators: how long ago something happened, in minutes; keep it short.
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "{n} min"
+msgstr ""
+
+#. Translators: how long ago something happened, in hours; keep it short.
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "{n} h"
+msgstr ""
+
+#. Translators: how long ago something happened, in days; keep it short.
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "{n} d"
+msgstr ""
+
+#. Translators: date format for a day of this year, like "3 Nov": %-d is the day of the month, %b the short month name. Change only the order and the punctuation.
+#: crates/tether-gtk/src/util.rs
+msgid "%-d %b"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs
+msgid "Today"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs
+msgid "Yesterday"
+msgstr ""
+
+#. Translators: date format for a day of this year, like "Monday, 3 November": %A is the weekday, %-d the day of the month, %B the month name. Change only the order and the punctuation.
+#: crates/tether-gtk/src/util.rs
+msgid "%A, %-d %B"
+msgstr ""
+
+#. Translators: date format with the year, like "Monday, 3 November 2025": %A is the weekday, %-d the day of the month, %B the month name, %Y the year. Change only the order and the punctuation.
+#: crates/tether-gtk/src/util.rs
+msgid "%A, %-d %B %Y"
+msgstr ""
+
+#. Translators: heading of the group with controls of the phone (Do not disturb, Find my phone, Clipboard sync).
+#. Translators: name of the media player of a phone whose name is not known.
+#. Translators: stands in for the name of an app on the phone that has no name.
+#: crates/tether-gtk/src/util.rs crates/tether-gtk/src/widgets/overview_page.rs
+#: crates/tetherd/src/features/media.rs crates/tetherd/src/notify_group.rs
+msgid "Phone"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs
+msgid "Tablet"
+msgstr ""
+
+#. Translators: a kind of device: a desktop computer.
+#: crates/tether-gtk/src/util.rs
+msgid "Desktop"
+msgstr ""
+
+#: crates/tether-gtk/src/util.rs
+msgid "Device"
+msgstr ""
+
+#. Translators: a file size in bytes.
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "{size} B"
+msgstr ""
+
+#. Translators: a file size in kilobytes (1000 bytes).
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "{size} kB"
+msgstr ""
+
+#. Translators: a file size in megabytes.
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "{size} MB"
+msgstr ""
+
+#. Translators: a file size in gigabytes.
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "{size} GB"
+msgstr ""
+
+#. Translators: a file size in terabytes.
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "{size} TB"
+msgstr ""
+
+#. Translators: in the list of conversations, before the last message when the user sent it; {message} is its text.
+#: crates/tether-gtk/src/util.rs
+#, python-brace-format
+msgid "You: {message}"
+msgstr ""
+
+#. Translators: a message that is a photo, in the list of conversations.
+#: crates/tether-gtk/src/util.rs
+msgid "📷 Photo"
+msgstr ""
+
+#. Translators: a message that is a video, in the list of conversations.
+#: crates/tether-gtk/src/util.rs
+msgid "🎬 Video"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "Search apps"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "System apps"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "Also show the apps that came with the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "The app list could not be loaded"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "No apps"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "The phone has not sent its list of apps yet. It arrives when the phone is connected."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "Only system apps"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "Turn on “System apps” to see them."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "No apps found"
+msgstr ""
+
+#. Translators: {query} is what the user typed in the search field.
+#: crates/tether-gtk/src/widgets/apps_view.rs
+#, python-brace-format
+msgid "Nothing on the phone matches “{query}”."
+msgstr ""
+
+#. Translators: tooltip of the pin mark on a phone app that the user pinned to the app menu of the computer.
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "In this computer's app menu"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "Open in a window"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "Unpin"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/apps_view.rs
+msgid "Pin to desktop"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/bt_status_row.rs
+msgid "Set Up"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/bt_status_row.rs
+msgid "Pair the phone with this PC over Bluetooth so calls can play here"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/bt_status_row.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Connect"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/bt_status_row.rs
+msgid "Connect the hands-free link to this PC"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/bt_status_row.rs
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Disconnect"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/bt_status_row.rs
+msgid "Stop using this PC as the phone's hands-free device (calls stay on the phone)"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/bt_status_row.rs
+#, python-brace-format
+msgid "Could not connect Bluetooth: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/bt_status_row.rs
+#, python-brace-format
+msgid "Could not disconnect Bluetooth: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/bt_status_row.rs
+msgid "Turn on Bluetooth and pair the phone with this PC so calls can play here"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/call_log_row.rs
+msgid "Send a message"
+msgstr ""
+
+#. Translators: tooltip of the call-back button in the call log; {name} is a contact name or a phone number.
+#: crates/tether-gtk/src/widgets/call_log_row.rs
+#, python-brace-format
+msgid "Call {name}"
+msgstr ""
+
+#. Translators: time of a call that ended less than a minute ago.
+#: crates/tether-gtk/src/widgets/call_log_row.rs
+msgid "Just now"
+msgstr ""
+
+#. Translators: time of a call in the call log, {n} minutes ago (1 to 59); keep it short.
+#: crates/tether-gtk/src/widgets/call_log_row.rs
+#, python-brace-format
+msgid "{n} min ago"
+msgid_plural "{n} min ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: switch on the Calls tab that shows the list of recent calls.
+#: crates/tether-gtk/src/widgets/calls_view.rs
+msgid "Recents"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/calls_view.rs
+msgid "Call audio"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/calls_view.rs
+msgid "Recent calls"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/calls_view.rs
+msgid "No calls yet"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/calls_view.rs
+msgid "Calls made and received on the phone appear here."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/composer.rs
+msgid "Attach files (sent as MMS)"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/composer.rs
+msgid "Insert emoji"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/composer.rs
+msgid "The SIM that sends the message"
+msgstr ""
+
+#. Translators: accessible name of the list of SIM cards beside the message field ("send with this SIM").
+#: crates/tether-gtk/src/widgets/composer.rs
+msgid "Send with"
+msgstr ""
+
+#. Translators: tooltip of the send button; Enter is the key that also sends.
+#: crates/tether-gtk/src/widgets/composer.rs
+msgid "Send (Enter)"
+msgstr ""
+
+#. Translators: entry of a SIM list: the phone picks the SIM it uses by default.
+#: crates/tether-gtk/src/widgets/composer.rs
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "Phone's default"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/composer.rs
+msgid "Attach files"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/composer.rs
+msgid "Images and videos"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/composer.rs
+msgid "All files"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/composer.rs
+msgid "Remove attachment"
+msgstr ""
+
+#. Translators: label before the recipients of a new message.
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "To:"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "Name or number — add several for a group MMS"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "New message"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "Add one or more recipients above, then write your message below."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "Read status is not synced to the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "Tether is not the default SMS app on the phone, so marking threads as read here does not change the phone (ADR-0011)."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "Write a message"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "The phone is not connected; messages can be sent once it is back"
+msgstr ""
+
+#. Translators: the number of people a new message goes to.
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+#, python-brace-format
+msgid "{n} recipient"
+msgid_plural "{n} recipients"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: shown after the number of recipients when a new message goes to several people ("3 recipients · group MMS").
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "group MMS"
+msgstr ""
+
+#. Translators: the number of people in a group conversation; their numbers follow.
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+#, python-brace-format
+msgid "{n} participant"
+msgid_plural "{n} participants"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+#, python-brace-format
+msgid "Could not load messages: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "The attachment is still being downloaded"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "Add at least one recipient"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "The phone is not connected"
+msgstr ""
+
+#. Translators: a message could not be sent; {error} says why.
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+#, python-brace-format
+msgid "Could not send: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+#: crates/tether-gtk/src/widgets/message_bubble.rs
+msgid "Sending…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "Send to this number"
+msgstr ""
+
+#. Translators: {address} is what the user typed as a recipient.
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+#, python-brace-format
+msgid "“{address}” is not a phone number or contact"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/conversation_view.rs
+msgid "Remove recipient"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/device_page.rs
+msgid "Overview"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/device_page.rs
+msgid "Return to Call"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "Name or number"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "Delete the last digit"
+msgstr ""
+
+#. Translators: tooltip of the 0 key of the dial pad; holding the key down types a plus sign.
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "0 (hold for +)"
+msgstr ""
+
+#. Translators: label before the list of SIM cards in the dialer ("call with this SIM").
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "Call with"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "The SIM that places the call"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "The phone does not allow Tether to place calls (grant the Phone permission)"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "Enter a number to call"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "Connect the phone to place calls."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/dialer.rs
+msgid "The phone has not granted Tether permission to place calls."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/files_view.rs
+msgid "Send files…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/files_view.rs
+msgid "Choose files to send to the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/files_view.rs
+msgid "Open the download folder"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/files_view.rs
+msgid "No transfers yet"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/files_view.rs
+msgid "Drop files anywhere on this device's page, use “Send files…”, or share something to Tetheron from the phone."
+msgstr ""
+
+#. Translators: {device} is the name of the phone, {folder} a folder on this computer.
+#: crates/tether-gtk/src/widgets/files_view.rs
+#, python-brace-format
+msgid "Drop files anywhere on this page to send them to {device}. Files from the phone are saved to {folder}."
+msgstr ""
+
+#. Translators: {device} is the name of the phone, {folder} a folder on this computer.
+#: crates/tether-gtk/src/widgets/files_view.rs
+#, python-brace-format
+msgid "Connect {device} to send files. Received files are saved to {folder}."
+msgstr ""
+
+#. Translators: tooltip of the button that goes to the previous track.
+#: crates/tether-gtk/src/widgets/media_card.rs
+msgid "Previous"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/media_card.rs
+msgid "Play / pause"
+msgstr ""
+
+#. Translators: tooltip of the button that goes to the next track.
+#: crates/tether-gtk/src/widgets/media_card.rs
+msgid "Next"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/media_card.rs
+msgid "Phone media volume"
+msgstr ""
+
+#. Translators: shown in place of the title of a track that has none.
+#: crates/tether-gtk/src/widgets/media_card.rs
+msgid "Unknown title"
+msgstr ""
+
+#. Translators: play, pause, next, previous or seek did not reach the phone; {error} says why.
+#: crates/tether-gtk/src/widgets/media_card.rs
+#, python-brace-format
+msgid "Media command failed: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/media_card.rs
+#, python-brace-format
+msgid "Volume change failed: {error}"
+msgstr ""
+
+#. Translators: tooltip of a message: {day} is the day ("Today", "Yesterday", a date) and {time} the clock time.
+#: crates/tether-gtk/src/widgets/message_bubble.rs
+#, python-brace-format
+msgid "{day} {time}"
+msgstr ""
+
+#. Translators: button under a message that was not sent; sends it again.
+#: crates/tether-gtk/src/widgets/message_bubble.rs
+msgid "Retry"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/message_bubble.rs
+msgid "Not sent"
+msgstr ""
+
+#. Translators: under a message that was not sent; {error} is the reason the phone gave.
+#: crates/tether-gtk/src/widgets/message_bubble.rs
+#, python-brace-format
+msgid "Not sent · {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/message_bubble.rs
+msgid "Open image"
+msgstr ""
+
+#. Translators: tooltip of a picture in a message; {name} is its file name.
+#: crates/tether-gtk/src/widgets/message_bubble.rs
+#, python-brace-format
+msgid "Open {name}"
+msgstr ""
+
+#. Translators: shown for a file in a message that has no name.
+#. Translators: text of the notification of a new message that has only a picture or a file.
+#: crates/tether-gtk/src/widgets/message_bubble.rs
+#: crates/tetherd/src/features/messages.rs
+msgid "Attachment"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "Search conversations and messages"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "No conversations"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "Messages from the phone appear here once they are synced."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "Conversations"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "Select a conversation"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "Pick a thread on the left or start a new message."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "Conversation"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/messages_view.rs
+msgid "No matching messages"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_list.rs
+msgid "Dismiss All"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_list.rs
+msgid "Dismiss every notification of this app on the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_list.rs
+msgid "Show only the newest notification of this app"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_list.rs
+msgid "Show all notifications of this app"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_row.rs
+msgid "Dismiss on phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_row.rs
+msgid "Send reply"
+msgstr ""
+
+#. Translators: {text} is a message the user sent, shown in the notification of a conversation.
+#: crates/tether-gtk/src/widgets/notification_row.rs
+#, python-brace-format
+msgid "You: {text}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_row.rs
+#: crates/tetherd/src/notify_group.rs
+msgid "Open on phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_row.rs
+msgid "Open this notification on the phone"
+msgstr ""
+
+#. Translators: a button of a notification was pressed and the phone could not run it; {error} is the reason.
+#: crates/tether-gtk/src/widgets/notification_row.rs
+#, python-brace-format
+msgid "Action failed: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_row.rs
+msgid "Reply sent"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/notification_row.rs
+#, python-brace-format
+msgid "Reply failed: {error}"
+msgstr ""
+
+#. Translators: a notification could not be dismissed on the phone; {error} is the reason.
+#: crates/tether-gtk/src/widgets/notification_row.rs
+#, python-brace-format
+msgid "Dismiss failed: {error}"
+msgstr ""
+
+#. Translators: button of the "Pair with …?" dialog: the two devices show the same code.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#: crates/tether-gtk/src/window.rs
+msgid "Codes match"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Pair with QR Code…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Recommended: scan a QR code with the phone, with no code to compare"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Pair with a Code"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Unpair"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Close the connection and stay disconnected until you press Connect (on either device)"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Notification settings…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Choose which apps may send notifications here"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Missed calls"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Do not disturb"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Silence notifications on the phone"
+msgstr ""
+
+#. Translators: which kind of "Do not disturb" the phone uses.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Mode"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Find my phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Ring at full volume, even on silent, until you stop it on the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Ring phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Ringing…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Clipboard sync"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Copy the phone's last clipboard text to this desktop"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Live from the phone, grouped by app. Replies and dismissals are synced back."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "No notifications right now"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Pairing request sent"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Connecting…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Pairing cancelled"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Disconnected — press Connect to resume"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Paired · on this network, reconnecting…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Paired · offline"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Not paired · offline"
+msgstr ""
+
+#. Translators: follows the battery level, as in "80 % · Charging".
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Charging"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Airplane mode"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Airplane mode is on"
+msgstr ""
+
+#. Translators: tooltip of a SIM card. {id} is its number, {carrier} the network operator, {network} the kind of network such as "LTE" or "5G", {level} the signal strength from 0 to 4.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#, python-brace-format
+msgid "SIM {id}: {carrier} ({network}), signal {level}/4"
+msgstr ""
+
+#. Translators: tooltip of a SIM card. {id} is its number, {carrier} the network operator, {network} the kind of network such as "LTE" or "5G", {level} the signal strength from 0 to 4.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#, python-brace-format
+msgid "SIM {id}: {carrier} ({network}), signal {level}/4, mobile data"
+msgstr ""
+
+#. Translators: tooltip of a SIM card. {id} is its number, {carrier} the network operator, {level} the signal strength from 0 to 4.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#, python-brace-format
+msgid "SIM {id}: {carrier} (unknown network), signal {level}/4"
+msgstr ""
+
+#. Translators: tooltip of a SIM card. {id} is its number, {carrier} the network operator, {level} the signal strength from 0 to 4.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#, python-brace-format
+msgid "SIM {id}: {carrier} (unknown network), signal {level}/4, mobile data"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Wi-Fi"
+msgstr ""
+
+#. Translators: {name} is the name of the Wi-Fi network the phone uses.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#, python-brace-format
+msgid "Wi-Fi: {name}"
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#, python-brace-format
+msgid "Waiting for {device}…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Accept the pairing request on the phone. A six-digit code then appears on both screens."
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#, python-brace-format
+msgid "{device} wants to pair"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Waiting for the code. The six digits appear here in a moment."
+msgstr ""
+
+#. Translators: button of the "Pair with …?" dialog: refuse the pairing.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#: crates/tether-gtk/src/window.rs crates/tetherd/src/notify.rs
+msgid "Reject"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Compare the pairing code"
+msgstr ""
+
+#. Translators: {device} is the name of a phone. "Codes match" and "Reject" are the buttons below this text.
+#. Translators: {device} is the name of a phone. "Codes match" and "Reject" are the buttons of this dialog: use their translations.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#: crates/tether-gtk/src/window.rs
+#, python-brace-format
+msgid "Compare these six digits with the code on {device}. If they are the same, choose Codes match on both devices. If they differ, choose Reject."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Both devices show six digits, and you check that they are the same"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "The device is not reachable right now"
+msgstr ""
+
+#. Translators: {n} is the number of missed calls the user has not looked at yet.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#, python-brace-format
+msgid "{n} unseen — open the Calls tab"
+msgid_plural "{n} unseen — open the Calls tab"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Grant Tether notification-policy access on the phone to change this"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Stop ringing"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Synced automatically in both directions. Last text from the phone appears here."
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/widgets/overview_page.rs
+#, python-brace-format
+msgid "Unpair {device}?"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "The phone will forget this computer too. You can pair again at any time."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/overview_page.rs
+msgid "Unpaired"
+msgstr ""
+
+#. Translators: {n} is the number of selected photos and videos.
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "{n} selected"
+msgid_plural "{n} selected"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: an item is a photo or a video.
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "The {n} loaded item is selected. The phone has more in this view."
+msgid_plural "All {n} loaded items are selected. The phone has more in this view."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "Loading the rest of this view. {n} item so far."
+msgid_plural "Loading the rest of this view. {n} items so far."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "The {n} item in this view is selected."
+msgid_plural "All {n} items in this view are selected."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: progress of a download of photos; {done} and {total} are numbers of items.
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "Downloading {done} of {total}"
+msgstr ""
+
+#. Translators: progress of a download of photos; {done} and {total} are numbers of items, {failed} is how many could not be downloaded.
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "Downloading {done} of {total}. {failed} failed so far."
+msgid_plural "Downloading {done} of {total}. {failed} failed so far."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {n} is a number of photos and videos; the sentence follows the summary of a download.
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "{n} could not be downloaded."
+msgid_plural "{n} could not be downloaded."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {saved} and {total} are numbers of photos and videos, {folder} is the name of a folder.
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "Download cancelled. {saved} of {total} items is in {folder}."
+msgid_plural "Download cancelled. {saved} of {total} items are in {folder}."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {n} is a number of photos and videos, {folder} the name of a folder.
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "Downloaded {n} item to {folder}."
+msgid_plural "Downloaded {n} items to {folder}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "The item could not be downloaded."
+msgid_plural "None of the {n} items could be downloaded."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {saved} and {total} are numbers of photos and videos, {folder} is the name of a folder. The plural form follows {total}.
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "Downloaded {saved} of {total} items to {folder}."
+msgid_plural "Downloaded {saved} of {total} items to {folder}."
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/photo_selection.rs
+#, python-brace-format
+msgid "{n} item was not downloaded"
+msgid_plural "{n} items were not downloaded"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "All albums"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Album"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Reload the photo index from the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Select photos (or hold Ctrl or Shift and click, or click the check mark on a photo)"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Confirm the deletion on your phone to finish"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "No photos"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Nothing matches this filter, or the phone has not shared its photo index yet."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Stop the download; files that are already downloaded stay"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Details"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "See which items were not downloaded"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#: crates/tether-gtk/src/widgets/transfer_row.rs
+msgid "Show in folder"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Open the folder with the downloaded files"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Delete from the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Download to…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Save as…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Download"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Download the originals to the folder for received files"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "More ways to download"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Copy to the clipboard"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Select all"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Delete from phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Could not load photos: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Select everything"
+msgstr ""
+
+#. Translators: {name} is the file name of a photo or video, {reason} is why it could not be downloaded.
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Could not download {name} from the phone: {reason}"
+msgstr ""
+
+#. Translators: {name} is the file name of a photo or video.
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Could not download {name} from the phone"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Save photo as"
+msgstr ""
+
+#. Translators: title of the dialog that asks for the folder to download photos to.
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Download to"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Download here"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Photos can only be downloaded to a folder on this computer."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "A download is already running."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Could not start the download: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Cancelling…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "These items are still on the phone. Nothing was saved for them."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Could not download the selection"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Image copied to the clipboard"
+msgstr ""
+
+#. Translators: toast after photos or videos were copied to the clipboard as files.
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "{n} file copied"
+msgid_plural "{n} files copied"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {name} is the file name of a photo or video.
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Delete {name}?"
+msgstr ""
+
+#. Translators: an item is a photo or a video.
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Delete {n} item?"
+msgid_plural "Delete {n} items?"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "They are removed from the phone's storage. Android may ask you to confirm on the phone."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+msgid "Delete"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Could not delete: {error}"
+msgstr ""
+
+#. Translators: an item is a photo or a video.
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Deleted {n} item"
+msgid_plural "Deleted {n} items"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "{n} item could not be deleted"
+msgid_plural "{n} items could not be deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: {deleted} and {failed} are numbers of photos and videos. The plural form follows {failed}.
+#: crates/tether-gtk/src/widgets/photos_view.rs
+#, python-brace-format
+msgid "Deleted {deleted}, {failed} could not be deleted"
+msgid_plural "Deleted {deleted}, {failed} could not be deleted"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tether-gtk/src/widgets/thread_row.rs
+msgid "No messages yet"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/transfer_row.rs
+msgid "Cancel transfer"
+msgstr ""
+
+#. Translators: a file transfer in progress; {done} and {total} are sizes such as "1.2 MB".
+#: crates/tether-gtk/src/widgets/transfer_row.rs
+#, python-brace-format
+msgid "Receiving · {done} of {total}"
+msgstr ""
+
+#. Translators: a file transfer in progress; {done} and {total} are sizes such as "1.2 MB".
+#: crates/tether-gtk/src/widgets/transfer_row.rs
+#, python-brace-format
+msgid "Sending · {done} of {total}"
+msgstr ""
+
+#. Translators: a finished file transfer; {size} is a size such as "1.2 MB", {time} a phrase such as "5 min ago".
+#: crates/tether-gtk/src/widgets/transfer_row.rs
+#, python-brace-format
+msgid "Received · {size} · {time}"
+msgstr ""
+
+#. Translators: a finished file transfer; {size} is a size such as "1.2 MB", {time} a phrase such as "5 min ago".
+#: crates/tether-gtk/src/widgets/transfer_row.rs
+#, python-brace-format
+msgid "Sent · {size} · {time}"
+msgstr ""
+
+#. Translators: state of a file transfer.
+#: crates/tether-gtk/src/widgets/transfer_row.rs
+msgid "Failed"
+msgstr ""
+
+#. Translators: state of a file transfer; {error} is the reason.
+#: crates/tether-gtk/src/widgets/transfer_row.rs
+#, python-brace-format
+msgid "Failed · {error}"
+msgstr ""
+
+#. Translators: a file transfer could not be cancelled; {error} is the reason.
+#: crates/tether-gtk/src/widgets/transfer_row.rs
+#, python-brace-format
+msgid "Could not cancel: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Webcam"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Use as webcam"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Set up…"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Add the virtual camera that call apps on this computer will see"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Rotation"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Turn the picture a quarter anticlockwise"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Turn the picture a quarter clockwise"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Mirror the picture"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Swap left and right"
+msgstr ""
+
+#. Translators: the light next to the phone's camera.
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Torch"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "The light next to the camera"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Zoom"
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Streaming now"
+msgstr ""
+
+#. Translators: {device} is the name of another phone.
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+#, python-brace-format
+msgid "{device} is the webcam right now. Switch it off there first."
+msgstr ""
+
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "Another phone is the webcam right now. Switch it off there first."
+msgstr ""
+
+#. Translators: follows the state of the virtual camera, as in "Ready · in use by Pixel 8"; {device} is the name of another phone.
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+#, python-brace-format
+msgid "in use by {device}"
+msgstr ""
+
+#. Translators: follows the state of the virtual camera, as in "Ready · in use by another phone".
+#: crates/tether-gtk/src/widgets/webcam_group.rs
+msgid "in use by another phone"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Show pairing QR…"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Add device by address…"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Add device"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "_Preferences"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "_About Tether"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "_Quit"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Main menu"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "No devices yet"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Install Tether on your phone and scan the pairing QR, or wait for a phone on this network to appear here."
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Select a device"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Pick a phone or tablet in the sidebar to see its messages, photos, files and notifications."
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "The background service (tetherd) keeps the connection to your phone. Start it to see your devices."
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Start service"
+msgstr ""
+
+#. Translators: below the "Start service" button; {command} is the command that the button runs.
+#: crates/tether-gtk/src/window.rs
+#, python-brace-format
+msgid "Runs: {command}"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Pairing did not finish"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+msgid "Show QR Code"
+msgstr ""
+
+#. Translators: {device} is the name of a phone.
+#: crates/tether-gtk/src/window.rs
+#, python-brace-format
+msgid "Pair with {device}?"
+msgstr ""
+
+#. Translators: button of the "Pair with …?" dialog: decide later.
+#: crates/tether-gtk/src/window.rs
+msgid "Later"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+#, python-brace-format
+msgid "Could not confirm pairing: {error}"
+msgstr ""
+
+#: crates/tether-gtk/src/window.rs
+#, python-brace-format
+msgid "Could not reject pairing: {error}"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+msgid "Bluetooth is blocked (rfkill)"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+#, python-brace-format
+msgid "Cannot power on the Bluetooth adapter: {error}"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+msgid "A Bluetooth pairing is already in progress"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+msgid "Bluetooth is not available (BlueZ not running)"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+msgid "No Bluetooth adapter found"
+msgstr ""
+
+#. Translators: {names} is a list of the Bluetooth names the phone may have.
+#: crates/tetherd/src/bluetooth.rs
+#, python-brace-format
+msgid "Phone not found over Bluetooth (looked for {names}); make it discoverable and retry"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+#, python-brace-format
+msgid "Pairing failed: {error}"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+msgid "Pairing timed out"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+msgid "Bluetooth is not available"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+msgid "Bluetooth connect timed out"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+#, python-brace-format
+msgid "Bluetooth connect failed: {error}"
+msgstr ""
+
+#: crates/tetherd/src/bluetooth.rs
+#, python-brace-format
+msgid "Bluetooth disconnect failed: {error}"
+msgstr ""
+
+#. Translators: {device} is the name of a phone; title of a notification.
+#: crates/tetherd/src/dbus/mod.rs
+#, python-brace-format
+msgid "{device} battery low"
+msgstr ""
+
+#. Translators: {percent} is the charge of the phone's battery, a number from 0 to 100.
+#: crates/tetherd/src/dbus/mod.rs
+#, python-brace-format
+msgid "{percent}% remaining"
+msgstr ""
+
+#: crates/tetherd/src/features/bt.rs
+msgid "Bluetooth is not available on this computer (BlueZ not running)"
+msgstr ""
+
+#. Translators: shown in place of the caller's name when the number is withheld.
+#: crates/tetherd/src/features/calls.rs
+msgid "Private number"
+msgstr ""
+
+#. Translators: stands in for the name of a phone when it is not known, as in "on phone".
+#. Translators: stands in for the name of a phone when it is not known, as in "File received from phone".
+#. Translators: stands in for the name of a phone when it is not known, as in "Shared from phone".
+#. Translators: stands in for the name of a phone when it is not known, as in "Send to phone using Tetheron".
+#: crates/tetherd/src/features/calls.rs crates/tetherd/src/features/files.rs
+#: crates/tetherd/src/features/misc.rs crates/tetherd/src/file_manager.rs
+msgid "phone"
+msgstr ""
+
+#. Translators: text of the notification of an incoming call: {number} is the caller's phone number, {device} the name of the phone that rings.
+#: crates/tetherd/src/features/calls.rs
+#, python-brace-format
+msgid "{number} · on {device}"
+msgstr ""
+
+#. Translators: text of the notification of an incoming call: {device} is the name of the phone that rings.
+#: crates/tetherd/src/features/calls.rs
+#, python-brace-format
+msgid "on {device}"
+msgstr ""
+
+#. Translators: {version} is a version number such as 33.0.3; "adb" is the name of a program.
+#: crates/tetherd/src/features/enhance.rs
+#, python-brace-format
+msgid "adb {version} is too old; version 34.0.0 or newer is needed"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "adb is not installed on this computer"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "The phone is not connected to Tether"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Allow USB debugging in the prompt on the phone"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "The phone no longer accepts this computer for Wireless debugging; pair again"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "No permission to open the phone's USB device (udev rules for adb are missing)"
+msgstr ""
+
+#. Translators: {state} is a word of the adb program, such as offline or recovery.
+#: crates/tetherd/src/features/enhance.rs
+#, python-brace-format
+msgid "adb reports the phone as {state}"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Developer options are switched off on the phone"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Wireless debugging is off. If it does not stay on, switch it on under Developer options on the phone and choose \"Always allow on this network\""
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Wireless debugging is off on the phone"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "The phone is not reachable over adb"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Allow USB debugging in the prompt on the phone, then try again"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "The connected adb devices are linked to other phones"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "No phone with USB debugging or Wireless debugging is connected to this computer"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "No connected adb device answered as this phone (is it the phone that is plugged in?)"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Timed out waiting for the phone"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "The phone is not showing a pairing code (open Wireless debugging and choose Pair device with pairing code)"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Network discovery (Avahi) is not available on this computer"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Paired, but the phone is not advertising Wireless debugging on this network"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Connected, but adb does not list the phone as authorised"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Could not read the phone's serial number"
+msgstr ""
+
+#: crates/tetherd/src/features/enhance.rs
+msgid "Paired with adb, but no paired phone confirmed the link (is the Tether app on that phone connected to this computer?)"
+msgstr ""
+
+#. Translators: {device} is the name of a phone; title of a notification.
+#: crates/tetherd/src/features/files.rs
+#, python-brace-format
+msgid "Could not send to {device}"
+msgstr ""
+
+#. Translators: {device} is the name of a phone; title of a notification. The body names the file or says how many files.
+#: crates/tetherd/src/features/files.rs
+#, python-brace-format
+msgid "Sent to {device}"
+msgstr ""
+
+#. Translators: body of a notification; the phone did not accept the files that were sent to it.
+#: crates/tetherd/src/features/files.rs
+msgid "The phone declined."
+msgstr ""
+
+#. Translators: body of a notification; files were offered to the phone and nobody accepted them there in time.
+#: crates/tetherd/src/features/files.rs
+msgid "The phone did not answer."
+msgstr ""
+
+#. Translators: body of a notification; a file transfer stopped half-way.
+#: crates/tetherd/src/features/files.rs
+msgid "The connection was lost."
+msgstr ""
+
+#. Translators: body of a notification; a file transfer was stopped on the phone.
+#: crates/tetherd/src/features/files.rs
+msgid "Cancelled on the phone."
+msgstr ""
+
+#. Translators: title of a notification; "Send to <phone>" was chosen in the file manager.
+#: crates/tetherd/src/features/files.rs
+msgid "Files not sent"
+msgstr ""
+
+#. Translators: body of a notification; the phone was unpaired after its entry was added to the file manager's menu.
+#: crates/tetherd/src/features/files.rs
+msgid "That phone is not paired with this computer any more."
+msgstr ""
+
+#. Translators: body of a notification; files could not be sent because the phone is not connected.
+#: crates/tetherd/src/features/files.rs
+msgid "Nothing was sent. Connect the phone and send the files again."
+msgstr ""
+
+#. Translators: body of a notification; "Send to <phone>" was chosen in the file manager for folders, or for files that are on another computer.
+#: crates/tetherd/src/features/files.rs
+msgid "Select files that are on this computer. Folders cannot be sent."
+msgstr ""
+
+#. Translators: {device} is the name of a phone; title of a notification.
+#: crates/tetherd/src/features/misc.rs
+#, python-brace-format
+msgid "Shared from {device}"
+msgstr ""
+
+#: crates/tetherd/src/features/phone_audio.rs
+#: crates/tetherd/src/features/webcam.rs
+msgid "Waiting for the enhanced tier (the phone's helper is not running)"
+msgstr ""
+
+#: crates/tetherd/src/features/phone_audio.rs
+msgid "Paused while a call is in progress"
+msgstr ""
+
+#: crates/tetherd/src/features/phone_audio.rs
+#, python-brace-format
+msgid "The phone could not start the capture: {error}"
+msgstr ""
+
+#: crates/tetherd/src/features/phone_audio.rs
+msgid "The phone closed the audio stream"
+msgstr ""
+
+#. Translators: {reason} is a short code from the phone, such as capture_error.
+#: crates/tetherd/src/features/phone_audio.rs
+#, python-brace-format
+msgid "The phone stopped the capture ({reason})"
+msgstr ""
+
+#. Translators: name of a contact that has no name, number or e-mail address.
+#: crates/tetherd/src/features/vcard.rs
+msgid "Unknown"
+msgstr ""
+
+#: crates/tetherd/src/features/webcam.rs
+msgid "The virtual camera was not checked yet"
+msgstr ""
+
+#: crates/tetherd/src/features/webcam.rs
+msgid "Another phone is the webcam"
+msgstr ""
+
+#: crates/tetherd/src/features/webcam.rs
+msgid "Set up the virtual camera first"
+msgstr ""
+
+#: crates/tetherd/src/features/webcam.rs
+msgid "The camera of this phone cannot be opened through adb"
+msgstr ""
+
+#: crates/tetherd/src/features/webcam.rs
+msgid "The camera is switched off on the phone (privacy switch or device policy)"
+msgstr ""
+
+#: crates/tetherd/src/features/webcam.rs
+msgid "The camera is in use on the phone"
+msgstr ""
+
+#: crates/tetherd/src/features/webcam.rs
+msgid "The phone does not have the chosen camera"
+msgstr ""
+
+#. Translators: {reason} is a short code from the phone, such as encoder_error.
+#: crates/tetherd/src/features/webcam.rs
+#, python-brace-format
+msgid "The phone stopped the camera ({reason})"
+msgstr ""
+
+#: crates/tetherd/src/features/webcam.rs
+#, python-brace-format
+msgid "The phone could not start the camera: {error}"
+msgstr ""
+
+#: crates/tetherd/src/features/webcam.rs
+msgid "The phone closed the camera stream"
+msgstr ""
+
+#. Translators: an entry of the file manager's right-click menu for the selected files. {device} is the name of a phone.
+#: crates/tetherd/src/file_manager.rs
+#, python-brace-format
+msgid "Send to {device} using Tetheron"
+msgstr ""
+
+#: crates/tetherd/src/notify.rs crates/tetherd/src/notify_group.rs
+msgid "Reply"
+msgstr ""
+
+#. Translators: {code} is the six-digit pairing code, {device} the name of a phone.
+#: crates/tetherd/src/notify.rs
+#, python-brace-format
+msgid "Code {code}. Confirm if {device} shows the same code."
+msgstr ""
+
+#. Translators: {device} is the name of a phone; title of a notification.
+#: crates/tetherd/src/notify.rs
+#, python-brace-format
+msgid "Pairing request from {device}"
+msgstr ""
+
+#: crates/tetherd/src/notify.rs
+msgid "Confirm"
+msgstr ""
+
+#: crates/tetherd/src/notify.rs
+msgid "Call back"
+msgstr ""
+
+#. Translators: {caller} is a contact name or a phone number; title of a notification.
+#: crates/tetherd/src/notify.rs
+#, python-brace-format
+msgid "Missed call from {caller}"
+msgstr ""
+
+#. Translators: title of several notifications of one app shown as one; {app} is the app's name.
+#: crates/tetherd/src/notify_group.rs
+#, python-brace-format
+msgid "{app} · {n} notification"
+msgid_plural "{app} · {n} notifications"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: last line of a group of notifications: {n} further ones are not listed.
+#: crates/tetherd/src/notify_group.rs
+#, python-brace-format
+msgid "+{n} more"
+msgid_plural "+{n} more"
+msgstr[0] ""
+msgstr[1] ""
+
+#: crates/tetherd/src/phone_audio.rs
+msgid "This build of tetherd has no audio support (built without the `audio` feature)"
+msgstr ""
+
+#: crates/tetherd/src/phone_audio.rs
+msgid "This phone's Android build cannot capture its audio"
+msgstr ""
+
+#. Translators: phone_audio_source is a key of the configuration file, {value} what it is set to.
+#: crates/tetherd/src/phone_audio.rs
+#, python-brace-format
+msgid "Unknown phone_audio_source {value}"
+msgstr ""
+
+#. Translators: {value} is what the key phone_audio_source of the configuration file is set to.
+#: crates/tetherd/src/phone_audio.rs
+#, python-brace-format
+msgid "The audio source {value} does not work on this phone (phone_audio_source)"
+msgstr ""
+
+#. Translators: {package} is the name of a package, or a description of what to install.
+#: crates/tetherd/src/phone_audio.rs
+#, python-brace-format
+msgid "The GStreamer Opus decoder is missing (install {package})"
+msgstr ""
+
+#: crates/tetherd/src/phone_audio.rs
+#, python-brace-format
+msgid "No audio output could be opened ({error})"
+msgstr ""
+
+#: crates/tetherd/src/webcam.rs
+msgid "This build of tetherd has no webcam support (built without the `webcam` feature)"
+msgstr ""
+
+#: crates/tetherd/src/webcam.rs
+msgid "The phone sent no video"
+msgstr ""
+
+#. Translators: {package} is the name of a package, or a description of what to install.
+#: crates/tetherd/src/webcam.rs
+#, python-brace-format
+msgid "The GStreamer V4L2 output is missing (install {package})"
+msgstr ""
+
+#. Translators: {path} is a device such as /dev/video10.
+#: crates/tetherd/src/webcam.rs
+#, python-brace-format
+msgid "The virtual camera {path} could not be opened: {error}"
+msgstr ""
+
+#. Translators: {package} is the name of a package, or a description of what to install.
+#: crates/tetherd/src/webcam.rs
+#, python-brace-format
+msgid "The video parser is not installed (install {package})"
+msgstr ""
+
+#. Translators: {package} is the name of a package, or a description of what to install.
+#: crates/tetherd/src/webcam.rs
+#, python-brace-format
+msgid "No H.264 video decoder is installed (install {package})"
+msgstr ""
+
+#: crates/tetherd/src/webcam.rs
+#, python-brace-format
+msgid "The virtual camera failed: {error}"
+msgstr ""
+
+#: crates/tetherd/src/webcam.rs
+#, python-brace-format
+msgid "The video decoder failed: {error}"
+msgstr ""
+
+#: crates/tetherd/src/webcam_setup.rs
+msgid "The virtual camera driver (v4l2loopback) is not installed"
+msgstr ""
+
+#. Translators: webcam_device is a key of the configuration file, {value} what it is set to.
+#: crates/tetherd/src/webcam_setup.rs
+#, python-brace-format
+msgid "webcam_device {value} is not a v4l2loopback device"
+msgstr ""
+
+#. Translators: v4l2loopback is the kernel module of the virtual camera, {name} the name its device should have.
+#: crates/tetherd/src/webcam_setup.rs
+#, python-brace-format
+msgid "v4l2loopback is loaded without a device named \"{name}\""
+msgstr ""
+
+#. Translators: {name} is the name the device should have, {devices} a list of the devices that exist; webcam_device is a key of the configuration file.
+#: crates/tetherd/src/webcam_setup.rs
+#, python-brace-format
+msgid "v4l2loopback is loaded without a device named \"{name}\" (it has {devices}); set webcam_device to use one of them"
+msgstr ""
+
+#: crates/tetherd/src/webcam_setup.rs
+msgid "The virtual camera driver is installed but not loaded. Secure Boot is on: loading works only if the module was signed with an enrolled key"
+msgstr ""
+
+#: crates/tetherd/src/webcam_setup.rs
+msgid "The virtual camera driver is installed but not loaded"
+msgstr ""
+
+#. Translators: {release} is the version of the running kernel; keep the command as it is.
+#: crates/tetherd/src/webcam_setup.rs
+#, python-brace-format
+msgid "v4l2loopback is installed but was not built for the running kernel {release} (try: sudo dkms autoinstall)"
+msgstr ""
+
+#. Translators: keep the command as it is.
+#: crates/tetherd/src/webcam_setup.rs
+msgid "Secure Boot rejected the virtual camera driver: its signing key is not enrolled. Enrol the machine owner key (sudo mokutil --import /var/lib/shim-signed/mok/MOK.der, then reboot and confirm) and try again"
+msgstr ""
+
+#. Translators: {error} is the kernel's message.
+#: crates/tetherd/src/webcam_setup.rs
+#, python-brace-format
+msgid "The kernel refused to load the virtual camera driver ({error})"
+msgstr ""
+
+#: crates/tetherd/src/webcam_setup.rs
+msgid "The set-up script failed"
+msgstr ""
+
+#. Translators: {path} is the path of the AppImage file; keep the command as it is.
+#: crates/tetherd/src/webcam_setup.rs
+#, python-brace-format
+msgid "The webcam set-up is not installed. Run this once in a terminal: sudo {path} --install-system"
+msgstr ""
+
+#: crates/tetherd/src/webcam_setup.rs
+#, python-brace-format
+msgid "The set-up script {path} is not installed. It comes with the Tetheron package, version 0.5.0 or newer; install or update the package and try again."
+msgstr ""
+
+#. Translators: {program} is the name of a command (pkexec, systemd-run).
+#: crates/tetherd/src/webcam_setup.rs
+#, python-brace-format
+msgid "{program} is not installed"
+msgstr ""
+
+#: crates/tetherd/src/webcam_setup.rs
+msgid "Not authorised to set up the virtual camera"
+msgstr ""
+
+#. Translators: the name of the app. Leave it as it is.
+#: crates/tether-gtk/data/org.tether.Tether.desktop
+msgid "Tetheron"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.desktop
+msgid "Phone companion"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.desktop
+msgid "Notifications, messages, calls, files and the screen of your Android phone on this desktop"
+msgstr ""
+
+#. Translators: search words for the app menu. Keep the semicolons, also the last one.
+#: crates/tether-gtk/data/org.tether.Tether.desktop
+msgid "phone;android;notifications;messages;calls;sync;link;mirror;tether;"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.desktop
+msgid "Show pairing QR"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.desktop
+msgid "Start in background"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "Your Android phone on your Linux desktop"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "Tetheron connects your Android phone to your Linux desktop over your own network. Read and answer notifications and text messages, take calls through the computer, move files and photos both ways, share the clipboard and control what is playing on the phone."
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "With a one-time set-up over USB debugging, the phone's screen and its apps open in windows on the desktop, with mouse and keyboard, and the phone's audio plays on the computer."
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "Pair by scanning a QR code or by confirming a six-digit code shown on both devices. Phone and desktop authenticate each other with pinned certificates and talk directly; there is no account and no cloud service."
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "Notifications with actions, replies and dismissal in both directions"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "SMS and MMS with full history, contacts and search"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "Calls: answer, dial and talk through the computer over Bluetooth"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "Photos, file transfer both ways and clipboard sync"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "Media controls, phone volume, Do Not Disturb, find my phone, battery"
+msgstr ""
+
+#: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
+msgid "Phone screen, phone apps in windows and phone audio (USB debugging)"
+msgstr ""

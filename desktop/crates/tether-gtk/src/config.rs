@@ -12,6 +12,8 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
+use crate::i18n::gettext;
+
 pub const APP_ID: &str = "org.tether.Tether";
 /// Application id used by `tether --mock` so a mock instance can run next to the real app.
 pub const APP_ID_MOCK: &str = "org.tether.Tether.Mock";
@@ -38,6 +40,10 @@ pub struct GtkConfig {
     pub app_recents: BTreeMap<String, Vec<String>>,
     /// Show preinstalled apps in the launcher.
     pub apps_show_system: bool,
+    /// The SIM (`sub_id`) last chosen in the dialer, per device id.
+    pub call_sim: BTreeMap<String, i32>,
+    /// The SIM (`sub_id`) last chosen for a text message, per device id.
+    pub message_sim: BTreeMap<String, i32>,
 }
 
 impl Default for GtkConfig {
@@ -54,6 +60,8 @@ impl Default for GtkConfig {
             app_sizes: BTreeMap::new(),
             app_recents: BTreeMap::new(),
             apps_show_system: false,
+            call_sim: BTreeMap::new(),
+            message_sim: BTreeMap::new(),
         }
     }
 }
@@ -119,31 +127,29 @@ pub fn autostart_enabled() -> bool {
 /// Create or remove `~/.config/autostart/org.tether.Tether.desktop`.
 pub fn set_autostart(enabled: bool) -> std::io::Result<()> {
     let Some(path) = autostart_path() else {
-        return Err(std::io::Error::other("no config directory"));
+        // Translators: an error, shown after "Could not …: ".
+        return Err(std::io::Error::other(gettext("no config directory")));
     };
     if enabled {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let exec = std::env::current_exe()
-            .ok()
-            .and_then(|p| {
-                // Prefer a bare `tether` when it is installed on PATH-like locations;
-                // otherwise pin the absolute path so dev builds work too.
-                let s = p.to_string_lossy().to_string();
-                if s.starts_with("/usr/") || s.starts_with("/app/") {
-                    None
-                } else {
-                    Some(s)
-                }
-            })
-            .unwrap_or_else(|| "tether".to_owned());
+        // The AppImage's launcher, a bare `tether` for an installed build,
+        // or the absolute path so that development builds work too.
+        let exec = crate::apps::pin::exec_value(
+            &crate::apps::pin::this_launcher_program(),
+            &["--background"],
+        );
+        // Translators: description of the entry that starts the app when
+        // the user logs in; shown in the desktop's list of startup programs.
+        let comment =
+            crate::apps::pin::escape_value(&gettext("Keep your phone connected in the background"));
         let contents = format!(
             "[Desktop Entry]\n\
              Type=Application\n\
              Name=Tetheron\n\
-             Comment=Keep your phone connected in the background\n\
-             Exec={exec} --background\n\
+             Comment={comment}\n\
+             Exec={exec}\n\
              Icon={APP_ID}\n\
              Terminal=false\n\
              NoDisplay=true\n\
@@ -158,5 +164,25 @@ pub fn set_autostart(enabled: bool) -> std::io::Result<()> {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(e),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn remembered_sims_round_trip_and_default_to_none() {
+        // A file written before the SIM maps existed still loads.
+        let old: GtkConfig = toml::from_str("show_tray = false\n").unwrap();
+        assert!(old.call_sim.is_empty() && old.message_sim.is_empty());
+
+        let mut cfg = GtkConfig::default();
+        cfg.call_sim.insert("abc".into(), 2);
+        cfg.message_sim.insert("abc".into(), 1);
+        let back: GtkConfig = toml::from_str(&toml::to_string_pretty(&cfg).unwrap()).unwrap();
+        assert_eq!(back.call_sim.get("abc"), Some(&2));
+        assert_eq!(back.message_sim.get("abc"), Some(&1));
+        assert_eq!(back, cfg);
     }
 }

@@ -28,6 +28,11 @@
   border-radius: 8px;
 }
 
+/* Header of an app's group in the notification list */
+.notification-group-header image {
+  border-radius: 6px;
+}
+
 .small-pill {
   padding-top: 2px;
   padding-bottom: 2px;
@@ -467,3 +472,30 @@ menubutton.call-control > button {
 .webcam-command {
   padding: 8px 8px 8px 12px;
 }
+
+/* --- Photos: selecting without a mode (added for bulk download) ----------- */
+/* The check mark is a ring while the pointer is over a tile, or on every
+   tile in selection mode, and filled once the tile is selected. */
+.photo-tile .photo-check {
+  background-color: alpha(black, 0.35);
+  box-shadow: inset 0 0 0 2px alpha(white, 0.9);
+  color: transparent;
+}
+.photo-tile:hover .photo-check,
+.photo-grid.selection-mode .photo-tile .photo-check {
+  opacity: 0.9;
+}
+.photo-tile.selected {
+  box-shadow: inset 0 0 0 3px @accent_bg_color;
+}
+.photo-tile.selected .photo-check {
+  opacity: 1;
+  background-color: @accent_bg_color;
+  box-shadow: none;
+  color: @accent_fg_color;
+}
+.photo-download-bar {
+  padding: 6px 10px;
+  border-top: 1px solid alpha(currentColor, 0.12);
+}
+/* --- end of Photos: selecting without a mode ------------------------------ */

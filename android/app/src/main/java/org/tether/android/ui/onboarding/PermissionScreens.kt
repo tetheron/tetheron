@@ -2,6 +2,7 @@
 package org.tether.android.ui.onboarding
 
 import android.content.Intent
+import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import org.tether.android.R
 import org.tether.android.core.Permissions
 import org.tether.android.core.TLog
 import org.tether.android.ui.PlatformChecks
@@ -47,13 +49,10 @@ import org.tether.android.ui.rememberResumeTick
 @Composable
 fun WelcomeScreen(onNext: () -> Unit) {
     StepScaffold(
-        title = "Welcome to Tether",
+        title = stringResource(R.string.onboarding_welcome_title),
         icon = Icons.Filled.Link,
-        body = "Tether links this phone to your Linux PC over your local network. " +
-            "Your notifications, battery level and replies travel directly between the two devices, " +
-            "encrypted end to end, with no account and no cloud.\n\n" +
-            "The next few steps grant the permissions Tether needs to run reliably in the background.",
-        primaryLabel = "Get started",
+        body = stringResource(R.string.onboarding_welcome_body),
+        primaryLabel = stringResource(R.string.onboarding_welcome_start),
         onPrimary = onNext,
     )
 }
@@ -65,17 +64,16 @@ fun NotificationPermissionScreen(onNext: () -> Unit, onBack: () -> Unit) {
     var granted by remember(tick) { mutableStateOf(PlatformChecks.postNotificationsGranted(context)) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
     StepScaffold(
-        title = "Show a status notification",
+        title = stringResource(R.string.onboarding_notif_perm_title),
         icon = Icons.Filled.Notifications,
-        body = "Android requires a small, silent notification while Tether keeps the connection to your PC alive. " +
-            "It is the only notification Tether itself will post, apart from pairing requests.",
-        primaryLabel = if (granted) "Continue" else "Allow notifications",
+        body = stringResource(R.string.onboarding_notif_perm_body),
+        primaryLabel = stringResource(if (granted) R.string.common_continue else R.string.onboarding_notif_perm_allow),
         onPrimary = { if (granted) onNext() else launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS) },
-        secondaryLabel = if (granted) null else "Skip for now",
+        secondaryLabel = if (granted) null else stringResource(R.string.common_skip_for_now),
         onSecondary = if (granted) null else onNext,
         onBack = onBack,
     ) {
-        if (granted) Text("Granted.", color = MaterialTheme.colorScheme.primary)
+        if (granted) Text(stringResource(R.string.onboarding_notif_perm_granted), color = MaterialTheme.colorScheme.primary)
     }
 }
 
@@ -88,37 +86,38 @@ fun NotificationAccessScreen(onNext: () -> Unit, onBack: () -> Unit) {
     var attempted by remember { mutableStateOf(false) }
 
     StepScaffold(
-        title = "Notification access",
+        title = stringResource(R.string.onboarding_notif_access_title),
         icon = Icons.Filled.NotificationsActive,
-        body = "To mirror notifications to your PC, Tether needs notification access. " +
-            "Tap the button, find Tether in the list and turn it on.",
-        primaryLabel = if (enabled) "Continue" else "Open notification access settings",
+        body = stringResource(R.string.onboarding_notif_access_body),
+        primaryLabel = stringResource(if (enabled) R.string.common_continue else R.string.onboarding_notif_access_open),
         onPrimary = {
             if (enabled) onNext() else {
                 attempted = true
                 openListenerSettings(context)
             }
         },
-        secondaryLabel = if (enabled) null else "Skip for now",
+        secondaryLabel = if (enabled) null else stringResource(R.string.common_skip_for_now),
         onSecondary = if (enabled) null else onNext,
         onBack = onBack,
     ) {
         if (enabled) {
-            Text("Notification access is on.", color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.onboarding_notif_access_on), color = MaterialTheme.colorScheme.primary)
         } else if (sideloaded) {
             InfoCard(
-                title = if (attempted) "Toggle greyed out? Allow restricted settings first" else "Installed outside an app store?",
+                title = stringResource(
+                    if (attempted) R.string.onboarding_notif_access_restricted_title_attempted
+                    else R.string.onboarding_notif_access_restricted_title,
+                ),
                 lines = listOf(
-                    "Long-press the Tether icon and open App info (or Settings → Apps → Tether).",
-                    "Tap the ⋮ menu in the top-right corner.",
-                    "Choose \"Allow restricted settings\" and confirm.",
-                    "Come back here and open notification access again; the switch is now enabled.",
+                    stringResource(R.string.onboarding_notif_access_restricted_step1),
+                    stringResource(R.string.onboarding_notif_access_restricted_step2),
+                    stringResource(R.string.onboarding_notif_access_restricted_step3),
+                    stringResource(R.string.onboarding_notif_access_restricted_step4),
                 ),
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                "Android 13+ hides notification access for sideloaded apps until you allow restricted settings. " +
-                    "This is a one-time step.",
+                stringResource(R.string.onboarding_notif_access_restricted_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -143,12 +142,10 @@ fun BatteryOptimizationScreen(onNext: () -> Unit, onBack: () -> Unit) {
     val tick = rememberResumeTick()
     val ignoring = remember(tick) { PlatformChecks.ignoringBatteryOptimizations(context) }
     StepScaffold(
-        title = "Stay connected in the background",
+        title = stringResource(R.string.onboarding_battery_title),
         icon = Icons.Filled.BatteryChargingFull,
-        body = "Android may pause Tether when the screen is off, which breaks notification mirroring. " +
-            "Exempting Tether from battery optimisation keeps the link to your PC alive. " +
-            "Tether uses no wake locks and only wakes up when data arrives.",
-        primaryLabel = if (ignoring) "Continue" else "Allow unrestricted battery use",
+        body = stringResource(R.string.onboarding_battery_body),
+        primaryLabel = stringResource(if (ignoring) R.string.common_continue else R.string.onboarding_battery_allow),
         onPrimary = {
             if (ignoring) onNext() else {
                 @Suppress("BatteryLife")
@@ -160,32 +157,31 @@ fun BatteryOptimizationScreen(onNext: () -> Unit, onBack: () -> Unit) {
                 }
             }
         },
-        secondaryLabel = if (ignoring) null else "Skip for now",
+        secondaryLabel = if (ignoring) null else stringResource(R.string.common_skip_for_now),
         onSecondary = if (ignoring) null else onNext,
         onBack = onBack,
     ) {
-        if (ignoring) Text("Battery optimisation is off for Tether.", color = MaterialTheme.colorScheme.primary)
+        if (ignoring) Text(stringResource(R.string.onboarding_battery_off), color = MaterialTheme.colorScheme.primary)
     }
 }
 
 @Composable
 fun SamsungTipScreen(onNext: () -> Unit, onBack: () -> Unit) {
     StepScaffold(
-        title = "One more step on Samsung",
+        title = stringResource(R.string.onboarding_samsung_title),
         icon = Icons.Filled.PhoneAndroid,
-        body = "One UI puts apps to sleep aggressively, even with battery optimisation off. " +
-            "Add Tether to the \"Never sleeping apps\" list so it keeps running:",
-        primaryLabel = "Continue",
+        body = stringResource(R.string.onboarding_samsung_body),
+        primaryLabel = stringResource(R.string.common_continue),
         onPrimary = onNext,
         onBack = onBack,
     ) {
         InfoCard(
-            title = "Settings → Battery",
+            title = stringResource(R.string.onboarding_samsung_card_title),
             lines = listOf(
-                "Open Settings → Battery (or Battery and device care → Battery).",
-                "Tap \"Background usage limits\".",
-                "Open \"Never sleeping apps\" and tap +.",
-                "Select Tether and tap Add.",
+                stringResource(R.string.onboarding_samsung_step1),
+                stringResource(R.string.onboarding_samsung_step2),
+                stringResource(R.string.onboarding_samsung_step3),
+                stringResource(R.string.onboarding_samsung_step4),
             ),
         )
     }
@@ -194,12 +190,10 @@ fun SamsungTipScreen(onNext: () -> Unit, onBack: () -> Unit) {
 @Composable
 fun DoneScreen(onFinish: () -> Unit) {
     StepScaffold(
-        title = "You're all set",
+        title = stringResource(R.string.onboarding_done_title),
         icon = Icons.Filled.TaskAlt,
-        body = "Tether is paired and running in the background. Notifications from this phone now appear on your PC, " +
-            "and you can reply or dismiss them from there.\n\n" +
-            "You can add more PCs, choose which apps are mirrored, or change the device name at any time.",
-        primaryLabel = "Open Tether",
+        body = stringResource(R.string.onboarding_done_body),
+        primaryLabel = stringResource(R.string.onboarding_done_open),
         onPrimary = onFinish,
     )
 }
@@ -221,25 +215,23 @@ fun MessagesContactsScreen(onNext: () -> Unit, onBack: () -> Unit) {
     }
     val all = messages && contacts && phone
     StepScaffold(
-        title = "Messages and contacts",
+        title = stringResource(R.string.onboarding_messages_title),
         icon = Icons.AutoMirrored.Filled.Message,
-        body = "Tether shows your SMS/MMS conversations on the PC and lets you reply from there. " +
-            "Your Messages app stays the default; Tether only reads the threads and sends what you type. " +
-            "Contacts give names to numbers, and phone state tells the PC which SIM has signal.",
-        primaryLabel = if (all) "Continue" else "Allow messages and contacts",
+        body = stringResource(R.string.onboarding_messages_body),
+        primaryLabel = stringResource(if (all) R.string.common_continue else R.string.onboarding_messages_allow),
         onPrimary = {
             if (all) onNext() else launcher.launch(Permissions.MESSAGES + Permissions.CONTACTS + Permissions.PHONE_STATE)
         },
-        secondaryLabel = if (all) null else "Skip for now",
+        secondaryLabel = if (all) null else stringResource(R.string.common_skip_for_now),
         onSecondary = if (all) null else onNext,
         onBack = onBack,
     ) {
-        PermissionStatus("Messages (SMS/MMS)", messages)
-        PermissionStatus("Contacts", contacts)
-        PermissionStatus("Phone state (SIM and signal)", phone)
+        PermissionStatus(stringResource(R.string.onboarding_messages_perm_messages), messages)
+        PermissionStatus(stringResource(R.string.onboarding_messages_perm_contacts), contacts)
+        PermissionStatus(stringResource(R.string.onboarding_messages_perm_phone), phone)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Read status is not synced back to the phone and Tether never deletes messages (see the Messages view on the PC).",
+            stringResource(R.string.onboarding_messages_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -256,19 +248,17 @@ fun PhotosFilesScreen(onNext: () -> Unit, onBack: () -> Unit) {
         photos = Permissions.photos(context)
     }
     StepScaffold(
-        title = "Photos and files",
+        title = stringResource(R.string.onboarding_photos_title),
         icon = Icons.Filled.PhotoLibrary,
-        body = "Browse this phone's photos, screenshots and videos from the PC and drag them out, " +
-            "and send files in both directions. Files from the PC land in Downloads/Tether. " +
-            "Photo access is read-only; deleting from the PC always asks on the phone unless you grant all-files access in Settings.",
-        primaryLabel = if (photos) "Continue" else "Allow photo and video access",
+        body = stringResource(R.string.onboarding_photos_body),
+        primaryLabel = stringResource(if (photos) R.string.common_continue else R.string.onboarding_photos_allow),
         onPrimary = { if (photos) onNext() else launcher.launch(Permissions.PHOTOS) },
-        secondaryLabel = if (photos) null else "Skip for now",
+        secondaryLabel = if (photos) null else stringResource(R.string.common_skip_for_now),
         onSecondary = if (photos) null else onNext,
         onBack = onBack,
     ) {
-        PermissionStatus("Photos and videos", photos)
-        PermissionStatus("File transfer", true, detail = "No permission needed")
+        PermissionStatus(stringResource(R.string.onboarding_photos_perm_photos), photos)
+        PermissionStatus(stringResource(R.string.onboarding_photos_perm_files), true, detail = stringResource(R.string.onboarding_photos_perm_files_detail))
     }
 }
 
@@ -289,24 +279,22 @@ fun CallsScreen(onNext: () -> Unit, onBack: () -> Unit) {
     }
     val all = calls && log && dial && bt
     StepScaffold(
-        title = "Calls",
+        title = stringResource(R.string.onboarding_calls_title),
         icon = Icons.Filled.Call,
-        body = "See who is calling on your PC, answer, decline or hang up from there, dial numbers and browse your call history. " +
-            "Call audio can play through the PC once it is paired with this phone over Bluetooth, like a car kit. " +
-            "Tether never records calls.",
-        primaryLabel = if (all) "Continue" else "Allow calls",
+        body = stringResource(R.string.onboarding_calls_body),
+        primaryLabel = stringResource(if (all) R.string.common_continue else R.string.onboarding_calls_allow),
         onPrimary = { if (all) onNext() else launcher.launch(Permissions.CALLS + Permissions.BLUETOOTH) },
-        secondaryLabel = if (all) null else "Skip for now",
+        secondaryLabel = if (all) null else stringResource(R.string.common_skip_for_now),
         onSecondary = if (all) null else onNext,
         onBack = onBack,
     ) {
-        PermissionStatus("Incoming and ongoing calls", calls, detail = if (calls) null else "Phone state and answering calls")
-        PermissionStatus("Call history and caller numbers", log)
-        PermissionStatus("Dial from the PC", dial)
-        PermissionStatus("Bluetooth (nearby devices)", bt, detail = if (bt) null else "Lets the PC check that call audio is connected")
+        PermissionStatus(stringResource(R.string.onboarding_calls_perm_calls), calls, detail = if (calls) null else stringResource(R.string.onboarding_calls_perm_calls_detail))
+        PermissionStatus(stringResource(R.string.onboarding_calls_perm_log), log)
+        PermissionStatus(stringResource(R.string.onboarding_calls_perm_dial), dial)
+        PermissionStatus(stringResource(R.string.onboarding_calls_perm_bt), bt, detail = if (bt) null else stringResource(R.string.onboarding_calls_perm_bt_detail))
         Spacer(Modifier.height(12.dp))
         Text(
-            "To hear calls on the PC, pair it with this phone over Bluetooth when the PC asks; you can do this later from Settings.",
+            stringResource(R.string.onboarding_calls_note),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -324,7 +312,7 @@ private fun PermissionStatus(label: String, granted: Boolean, detail: String? = 
         Spacer(Modifier.width(12.dp))
         Column {
             Text(label, style = MaterialTheme.typography.bodyLarge)
-            Text(detail ?: if (granted) "Granted" else "Not granted", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(detail ?: stringResource(if (granted) R.string.common_granted else R.string.common_not_granted), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

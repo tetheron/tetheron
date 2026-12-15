@@ -31,6 +31,7 @@ cargo run -p tether-gtk --features mock -- --mock --mirror 5b7a   # only the moc
 |---|---|
 | `--mock` | Use `MockBackend` (needs cargo feature `mock`, app id `org.tether.Tether.Mock` so it runs beside the real app): two fake devices, battery drain, periodic notifications, a pair request at ~8 s, `ReplyRequested` at ~30 s (notification) and ~50 s (`thread:<id>`), 20 SMS/MMS threads, 40 contacts, a playing media session, volumes, dual SIM/Wi-Fi, a 300-item photo index with generated thumbnails, progressing transfers, an incoming file at ~14 s, an incoming message every 25 s, phone clipboard pushes at ~45 s. A body containing "fail" makes a send fail. Calls (M3): an 80-entry call log with missed calls, a fake incoming call ~12 s after start and then every ~40 s (answer / decline / silence; unanswered → missed after 25 s; call waiting while a call has been active for 30 s), outgoing dial (answered after 3.5 s; a number containing "fail" yields `CallCommandFailed`), mute, audio routing, and a scripted Bluetooth pairing (discovering → pairing → confirm `482 913` → connecting → done). Generated PNGs live in `$TMPDIR/tether-mock-<pid>/`. |
 | `--background` | Do not show the window on first activation; hold the process alive (tray). Used by the autostart entry. |
+| `--pairing-qr` | Open the window with the **Pair by QR** dialog. A running instance shows it (app action `app.pairing-qr`); a new one opens the dialog as soon as the daemon has answered. The launcher action "Show pairing QR" runs this. |
 | `--mirror <device id>` | Open the phone-screen window of that device (a unique prefix of the id is enough). If Tether is already running, the running instance opens the window (app action `app.mirror`, parameter `(sb)`); otherwise only the mirror window is shown. `tether-cli mirror <id>` runs this. |
 | `--screen-off` | With `--mirror`: start with the phone's own screen turned off. |
 | `--app <device id> <package>` | Open one phone app in its own window (id prefix accepted). Forwarded to a running instance through the app action `app.open-app`, parameter `(ss)`; otherwise only that window is shown. Pinned launcher entries and `tether-cli app` run this. |
@@ -65,7 +66,7 @@ dialog run against a scripted virtual camera; nothing touches `/dev/video*`. Kno
 Mock environment knobs (handy for screenshots): `TETHER_MOCK_BT=off|unavailable|unpaired|paired|connected`
 (initial `BtState`, default `unpaired`), `TETHER_MOCK_ENHANCED=<EnhancedState>` (initial state of
 the phone screen, default `ready`; `not_set_up` shows the wizard path), `TETHER_MOCK_ADB=missing|too_old`,
-`TETHER_MOCK_ROTATE=<seconds>` (fake screen rotation, `0` = never), `TETHER_MOCK_FIRST_CALL=<seconds>` (first fake
+`TETHER_MOCK_ROTATE=<seconds>` (fake screen rotation, `0` = never), `TETHER_MOCK_FETCH_FAIL=<n>` (about one photo original in n never arrives, to see failed downloads), `TETHER_MOCK_SIMS=1|2|ask` (SIMs in the phone, default `2`; with `ask` the phone has no default SIM for calls and refuses a call without a SIM with `choose_sim`; a call with a SIM the phone does not have is always refused with `unknown_sim`), `TETHER_MOCK_FIRST_CALL=<seconds>` (first fake
 incoming call), `TETHER_MOCK_QUIET=1` (no scripted pair request / reply requests,
 which pop dialogs and switch tabs).
 
@@ -109,6 +110,8 @@ crates/tether-gtk/
     ├── window.rs             TetherWindow: NavigationSplitView, sidebar, per-device pages, pairing prompts
     ├── config.rs             $XDG_CONFIG_HOME/tether/gtk.toml + autostart .desktop
     ├── util.rs               status lines, battery icons, relative time
+    ├── i18n.rs               gettext, ngettext, gettext_f, … for every string the app shows (ADR-0021);
+    │                         after changing text run desktop/po/update-pot.sh
     ├── clipboard.rs          ADR-0013 clipboard sync (GDK watch, loop guard, Wayland fallback notification/toast)
     ├── calls/                M3 call windows: CallUi lifecycle manager (mod.rs), banner.rs (incoming call),
     │                         in_call.rs (timer, mute, PC/Phone/Speaker, hang up, other calls), x11.rs (keep-above via wmctrl)
@@ -126,6 +129,8 @@ crates/tether-gtk/
     ├── backend/
     │   ├── mod.rs            Backend trait + typed models for every M1–M4 D-Bus member, BackendEvent
     │   ├── calls.rs          M3 call types (Call, CallLogEntry, BtState, …) + merge/timer/gating helpers
+    │   ├── save_media.rs     bulk download of photos: job types, and the job run in this process on top of `FetchMedia`
+    │   │                     (mock, and daemons without `SaveMedia`): at most 3 at once, names that never replace a file, cancel
     │   ├── apps.rs           M4.2 types (AppInfo, PhoneAudioState, SizePreset) + launcher order/search, display
     │   │                     sizes, app-window gating, phone-audio wording
     │   ├── enhance.rs        M4 types (EnhancedState, AdbState, grants, mirror options) + state → text/action mapping,
@@ -144,7 +149,8 @@ crates/tether-gtk/
     │   ├── messages_view.rs  thread list + search, nested split view
     │   ├── conversation_view.rs  bubbles, day separators, infinite scroll, new-message recipients
     │   ├── message_bubble.rs, composer.rs, thread_row.rs, avatar.rs
-    │   ├── photos_view.rs    GridView, filters, selection, open/save/copy/delete, drag-out
+    │   ├── photos_view.rs    GridView, filters, selection, Download with progress, open/save/copy/delete, drag-out
+    │   ├── photo_selection.rs  selection rules and count texts of the Photos grid (no widgets)
     │   ├── photo_tile.rs, file_provider.rs (deferred text/uri-list provider)
     │   ├── files_view.rs, transfer_row.rs
     │   └── device_row.rs, notification_row.rs, qr_paintable.rs
@@ -173,13 +179,31 @@ crates/tether-gtk/
   *entered* on the GTK thread, so futures awaited from
   `glib::spawn_future_local` can use zbus (tokio feature) and `tokio::spawn`
   directly. ksni runs on the tokio runtime and talks back over a channel.
-* **Pairing UX.** `PairState == requested_by_peer` with a SAS → `AdwAlertDialog`
+* **Pairing UX.** `backend/pairing.rs` maps `PairState` + `PairingSas` to a
+  `PairView` and every `PairingFinished` reason to a sentence. The QR code is
+  the recommended way (*Pair with QR Code…* on an unpaired device's page,
+  *Show pairing QR…* in the menu), the code the alternative (*Pair with a
+  Code*). `requested_by_peer` with six digits → `AdwAlertDialog`
   "Pair with <name>?" with *Codes match* / *Reject* / *Later*
-  (`ConfirmPair` / `RejectPair`); `requested_by_us` → inline card with a
-  spinner and *Cancel*; `confirming` → inline SAS with *Codes match* / *Reject*.
-  `PairingFinished` → toast, QR dialog closes, device is selected.
-* **Notifications.** `GtkListBox` bound to the device's `ListStore` (newest
-  first). Row actions: one button per non-remote-input action
+  (`ConfirmPair` / `RejectPair`); `requested_by_peer` or `confirming` without
+  six digits (the daemon reports a phone's request only with its code,
+  ADR-0020, so this is a guard) → inline card "Waiting for the code" with a
+  spinner, never an empty code;
+  `requested_by_us` → inline card with a spinner and *Cancel*; `confirming` →
+  inline SAS with *Codes match* / *Reject*.
+  `PairingFinished` → QR dialog closes; success and `user` are a toast, every
+  other reason (`timeout`, `mismatch`, `busy`, `disconnected`, `upgrade`,
+  `rate`, unknown ones with the raw reason) is a "Pairing did not finish"
+  dialog, with *Show QR Code* for `upgrade` and `rate`. Mock:
+  `TETHER_MOCK_PAIR_FAIL=<reason>` makes *Pair with a Code* end with that
+  reason.
+* **Notifications.** A flat boxed `GtkListBox` grouped by app
+  (`widgets/notification_list.rs`, layout and minimal list operations in
+  `models/notification_groups.rs`): an app with several notifications has a
+  header row (icon, name, count, *Dismiss All*, fold arrow) and shows only
+  its newest notification until the header is clicked; groups and their
+  notifications are newest first; one notification coming or going inserts
+  or removes one or two rows. Row actions: one button per non-remote-input action
   (`ActivateNotification(key, index, "")`), *Open on phone* (`index = -1`),
   inline reply entry for the first `remote_input` action, dismiss (×) →
   `DismissNotification`. `ReplyRequested(key)` presents the window, selects

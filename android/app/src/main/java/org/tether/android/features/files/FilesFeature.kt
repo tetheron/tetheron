@@ -95,7 +95,7 @@ class FilesFeature(
                     accept(session, inc)
                 } else {
                     pendingOffers[offer.transfer_id] = inc
-                    askUser(inc, session.peer?.name ?: "PC")
+                    askUser(inc, session.peer?.name ?: context.getString(R.string.common_pc_fallback))
                     scope.launch {
                         delay(Protocol.OFFER_TIMEOUT_MS)
                         if (pendingOffers.remove(offer.transfer_id) != null) nm.cancel(inc.notificationId)
@@ -152,11 +152,11 @@ class FilesFeature(
         incoming.remove(inc.offer.transfer_id)
         val ok = inc.uris.count { it != null }
         val title = when {
-            inc.failed.isEmpty() -> if (ok == 1) inc.offer.files[0].name else "$ok files received"
-            ok == 0 -> "File transfer failed"
-            else -> "$ok of ${inc.offer.files.size} files received"
+            inc.failed.isEmpty() -> if (ok == 1) inc.offer.files[0].name else context.resources.getQuantityString(R.plurals.files_received, ok, ok)
+            ok == 0 -> context.getString(R.string.files_receive_failed)
+            else -> context.resources.getQuantityString(R.plurals.files_received_partial, inc.offer.files.size, ok, inc.offer.files.size)
         }
-        val text = if (inc.failed.isEmpty()) "Saved to Downloads/Tether" else inc.failed.joinToString("; ")
+        val text = if (inc.failed.isEmpty()) context.getString(R.string.files_saved) else inc.failed.joinToString("; ")
         val open = inc.uris.firstOrNull { it != null }?.let { uri ->
             val mime = inc.offer.files[inc.uris.indexOf(uri)].mime.ifBlank { "*/*" }
             PendingIntent.getActivity(
@@ -188,13 +188,16 @@ class FilesFeature(
         )
         val n = NotificationCompat.Builder(context, NotificationChannels.TRANSFERS)
             .setSmallIcon(R.drawable.ic_stat_tether)
-            .setContentTitle(if (inc.offer.files.size == 1) "Receiving ${inc.offer.files[0].name}" else "Receiving ${inc.offer.files.size} files")
-            .setContentText("${inc.done.get()}/${inc.offer.files.size} done · $pct%")
+            .setContentTitle(
+                if (inc.offer.files.size == 1) context.getString(R.string.files_receiving_one, inc.offer.files[0].name)
+                else context.resources.getQuantityString(R.plurals.files_receiving_many, inc.offer.files.size, inc.offer.files.size),
+            )
+            .setContentText(context.resources.getQuantityString(R.plurals.files_receiving_progress, inc.offer.files.size, inc.done.get(), inc.offer.files.size, pct))
             .setProgress(100, pct, total <= 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
-            .addAction(0, "Cancel", cancel)
+            .addAction(0, context.getString(R.string.common_cancel), cancel)
             .build()
         post(inc.notificationId, n)
     }
@@ -216,13 +219,13 @@ class FilesFeature(
         val size = formatSize(inc.offer.files.sumOf { it.size })
         val n = NotificationCompat.Builder(context, NotificationChannels.TRANSFERS)
             .setSmallIcon(R.drawable.ic_stat_tether)
-            .setContentTitle("$from wants to send ${inc.offer.files.size} file${if (inc.offer.files.size > 1) "s" else ""} ($size)")
+            .setContentTitle(context.resources.getQuantityString(R.plurals.files_offer_title, inc.offer.files.size, from, inc.offer.files.size, size))
             .setContentText(names)
             .setStyle(NotificationCompat.BigTextStyle().bigText(names))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setTimeoutAfter(Protocol.OFFER_TIMEOUT_MS)
-            .addAction(0, "Accept", action(FileOfferReceiver.ACTION_ACCEPT, 1))
-            .addAction(0, "Decline", action(FileOfferReceiver.ACTION_DECLINE, 2))
+            .addAction(0, context.getString(R.string.files_accept), action(FileOfferReceiver.ACTION_ACCEPT, 1))
+            .addAction(0, context.getString(R.string.files_decline), action(FileOfferReceiver.ACTION_DECLINE, 2))
             .build()
         post(inc.notificationId, n)
     }
@@ -247,27 +250,27 @@ class FilesFeature(
         scope.launch {
             val session = engine?.sessionFor(peerId)
             if (session == null || !enabled(session)) {
-                notifyOutgoingResult(notificationIds.incrementAndGet(), "Not connected", "The PC is not connected or does not accept files.")
+                notifyOutgoingResult(notificationIds.incrementAndGet(), context.getString(R.string.files_not_connected_title), context.getString(R.string.files_not_connected_text))
                 return@launch
             }
             val files = withContext(Dispatchers.IO) { uris.mapNotNull { uri -> describe(uri)?.let { uri to it } } }
             if (files.isEmpty()) {
-                notifyOutgoingResult(notificationIds.incrementAndGet(), "Nothing to send", "The shared items could not be read.")
+                notifyOutgoingResult(notificationIds.incrementAndGet(), context.getString(R.string.files_nothing_title), context.getString(R.string.files_nothing_text))
                 return@launch
             }
             val out = Outgoing(peerId, transferId, files, notificationIds.incrementAndGet())
             outgoing[transferId] = out
             try {
                 session.send { seq -> Envelope(seq = seq, file_offer = FileOffer(transfer_id = transferId, files = files.map { it.second })) }
-                updateOutgoingNotification(out, 0, 0L, "Waiting for ${session.peer?.name} to accept…")
+                updateOutgoingNotification(out, 0, 0L, context.getString(R.string.files_waiting_accept, session.peer?.name))
                 val accept = withTimeoutOrNull(Protocol.OFFER_TIMEOUT_MS) { out.accept.await() }
                 if (accept == null) {
                     runCatching { session.send { seq -> Envelope(seq = seq, transfer_cancel = TransferCancel(ref_id = transferId, index = -1, reason = "timeout")) } }
-                    notifyOutgoingResult(out.notificationId, "Not accepted", "${session.peer?.name} did not answer in time.")
+                    notifyOutgoingResult(out.notificationId, context.getString(R.string.files_not_accepted_title), context.getString(R.string.files_not_accepted_text, session.peer?.name))
                     return@launch
                 }
                 if (!accept.accepted) {
-                    notifyOutgoingResult(out.notificationId, "Declined", "${session.peer?.name} declined the files (${accept.reason}).")
+                    notifyOutgoingResult(out.notificationId, context.getString(R.string.files_declined_title), context.getString(R.string.files_declined_text, session.peer?.name, accept.reason))
                     return@launch
                 }
                 var sentBytes = 0L
@@ -290,7 +293,7 @@ class FilesFeature(
                         failures++
                         TLog.w(TAG, "file ${meta.name} failed: ${result.exceptionOrNull()?.message}")
                         if (result.exceptionOrNull()?.message?.contains("cancelled by peer") == true) {
-                            notifyOutgoingResult(out.notificationId, "Cancelled", "${session.peer?.name} cancelled the transfer.")
+                            notifyOutgoingResult(out.notificationId, context.getString(R.string.files_cancelled_title), context.getString(R.string.files_cancelled_text, session.peer?.name))
                             return@launch
                         }
                     }
@@ -298,11 +301,12 @@ class FilesFeature(
                 }
                 notifyOutgoingResult(
                     out.notificationId,
-                    if (failures == 0) "Sent to ${session.peer?.name}" else "${files.size - failures} of ${files.size} sent",
+                    if (failures == 0) context.getString(R.string.files_sent, session.peer?.name)
+                    else context.resources.getQuantityString(R.plurals.files_sent_partial, files.size, files.size - failures, files.size),
                     files.joinToString(", ") { it.second.name },
                 )
             } catch (e: IOException) {
-                notifyOutgoingResult(out.notificationId, "Transfer failed", e.message ?: "connection lost")
+                notifyOutgoingResult(out.notificationId, context.getString(R.string.files_send_failed_title), e.message ?: context.getString(R.string.files_connection_lost))
             } finally {
                 outgoing.remove(transferId)
                 if (deleteAfter) withContext(Dispatchers.IO) { uris.forEach { u -> u.path?.let { File(it) }?.takeIf { u.scheme == "file" }?.delete() } }
@@ -353,7 +357,10 @@ class FilesFeature(
         val pct = if (total > 0) (sent * 100 / total).toInt().coerceIn(0, 100) else 0
         val n = NotificationCompat.Builder(context, NotificationChannels.TRANSFERS)
             .setSmallIcon(R.drawable.ic_stat_tether)
-            .setContentTitle(if (out.files.size == 1) "Sending ${out.files[0].second.name}" else "Sending ${out.files.size} files")
+            .setContentTitle(
+                if (out.files.size == 1) context.getString(R.string.files_sending_one, out.files[0].second.name)
+                else context.resources.getQuantityString(R.plurals.files_sending_many, out.files.size, out.files.size),
+            )
             .setContentText(text)
             .setProgress(100, pct, false)
             .setOngoing(true)

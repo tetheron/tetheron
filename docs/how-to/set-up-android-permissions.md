@@ -18,7 +18,7 @@ lists every permission and what it is used for.
 
 ## Allow the status notification
 
-1. On **Welcome to Tether**, tap **Get started**.
+1. On **Welcome to Tetheron**, tap **Get started**.
 2. On **Show a status notification**, tap **Allow notifications** and then
    **Allow** in the system dialog.
 3. Tap **Continue**.
@@ -68,7 +68,7 @@ notifications and drops the connection.
 1. On **Stay connected in the background**, tap **Allow unrestricted battery
    use**.
 2. In the system dialog, tap **Allow**.
-3. The screen says **Battery optimisation is off for Tether.** Tap
+3. The screen says **Battery optimisation is off for Tetheron.** Tap
    **Continue**.
 
 ![The system dialog that asks to let the app run in the background](../images/android/battery-optimisation.svg)

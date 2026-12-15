@@ -6,6 +6,7 @@
 //! what the set-up dialog offers). GTK-free so it can be unit tested.
 
 use super::{BackendError, DeviceSnapshot, EnhancedState};
+use crate::i18n::{gettext, gettext_f};
 
 /// Helper ability that makes the webcam available.
 pub const ABILITY_CAMERA: &str = "camera";
@@ -122,7 +123,7 @@ pub enum BootChoice {
 /// What the set-up dialog shows for a [`WebcamSetup`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SetupView {
-    pub title: &'static str,
+    pub title: String,
     pub description: String,
     /// Show [`install_command`] with a copy button.
     pub show_command: bool,
@@ -146,11 +147,22 @@ pub fn setup_view_for(setup: &WebcamSetup, family: tether_distro::Family) -> Set
     };
     match setup.state {
         WebcamSetupState::Ready => SetupView {
-            title: "The virtual camera is ready",
+            title: gettext("The virtual camera is ready"),
             description: if setup.device.is_empty() {
-                format!("Call apps list it as “{CAMERA_LABEL}”.")
+                // Translators: {camera} is the name of the virtual camera,
+                // "Tether Phone Camera".
+                gettext_f(
+                    "Call apps list it as “{camera}”.",
+                    &[("camera", &CAMERA_LABEL)],
+                )
             } else {
-                format!("Call apps list it as “{CAMERA_LABEL}” ({}).", setup.device)
+                // Translators: {camera} is the name of the virtual camera,
+                // "Tether Phone Camera"; {device} is a path such as
+                // /dev/video42.
+                gettext_f(
+                    "Call apps list it as “{camera}” ({device}).",
+                    &[("camera", &CAMERA_LABEL), ("device", &setup.device)],
+                )
             },
             show_command: false,
             can_set_up: false,
@@ -161,23 +173,25 @@ pub fn setup_view_for(setup: &WebcamSetup, family: tether_distro::Family) -> Set
             },
         },
         WebcamSetupState::NotInstalled => SetupView {
-            title: "One package is missing",
+            title: gettext("One package is missing"),
             description: {
-                let mut text = String::from(
-                    "The virtual camera needs the kernel module “v4l2loopback”, which is \
-                     not installed for the running system. ",
-                );
-                if family.v4l2loopback_command().is_some() {
-                    text.push_str("Install it with this command in a terminal, then check again.");
+                let mut text = if family.v4l2loopback_command().is_some() {
+                    gettext(
+                        "The virtual camera needs the kernel module “v4l2loopback”, which is \
+                         not installed for the running system. Install it with this command \
+                         in a terminal, then check again.",
+                    )
                 } else {
-                    text.push_str(
-                        "Install it with your distribution's package manager, then check again.",
-                    );
-                }
+                    gettext(
+                        "The virtual camera needs the kernel module “v4l2loopback”, which is \
+                         not installed for the running system. Install it with your \
+                         distribution's package manager, then check again.",
+                    )
+                };
                 let note = family.v4l2loopback_note();
                 if !note.is_empty() {
                     text.push(' ');
-                    text.push_str(note);
+                    text.push_str(&note);
                 }
                 text
             },
@@ -186,10 +200,11 @@ pub fn setup_view_for(setup: &WebcamSetup, family: tether_distro::Family) -> Set
             boot: boot_when_missing,
         },
         WebcamSetupState::NotLoaded => SetupView {
-            title: "The virtual camera is not set up yet",
-            description: "Everything needed is installed. Setting it up asks for your password \
-                          once, because adding a camera device needs administrator rights."
-                .to_owned(),
+            title: gettext("The virtual camera is not set up yet"),
+            description: gettext(
+                "Everything needed is installed. Setting it up asks for your password \
+                 once, because adding a camera device needs administrator rights.",
+            ),
             show_command: false,
             can_set_up: true,
             boot: if setup.persistent {
@@ -199,11 +214,12 @@ pub fn setup_view_for(setup: &WebcamSetup, family: tether_distro::Family) -> Set
             },
         },
         WebcamSetupState::NoDevice => SetupView {
-            title: "The virtual camera is not set up yet",
-            description: "Another program already uses virtual cameras on this computer, but \
-                          there is none for Tether yet. Setting it up asks for your password \
-                          once and adds one."
-                .to_owned(),
+            title: gettext("The virtual camera is not set up yet"),
+            description: gettext(
+                "Another program already uses virtual cameras on this computer, but \
+                 there is none for Tether yet. Setting it up asks for your password \
+                 once and adds one.",
+            ),
             show_command: false,
             can_set_up: true,
             boot: if setup.persistent {
@@ -213,10 +229,11 @@ pub fn setup_view_for(setup: &WebcamSetup, family: tether_distro::Family) -> Set
             },
         },
         WebcamSetupState::Unsupported | WebcamSetupState::Unknown => SetupView {
-            title: "Not available on this computer",
-            description: "The Tether service on this computer was built without webcam \
-                          support, or a part it needs (GStreamer “v4l2sink”) is missing."
-                .to_owned(),
+            title: gettext("Not available on this computer"),
+            description: gettext(
+                "The Tether service on this computer was built without webcam \
+                 support, or a part it needs (GStreamer “v4l2sink”) is missing.",
+            ),
             show_command: false,
             can_set_up: false,
             boot: boot_when_missing,
@@ -237,26 +254,30 @@ pub fn set_up_action(setup: &WebcamSetup, at_every_start: bool) -> WebcamSetupAc
 /// One line for the "Virtual camera" row on the device page.
 pub fn setup_summary(setup: &WebcamSetup) -> String {
     match setup.state {
-        WebcamSetupState::Ready => {
-            let mut s = "Ready".to_owned();
-            if !setup.device.is_empty() {
-                s.push_str(&format!(" ({})", setup.device));
-            }
-            s.push_str(if setup.persistent {
-                " · created at every start"
-            } else {
-                " · until the next restart"
-            });
-            s
-        }
+        // Translators: in these four, "Ready" is the state of the virtual
+        // camera, {device} is a path such as /dev/video42, and the part
+        // after the dot says how long the camera exists: created again each
+        // time the computer starts, or gone after the next restart.
+        WebcamSetupState::Ready => match (setup.device.is_empty(), setup.persistent) {
+            (true, true) => gettext("Ready · created at every start"),
+            (true, false) => gettext("Ready · until the next restart"),
+            (false, true) => gettext_f(
+                "Ready ({device}) · created at every start",
+                &[("device", &setup.device)],
+            ),
+            (false, false) => gettext_f(
+                "Ready ({device}) · until the next restart",
+                &[("device", &setup.device)],
+            ),
+        },
         WebcamSetupState::NotInstalled => {
-            "Needs a package that is not installed on this computer".to_owned()
+            gettext("Needs a package that is not installed on this computer")
         }
         WebcamSetupState::NotLoaded | WebcamSetupState::NoDevice => {
-            "Not set up yet on this computer".to_owned()
+            gettext("Not set up yet on this computer")
         }
         WebcamSetupState::Unsupported | WebcamSetupState::Unknown => {
-            "Not available on this computer".to_owned()
+            gettext("Not available on this computer")
         }
     }
 }
@@ -408,9 +429,9 @@ pub fn webcam_visible(d: &DeviceSnapshot, setup: &WebcamSetup) -> bool {
 /// The line under "Use as webcam".
 pub fn webcam_text(d: &DeviceSnapshot, setup: &WebcamSetup) -> String {
     let detail = d.webcam_detail.trim();
-    let with_detail = |text: &str| {
+    let with_detail = |text: String| {
         if detail.is_empty() {
-            text.to_owned()
+            text
         } else {
             format!("{text} ({detail})")
         }
@@ -421,30 +442,38 @@ pub fn webcam_text(d: &DeviceSnapshot, setup: &WebcamSetup) -> String {
             detail.to_owned()
         }
         WebcamState::Off if d.webcam && setup.state != WebcamSetupState::Ready => {
-            "Set up the virtual camera first.".to_owned()
+            gettext("Set up the virtual camera first.")
         }
         WebcamState::Off if d.webcam && d.enhanced_state != EnhancedState::Ready => {
-            "Starts when the phone screen is ready.".to_owned()
+            gettext("Starts when the phone screen is ready.")
         }
-        WebcamState::Off if d.webcam => "Starting…".to_owned(),
-        WebcamState::Off => "Video call apps on this computer can use the phone's camera. The \
-                             camera stays on for as long as this is switched on."
-            .to_owned(),
-        WebcamState::Starting => "Starting…".to_owned(),
+        WebcamState::Off if d.webcam => gettext("Starting…"),
+        WebcamState::Off => gettext(
+            "Video call apps on this computer can use the phone's camera. The \
+             camera stays on for as long as this is switched on.",
+        ),
+        WebcamState::Starting => gettext("Starting…"),
         WebcamState::Streaming => {
-            format!("On. Choose “{CAMERA_LABEL}” as the camera in the call app.")
+            // Translators: {camera} is the name of the virtual camera,
+            // "Tether Phone Camera".
+            gettext_f(
+                "On. Choose “{camera}” as the camera in the call app.",
+                &[("camera", &CAMERA_LABEL)],
+            )
         }
-        WebcamState::Unsupported => with_detail("This phone's camera cannot be used as a webcam."),
-        WebcamState::Error => with_detail("The phone's camera could not be started."),
+        WebcamState::Unsupported => {
+            with_detail(gettext("This phone's camera cannot be used as a webcam."))
+        }
+        WebcamState::Error => with_detail(gettext("The phone's camera could not be started.")),
     }
 }
 
-fn facing_label(facing: &str) -> &'static str {
+fn facing_label(facing: &str) -> String {
     match facing {
-        "front" => "Front camera",
-        "back" => "Back camera",
-        "external" => "External camera",
-        _ => "Camera",
+        "front" => gettext("Front camera"),
+        "back" => gettext("Back camera"),
+        "external" => gettext("External camera"),
+        _ => gettext("Camera"),
     }
 }
 
@@ -471,9 +500,15 @@ pub fn camera_choices(cameras: &[CameraInfo]) -> Vec<CameraChoice> {
         .map(|(i, c)| {
             let nth = cameras[..i].iter().filter(|o| o.facing == c.facing).count() + 1;
             let label = if nth > 1 {
-                format!("{} {nth}", facing_label(&c.facing))
+                // Translators: a second or third camera on the same side of
+                // the phone: {camera} is "Back camera", {n} its number
+                // ("Back camera 2").
+                gettext_f(
+                    "{camera} {n}",
+                    &[("camera", &facing_label(&c.facing)), ("n", &nth)],
+                )
             } else {
-                facing_label(&c.facing).to_owned()
+                facing_label(&c.facing)
             };
             CameraChoice {
                 value: if by_facing {
@@ -510,12 +545,13 @@ pub fn rotated(rotation: u32, clockwise: bool) -> u32 {
     (if clockwise { r + 1 } else { r + 3 }) % 4 * 90
 }
 
-pub fn rotation_label(rotation: u32) -> &'static str {
+pub fn rotation_label(rotation: u32) -> String {
+    // Translators: how the picture of the phone's camera is rotated.
     match rotation / 90 % 4 {
-        1 => "Turned a quarter clockwise",
-        2 => "Upside down",
-        3 => "Turned a quarter anticlockwise",
-        _ => "Not rotated",
+        1 => gettext("Turned a quarter clockwise"),
+        2 => gettext("Upside down"),
+        3 => gettext("Turned a quarter anticlockwise"),
+        _ => gettext("Not rotated"),
     }
 }
 
@@ -529,32 +565,50 @@ pub fn zoom_label(zoom: f64) -> String {
 pub fn webcam_info_text(info: &WebcamInfo, device: &str) -> String {
     let mut parts: Vec<String> = Vec::new();
     if !info.facing.is_empty() || !info.camera.is_empty() {
-        parts.push(facing_label(&info.facing).to_owned());
+        parts.push(facing_label(&info.facing));
     }
-    let size = |w: u32, h: u32, fps: u32| {
-        if fps > 0 {
-            format!("{w} × {h} at {fps} fps")
-        } else {
-            format!("{w} × {h}")
-        }
-    };
     if info.width > 0 && info.height > 0 {
-        parts.push(format!(
-            "{} from the phone",
-            size(info.width, info.height, info.fps)
-        ));
+        let (w, h, fps) = (info.width, info.height, info.fps);
+        parts.push(if fps > 0 {
+            // Translators: the video the phone's camera sends: {width} and
+            // {height} in pixels, {fps} pictures per second.
+            gettext_f(
+                "{width} × {height} at {fps} fps from the phone",
+                &[("width", &w), ("height", &h), ("fps", &fps)],
+            )
+        } else {
+            // Translators: the video the phone's camera sends: {width} and
+            // {height} in pixels.
+            gettext_f(
+                "{width} × {height} from the phone",
+                &[("width", &w), ("height", &h)],
+            )
+        });
     }
     if info.out_width > 0 && info.out_height > 0 {
-        parts.push(format!(
-            "{} for call apps",
-            size(info.out_width, info.out_height, info.out_fps)
-        ));
+        let (w, h, fps) = (info.out_width, info.out_height, info.out_fps);
+        parts.push(if fps > 0 {
+            // Translators: the video that video call apps on the computer
+            // get: {width} and {height} in pixels, {fps} pictures per second.
+            gettext_f(
+                "{width} × {height} at {fps} fps for call apps",
+                &[("width", &w), ("height", &h), ("fps", &fps)],
+            )
+        } else {
+            // Translators: the video that video call apps on the computer
+            // get: {width} and {height} in pixels.
+            gettext_f(
+                "{width} × {height} for call apps",
+                &[("width", &w), ("height", &h)],
+            )
+        });
     }
     if !device.is_empty() {
         parts.push(device.to_owned());
     }
     if !info.decoder.is_empty() {
-        parts.push(format!("decoder {}", info.decoder));
+        // Translators: {name} is the technical name of the video decoder in use.
+        parts.push(gettext_f("decoder {name}", &[("name", &info.decoder)]));
     }
     parts.join(" · ")
 }

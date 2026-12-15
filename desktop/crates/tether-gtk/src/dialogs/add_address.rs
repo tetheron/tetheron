@@ -5,6 +5,7 @@ use adw::prelude::*;
 use gtk::glib;
 
 use crate::application::TetherApplication;
+use crate::i18n::{gettext, gettext_f};
 
 pub struct AddAddressDialog;
 
@@ -12,13 +13,14 @@ impl AddAddressDialog {
     /// Build the alert dialog; call `.present(Some(&window))` on the result.
     pub fn build() -> adw::AlertDialog {
         let dialog = adw::AlertDialog::builder()
-            .heading("Add device by address")
-            .body("Enter the phone's IP address or host name. The port defaults to 7360. Tether dials it right away and remembers it for later.")
+            .heading(gettext("Add device by address"))
+            .body(gettext("Enter the phone's IP address or host name. The port defaults to 7360. Tether dials it right away and remembers it for later."))
             .close_response("cancel")
             .default_response("add")
             .build();
         let entry = adw::EntryRow::builder()
-            .title("Address")
+            // Translators: network address (IP address or host name) of the phone.
+            .title(gettext("Address"))
             .activates_default(true)
             .input_purpose(gtk::InputPurpose::Url)
             .build();
@@ -27,8 +29,8 @@ impl AddAddressDialog {
         list.set_selection_mode(gtk::SelectionMode::None);
         list.append(&entry);
         dialog.set_extra_child(Some(&list));
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("add", "Add");
+        dialog.add_response("cancel", &gettext("Cancel"));
+        dialog.add_response("add", &gettext("Add"));
         dialog.set_response_appearance("add", adw::ResponseAppearance::Suggested);
         dialog.set_response_enabled("add", false);
 
@@ -49,8 +51,16 @@ impl AddAddressDialog {
             let dialog = dialog.clone();
             glib::spawn_future_local(async move {
                 match backend.add_manual_address(&address).await {
-                    Ok(()) => app.toast(&format!("Connecting to {address}…")),
-                    Err(e) => app.toast(&format!("Could not add {address}: {e}")),
+                    // Translators: {address} is an IP address or host name.
+                    Ok(()) => app.toast(&gettext_f(
+                        "Connecting to {address}…",
+                        &[("address", &address)],
+                    )),
+                    // Translators: {address} is an IP address or host name.
+                    Err(e) => app.toast(&gettext_f(
+                        "Could not add {address}: {error}",
+                        &[("address", &address), ("error", &e)],
+                    )),
                 }
                 let _ = dialog;
             });

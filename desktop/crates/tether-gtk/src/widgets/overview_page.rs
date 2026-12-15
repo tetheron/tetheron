@@ -12,12 +12,14 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 
 use crate::application::TetherApplication;
-use crate::backend::{DndFilter, PairState};
+use crate::backend::pairing::{pair_view, PairView};
+use crate::backend::DndFilter;
 use crate::clipboard::ClipboardSync;
 use crate::enhance::EnhancedStatusRow;
-use crate::models::{DeviceObject, NotificationObject};
+use crate::i18n::{gettext, gettext_f, ngettext_f};
+use crate::models::DeviceObject;
 use crate::util;
-use crate::widgets::{BtStatusRow, MediaCard, NotificationRow, WebcamGroup};
+use crate::widgets::{BtStatusRow, MediaCard, NotificationList, WebcamGroup};
 
 mod imp {
     use super::*;
@@ -47,6 +49,7 @@ mod imp {
         pub pairing_confirm: gtk::Button,
         pub pairing_cancel: gtk::Button,
 
+        pub pair_qr_button: gtk::Button,
         pub pair_button: gtk::Button,
         pub unpair_button: gtk::Button,
         pub connect_button: gtk::Button,
@@ -77,6 +80,8 @@ mod imp {
 
         pub notifications_group: adw::PreferencesGroup,
         pub notifications_list: gtk::ListBox,
+        /// Keeps the list grouped by app and in step with the device.
+        pub notifications: OnceCell<NotificationList>,
         pub notifications_count: gtk::Label,
         pub notifications_empty: gtk::Label,
     }
@@ -219,9 +224,9 @@ impl OverviewPage {
         imp.pairing_box.append(&imp.sas_label);
         let pairing_buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         pairing_buttons.set_halign(gtk::Align::End);
-        imp.pairing_cancel.set_label("Cancel");
+        imp.pairing_cancel.set_label(&gettext("Cancel"));
         imp.pairing_cancel.add_css_class("pill");
-        imp.pairing_confirm.set_label("Codes match");
+        imp.pairing_confirm.set_label(&gettext("Codes match"));
         imp.pairing_confirm.add_css_class("pill");
         imp.pairing_confirm.add_css_class("suggested-action");
         pairing_buttons.append(&imp.pairing_cancel);
@@ -232,25 +237,35 @@ impl OverviewPage {
         // --- Action buttons ----------------------------------------------------
         let actions = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         actions.set_halign(gtk::Align::Start);
-        imp.pair_button.set_label("Pair");
+        // The QR code is the recommended way; the code is the alternative.
+        imp.pair_qr_button.set_label(&gettext("Pair with QR Code…"));
+        imp.pair_qr_button.add_css_class("pill");
+        imp.pair_qr_button.add_css_class("suggested-action");
+        imp.pair_qr_button.set_action_name(Some("app.pairing-qr"));
+        imp.pair_qr_button.set_tooltip_text(Some(&gettext(
+            "Recommended: scan a QR code with the phone, with no code to compare",
+        )));
+        imp.pair_button.set_label(&gettext("Pair with a Code"));
         imp.pair_button.add_css_class("pill");
-        imp.pair_button.add_css_class("suggested-action");
-        imp.unpair_button.set_label("Unpair");
+        imp.unpair_button.set_label(&gettext("Unpair"));
         imp.unpair_button.add_css_class("pill");
         imp.unpair_button.add_css_class("destructive-action");
-        imp.connect_button.set_label("Connect");
+        imp.connect_button.set_label(&gettext("Connect"));
         imp.connect_button.add_css_class("pill");
         imp.connect_button.add_css_class("suggested-action");
-        imp.disconnect_button.set_label("Disconnect");
+        imp.disconnect_button.set_label(&gettext("Disconnect"));
         imp.disconnect_button.add_css_class("pill");
-        imp.disconnect_button.set_tooltip_text(Some(
+        imp.disconnect_button.set_tooltip_text(Some(&gettext(
             "Close the connection and stay disconnected until you press Connect (on either device)",
-        ));
-        imp.settings_button.set_label("Notification settings…");
-        imp.settings_button.add_css_class("pill");
+        )));
         imp.settings_button
-            .set_tooltip_text(Some("Choose which apps may send notifications here"));
+            .set_label(&gettext("Notification settings…"));
+        imp.settings_button.add_css_class("pill");
+        imp.settings_button.set_tooltip_text(Some(&gettext(
+            "Choose which apps may send notifications here",
+        )));
         for b in [
+            &imp.pair_qr_button,
             &imp.pair_button,
             &imp.connect_button,
             &imp.disconnect_button,
@@ -272,8 +287,8 @@ impl OverviewPage {
         imp.media_card.set(media_card).expect("fresh page");
 
         // --- Calls: Bluetooth call audio + missed calls ----------------------------
-        imp.calls_group.set_title("Calls");
-        imp.missed_row.set_title("Missed calls");
+        imp.calls_group.set_title(&gettext("Calls"));
+        imp.missed_row.set_title(&gettext("Missed calls"));
         imp.missed_row
             .add_prefix(&gtk::Image::from_icon_name("call-missed-symbolic"));
         imp.missed_row.set_activatable(true);
@@ -287,15 +302,17 @@ impl OverviewPage {
         root.append(&imp.calls_group);
 
         // --- Phone screen (enhanced tier) ------------------------------------------
-        imp.screen_group.set_title("Phone screen");
+        imp.screen_group.set_title(&gettext("Phone screen"));
         imp.screen_group.set_visible(false);
         root.append(&imp.screen_group);
 
         // --- Phone controls ------------------------------------------------------
-        imp.controls_group.set_title("Phone");
-        imp.dnd_row.set_title("Do not disturb");
+        // Translators: heading of the group with controls of the phone (Do
+        // not disturb, Find my phone, Clipboard sync).
+        imp.controls_group.set_title(&gettext("Phone"));
+        imp.dnd_row.set_title(&gettext("Do not disturb"));
         imp.dnd_row
-            .set_subtitle("Silence notifications on the phone");
+            .set_subtitle(&gettext("Silence notifications on the phone"));
         imp.dnd_row.add_prefix(&gtk::Image::from_icon_name(
             "notifications-disabled-symbolic",
         ));
@@ -315,18 +332,22 @@ impl OverviewPage {
             } else {
                 DndFilter::All
             };
-            page.run("", move |b, id| {
+            page.run(String::new(), move |b, id| {
                 Box::pin(async move { b.set_dnd(&id, filter).await })
             });
         });
         imp.controls_group.add(&imp.dnd_row);
 
-        imp.dnd_mode_row.set_title("Mode");
-        imp.dnd_mode_row.set_model(Some(&gtk::StringList::new(&[
-            "Priority only",
-            "Alarms only",
-            "Total silence",
-        ])));
+        // Translators: which kind of "Do not disturb" the phone uses.
+        imp.dnd_mode_row.set_title(&gettext("Mode"));
+        let modes = [
+            gettext("Priority only"),
+            gettext("Alarms only"),
+            gettext("Total silence"),
+        ];
+        imp.dnd_mode_row.set_model(Some(&gtk::StringList::new(
+            &modes.iter().map(String::as_str).collect::<Vec<_>>(),
+        )));
         let page = self.clone();
         imp.dnd_mode_row.connect_selected_notify(move |row| {
             if page.imp().updating.get() {
@@ -337,39 +358,46 @@ impl OverviewPage {
                 1 => DndFilter::Alarms,
                 _ => DndFilter::None,
             };
-            page.run("", move |b, id| {
+            page.run(String::new(), move |b, id| {
                 Box::pin(async move { b.set_dnd(&id, filter).await })
             });
         });
         imp.controls_group.add(&imp.dnd_mode_row);
 
-        imp.ring_row.set_title("Find my phone");
-        imp.ring_row
-            .set_subtitle("Ring at full volume, even on silent, until you stop it on the phone");
+        imp.ring_row.set_title(&gettext("Find my phone"));
+        imp.ring_row.set_subtitle(&gettext(
+            "Ring at full volume, even on silent, until you stop it on the phone",
+        ));
         imp.ring_row
             .add_prefix(&gtk::Image::from_icon_name("alarm-symbolic"));
-        imp.ring_button.set_label("Ring phone");
+        imp.ring_button.set_label(&gettext("Ring phone"));
         imp.ring_button.set_valign(gtk::Align::Center);
         imp.ring_button.add_css_class("pill");
         let page = self.clone();
         imp.ring_button.connect_clicked(move |_| {
             let start = !page.device_object().ringing();
-            page.run(if start { "Ringing…" } else { "" }, move |b, id| {
+            let success = if start {
+                gettext("Ringing…")
+            } else {
+                String::new()
+            };
+            page.run(success, move |b, id| {
                 Box::pin(async move { b.ring_phone(&id, start).await })
             });
         });
         imp.ring_row.add_suffix(&imp.ring_button);
         imp.controls_group.add(&imp.ring_row);
 
-        imp.clipboard_row.set_title("Clipboard sync");
+        imp.clipboard_row.set_title(&gettext("Clipboard sync"));
         imp.clipboard_row
             .add_prefix(&gtk::Image::from_icon_name("edit-copy-symbolic"));
         imp.clipboard_row.set_subtitle_lines(2);
         imp.clipboard_copy.set_icon_name("edit-copy-symbolic");
         imp.clipboard_copy.set_valign(gtk::Align::Center);
         imp.clipboard_copy.add_css_class("flat");
-        imp.clipboard_copy
-            .set_tooltip_text(Some("Copy the phone's last clipboard text to this desktop"));
+        imp.clipboard_copy.set_tooltip_text(Some(&gettext(
+            "Copy the phone's last clipboard text to this desktop",
+        )));
         let page = self.clone();
         imp.clipboard_copy.connect_clicked(move |_| {
             let app = TetherApplication::default();
@@ -379,7 +407,7 @@ impl OverviewPage {
         imp.clipboard_send.set_valign(gtk::Align::Center);
         imp.clipboard_send.add_css_class("flat");
         imp.clipboard_send
-            .set_tooltip_text(Some(ClipboardSync::send_tooltip()));
+            .set_tooltip_text(Some(&ClipboardSync::send_tooltip()));
         let page = self.clone();
         imp.clipboard_send.connect_clicked(move |_| {
             let app = TetherApplication::default();
@@ -391,10 +419,10 @@ impl OverviewPage {
         root.append(&imp.controls_group);
 
         // --- Notifications -----------------------------------------------------
-        imp.notifications_group.set_title("Notifications");
-        imp.notifications_group.set_description(Some(
-            "Live from the phone. Replies and dismissals are synced back.",
-        ));
+        imp.notifications_group.set_title(&gettext("Notifications"));
+        imp.notifications_group.set_description(Some(&gettext(
+            "Live from the phone, grouped by app. Replies and dismissals are synced back.",
+        )));
         imp.notifications_count.add_css_class("dim-label");
         imp.notifications_count.add_css_class("numeric");
         imp.notifications_count.set_valign(gtk::Align::Center);
@@ -405,7 +433,7 @@ impl OverviewPage {
         imp.notifications_list
             .set_selection_mode(gtk::SelectionMode::None);
         imp.notifications_empty
-            .set_text("No notifications right now");
+            .set_text(&gettext("No notifications right now"));
         imp.notifications_empty.add_css_class("dim-label");
         imp.notifications_empty.set_margin_top(18);
         imp.notifications_empty.set_margin_bottom(18);
@@ -428,7 +456,7 @@ impl OverviewPage {
         // --- Button handlers ---------------------------------------------------
         let page = self.clone();
         imp.pair_button.connect_clicked(move |_| {
-            page.run("Pairing request sent", |b, id| {
+            page.run(gettext("Pairing request sent"), |b, id| {
                 Box::pin(async move { b.request_pair(&id).await })
             })
         });
@@ -437,25 +465,26 @@ impl OverviewPage {
             .connect_clicked(move |_| page.confirm_unpair());
         let page = self.clone();
         imp.connect_button.connect_clicked(move |_| {
-            page.run("Connecting…", |b, id| {
+            page.run(gettext("Connecting…"), |b, id| {
                 Box::pin(async move { b.connect_device(&id).await })
             })
         });
         let page = self.clone();
         imp.disconnect_button.connect_clicked(move |_| {
-            page.run("Disconnected", |b, id| {
+            // Translators: toast after the user pressed Disconnect.
+            page.run(gettext("Disconnected"), |b, id| {
                 Box::pin(async move { b.disconnect_device(&id).await })
             })
         });
         let page = self.clone();
         imp.pairing_confirm.connect_clicked(move |_| {
-            page.run("", |b, id| {
+            page.run(String::new(), |b, id| {
                 Box::pin(async move { b.confirm_pair(&id).await })
             })
         });
         let page = self.clone();
         imp.pairing_cancel.connect_clicked(move |_| {
-            page.run("Pairing cancelled", |b, id| {
+            page.run(gettext("Pairing cancelled"), |b, id| {
                 Box::pin(async move { b.reject_pair(&id).await })
             })
         });
@@ -473,13 +502,8 @@ impl OverviewPage {
             let Some(page) = weak.upgrade() else {
                 return glib::ControlFlow::Break;
             };
-            let list = &page.imp().notifications_list;
-            let mut i = 0;
-            while let Some(row) = list.row_at_index(i) {
-                if let Some(r) = row.downcast_ref::<NotificationRow>() {
-                    r.refresh_time();
-                }
-                i += 1;
+            if let Some(list) = page.imp().notifications.get() {
+                list.refresh_times();
             }
             glib::ControlFlow::Continue
         });
@@ -496,7 +520,8 @@ impl OverviewPage {
         let screen_row = EnhancedStatusRow::new(device);
         imp.screen_group.add(&screen_row);
         // Phone audio sits with the phone screen: both need the helper.
-        imp.phone_audio_row.set_title("Play phone audio on this PC");
+        imp.phone_audio_row
+            .set_title(&gettext("Play phone audio on this PC"));
         imp.phone_audio_row.set_subtitle_lines(0);
         imp.phone_audio_row
             .add_prefix(&gtk::Image::from_icon_name("audio-speakers-symbolic"));
@@ -524,14 +549,10 @@ impl OverviewPage {
             }
         });
         imp.handlers.borrow_mut().push(id);
-        let id = device.id();
-        imp.notifications_list
-            .bind_model(Some(device.notifications()), move |item| {
-                let n = item
-                    .downcast_ref::<NotificationObject>()
-                    .expect("notification store holds NotificationObject");
-                NotificationRow::new(&id, n).upcast()
-            });
+        let list = NotificationList::new(device, &imp.notifications_list);
+        if imp.notifications.set(list).is_err() {
+            unreachable!("fresh page");
+        }
         let weak = self.downgrade();
         device
             .notifications()
@@ -576,29 +597,26 @@ impl OverviewPage {
         imp.subtitle_label.set_text(&util::device_subtitle(&d));
 
         let (icon, text) = if d.connected {
-            ("network-transmit-receive-symbolic", "Connected".to_owned())
+            ("network-transmit-receive-symbolic", gettext("Connected"))
         } else if d.paired && d.held {
             (
                 "network-offline-symbolic",
-                "Disconnected — press Connect to resume".to_owned(),
+                gettext("Disconnected — press Connect to resume"),
             )
         } else if d.paired && d.reachable {
             (
                 "network-idle-symbolic",
-                "Paired · on this network, reconnecting…".to_owned(),
+                gettext("Paired · on this network, reconnecting…"),
             )
         } else if d.paired {
-            ("network-offline-symbolic", "Paired · offline".to_owned())
+            ("network-offline-symbolic", gettext("Paired · offline"))
         } else if d.reachable {
             (
                 "network-wireless-signal-good-symbolic",
-                "Available to pair".to_owned(),
+                gettext("Available to pair"),
             )
         } else {
-            (
-                "network-offline-symbolic",
-                "Not paired · offline".to_owned(),
-            )
+            ("network-offline-symbolic", gettext("Not paired · offline"))
         };
         imp.status_icon.set_icon_name(Some(icon));
         let mut status = text;
@@ -618,7 +636,9 @@ impl OverviewPage {
             )));
             let mut label = util::battery_percent(d.battery_level);
             if d.battery_charging {
-                label.push_str(" · Charging");
+                label.push_str(" · ");
+                // Translators: follows the battery level, as in "80 % · Charging".
+                label.push_str(&gettext("Charging"));
             }
             imp.battery_label.set_text(&label);
             imp.battery_bar.set_value(f64::from(d.battery_level));
@@ -634,8 +654,8 @@ impl OverviewPage {
             if d.airplane_mode {
                 imp.connectivity_box.append(&Self::chip(
                     "airplane-mode-symbolic",
-                    "Airplane mode",
-                    "Airplane mode is on",
+                    &gettext("Airplane mode"),
+                    &gettext("Airplane mode is on"),
                 ));
             }
             for sim in &d.sims {
@@ -643,18 +663,56 @@ impl OverviewPage {
                 if !sim.network_type.is_empty() {
                     text.push_str(&format!(" {}", sim.network_type));
                 }
-                let tip = format!(
-                    "SIM {}: {} ({}), signal {}/4{}",
-                    sim.sub_id,
-                    sim.carrier,
-                    if sim.network_type.is_empty() {
-                        "unknown network"
-                    } else {
-                        &sim.network_type
-                    },
-                    sim.level,
-                    if sim.data_active { ", mobile data" } else { "" }
-                );
+                let tip = match (sim.network_type.is_empty(), sim.data_active) {
+                    // Translators: tooltip of a SIM card. {id} is its number,
+                    // {carrier} the network operator, {network} the kind of
+                    // network such as "LTE" or "5G", {level} the signal
+                    // strength from 0 to 4.
+                    (false, false) => gettext_f(
+                        "SIM {id}: {carrier} ({network}), signal {level}/4",
+                        &[
+                            ("id", &sim.sub_id),
+                            ("carrier", &sim.carrier),
+                            ("network", &sim.network_type),
+                            ("level", &sim.level),
+                        ],
+                    ),
+                    // Translators: tooltip of a SIM card. {id} is its number,
+                    // {carrier} the network operator, {network} the kind of
+                    // network such as "LTE" or "5G", {level} the signal
+                    // strength from 0 to 4.
+                    (false, true) => gettext_f(
+                        "SIM {id}: {carrier} ({network}), signal {level}/4, mobile data",
+                        &[
+                            ("id", &sim.sub_id),
+                            ("carrier", &sim.carrier),
+                            ("network", &sim.network_type),
+                            ("level", &sim.level),
+                        ],
+                    ),
+                    // Translators: tooltip of a SIM card. {id} is its number,
+                    // {carrier} the network operator, {level} the signal
+                    // strength from 0 to 4.
+                    (true, false) => gettext_f(
+                        "SIM {id}: {carrier} (unknown network), signal {level}/4",
+                        &[
+                            ("id", &sim.sub_id),
+                            ("carrier", &sim.carrier),
+                            ("level", &sim.level),
+                        ],
+                    ),
+                    // Translators: tooltip of a SIM card. {id} is its number,
+                    // {carrier} the network operator, {level} the signal
+                    // strength from 0 to 4.
+                    (true, true) => gettext_f(
+                        "SIM {id}: {carrier} (unknown network), signal {level}/4, mobile data",
+                        &[
+                            ("id", &sim.sub_id),
+                            ("carrier", &sim.carrier),
+                            ("level", &sim.level),
+                        ],
+                    ),
+                };
                 let chip = Self::chip(util::cellular_icon_name(sim.level), &text, &tip);
                 if sim.data_active {
                     chip.add_css_class("accent");
@@ -663,9 +721,11 @@ impl OverviewPage {
             }
             if !d.wifi_ssid.is_empty() || d.wifi_level >= 0 {
                 let tip = if d.wifi_ssid.is_empty() {
-                    "Wi-Fi".to_owned()
+                    gettext("Wi-Fi")
                 } else {
-                    format!("Wi-Fi: {}", d.wifi_ssid)
+                    // Translators: {name} is the name of the Wi-Fi network
+                    // the phone uses.
+                    gettext_f("Wi-Fi: {name}", &[("name", &d.wifi_ssid)])
                 };
                 imp.connectivity_box.append(&Self::chip(
                     util::wifi_icon_name(d.wifi_level),
@@ -675,51 +735,68 @@ impl OverviewPage {
             }
         }
 
-        // Pairing card.
-        let in_progress = d.pair_state.in_progress();
+        // Pairing card. The code is shown only once the daemon has it: with
+        // a request from the phone it arrives a moment after the request
+        // (ADR-0020), and until then the card waits.
+        let view = pair_view(d.pair_state, &d.pairing_sas);
+        let in_progress = view != PairView::Idle;
         imp.pairing_box.set_visible(in_progress);
-        if in_progress {
-            match d.pair_state {
-                PairState::RequestedByUs => {
-                    imp.pairing_spinner.set_visible(true);
-                    imp.pairing_title
-                        .set_text(&format!("Waiting for {}…", d.name));
-                    imp.pairing_body.set_text(
-                        "Accept the pairing request on the phone. A 6-digit code will appear on both screens.",
-                    );
-                    imp.sas_label.set_visible(false);
-                    imp.pairing_confirm.set_visible(false);
-                    imp.pairing_cancel.set_label("Cancel");
-                }
-                PairState::Confirming | PairState::RequestedByPeer => {
-                    imp.pairing_spinner.set_visible(d.pairing_sas.is_empty());
-                    imp.pairing_title
-                        .set_text(if d.pair_state == PairState::RequestedByPeer {
-                            "This device wants to pair"
-                        } else {
-                            "Confirm the pairing code"
-                        });
-                    imp.pairing_body.set_text(&format!(
-                        "Confirm that this code matches the one shown on {}. Reject if it does not.",
-                        d.name
-                    ));
-                    imp.sas_label.set_text(&d.pairing_sas);
-                    imp.sas_label.set_visible(!d.pairing_sas.is_empty());
-                    imp.pairing_confirm.set_visible(!d.pairing_sas.is_empty());
-                    imp.pairing_cancel.set_label("Reject");
-                }
-                _ => {}
+        imp.pairing_spinner.set_visible(matches!(
+            view,
+            PairView::WaitingForPeer | PairView::WaitingForCode
+        ));
+        imp.sas_label.set_visible(view.sas().is_some());
+        imp.pairing_confirm.set_visible(view.sas().is_some());
+        match &view {
+            PairView::Idle => {}
+            PairView::WaitingForPeer => {
+                // Translators: {device} is the name of a phone.
+                imp.pairing_title
+                    .set_text(&gettext_f("Waiting for {device}…", &[("device", &d.name)]));
+                imp.pairing_body.set_text(&gettext(
+                    "Accept the pairing request on the phone. A six-digit code then appears on both screens.",
+                ));
+                imp.pairing_cancel.set_label(&gettext("Cancel"));
+            }
+            PairView::WaitingForCode => {
+                // Translators: {device} is the name of a phone.
+                imp.pairing_title
+                    .set_text(&gettext_f("{device} wants to pair", &[("device", &d.name)]));
+                imp.pairing_body.set_text(&gettext(
+                    "Waiting for the code. The six digits appear here in a moment.",
+                ));
+                imp.pairing_cancel.set_label(&gettext("Reject"));
+            }
+            PairView::Compare {
+                sas,
+                requested_by_peer,
+            } => {
+                imp.pairing_title.set_text(&if *requested_by_peer {
+                    // Translators: {device} is the name of a phone.
+                    gettext_f("{device} wants to pair", &[("device", &d.name)])
+                } else {
+                    gettext("Compare the pairing code")
+                });
+                // Translators: {device} is the name of a phone. "Codes
+                // match" and "Reject" are the buttons below this text.
+                imp.pairing_body.set_text(&gettext_f(
+                    "Compare these six digits with the code on {device}. If they are the same, choose Codes match on both devices. If they differ, choose Reject.",
+                    &[("device", &d.name)],
+                ));
+                imp.sas_label.set_text(sas);
+                imp.pairing_cancel.set_label(&gettext("Reject"));
             }
         }
 
         // Buttons.
+        imp.pair_qr_button.set_visible(!d.paired && !in_progress);
         imp.pair_button.set_visible(!d.paired && !in_progress);
         imp.pair_button
             .set_sensitive(d.reachable || !d.addresses.is_empty());
-        imp.pair_button.set_tooltip_text(Some(if d.reachable {
-            "Pair with this device"
+        imp.pair_button.set_tooltip_text(Some(&if d.reachable {
+            gettext("Both devices show six digits, and you check that they are the same")
         } else {
-            "The device is not reachable right now"
+            gettext("The device is not reachable right now")
         }));
         imp.unpair_button.set_visible(d.paired);
         imp.connect_button.set_visible(d.paired && !d.connected);
@@ -761,8 +838,14 @@ impl OverviewPage {
         if let Some(group) = imp.webcam_group.get() {
             group.refresh();
         }
-        imp.missed_row
-            .set_subtitle(&format!("{} unseen — open the Calls tab", d.missed_calls));
+        // Translators: {n} is the number of missed calls the user has not
+        // looked at yet.
+        imp.missed_row.set_subtitle(&ngettext_f(
+            "{n} unseen — open the Calls tab",
+            "{n} unseen — open the Calls tab",
+            d.missed_calls,
+            &[("n", &d.missed_calls)],
+        ));
 
         // Phone controls (capability gated).
         imp.updating.set(true);
@@ -776,14 +859,14 @@ impl OverviewPage {
             imp.dnd_row.set_active(d.dnd_filter.is_on());
             imp.dnd_row.set_sensitive(d.dnd_can_change);
             imp.dnd_mode_row.set_sensitive(d.dnd_can_change);
-            imp.dnd_row.set_subtitle(if d.dnd_can_change {
+            imp.dnd_row.set_subtitle(&if d.dnd_can_change {
                 if d.dnd_filter.is_on() {
                     d.dnd_filter.label()
                 } else {
-                    "Silence notifications on the phone"
+                    gettext("Silence notifications on the phone")
                 }
             } else {
-                "Grant Tether notification-policy access on the phone to change this"
+                gettext("Grant Tether notification-policy access on the phone to change this")
             });
             imp.dnd_mode_row.set_selected(match d.dnd_filter {
                 DndFilter::Alarms => 1,
@@ -793,10 +876,10 @@ impl OverviewPage {
         }
         imp.ring_row.set_visible(ring);
         if ring {
-            imp.ring_button.set_label(if d.ringing {
-                "Stop ringing"
+            imp.ring_button.set_label(&if d.ringing {
+                gettext("Stop ringing")
             } else {
-                "Ring phone"
+                gettext("Ring phone")
             });
             if d.ringing {
                 imp.ring_button.add_css_class("destructive-action");
@@ -809,7 +892,7 @@ impl OverviewPage {
         if clip {
             imp.clipboard_row
                 .set_subtitle(&if d.last_clipboard.is_empty() {
-                    "Synced automatically in both directions. Last text from the phone appears here.".to_owned()
+                    gettext("Synced automatically in both directions. Last text from the phone appears here.")
                 } else {
                     glib::markup_escape_text(&crate::clipboard::preview(&d.last_clipboard)).to_string()
                 });
@@ -821,7 +904,7 @@ impl OverviewPage {
     }
 
     /// Run a backend call for this device, toasting `success` (if non-empty) or the error.
-    fn run<F>(&self, success: &'static str, f: F)
+    fn run<F>(&self, success: String, f: F)
     where
         F: FnOnce(
                 std::sync::Arc<dyn crate::backend::Backend>,
@@ -837,7 +920,7 @@ impl OverviewPage {
             match f(backend, id).await {
                 Ok(()) => {
                     if !success.is_empty() {
-                        page.toast(success);
+                        page.toast(&success);
                     }
                 }
                 Err(e) => {
@@ -851,17 +934,20 @@ impl OverviewPage {
     fn confirm_unpair(&self) {
         let d = self.device_object().snapshot();
         let dialog = adw::AlertDialog::builder()
-            .heading(format!("Unpair {}?", d.name))
-            .body("The phone will forget this computer too. You can pair again at any time.")
+            // Translators: {device} is the name of a phone.
+            .heading(gettext_f("Unpair {device}?", &[("device", &d.name)]))
+            .body(gettext(
+                "The phone will forget this computer too. You can pair again at any time.",
+            ))
             .close_response("cancel")
             .default_response("cancel")
             .build();
-        dialog.add_response("cancel", "Cancel");
-        dialog.add_response("unpair", "Unpair");
+        dialog.add_response("cancel", &gettext("Cancel"));
+        dialog.add_response("unpair", &gettext("Unpair"));
         dialog.set_response_appearance("unpair", adw::ResponseAppearance::Destructive);
         let page = self.clone();
         dialog.connect_response(Some("unpair"), move |_, _| {
-            page.run("Unpaired", |b, id| {
+            page.run(gettext("Unpaired"), |b, id| {
                 Box::pin(async move { b.unpair(&id).await })
             });
         });
@@ -874,17 +960,9 @@ impl OverviewPage {
 
     /// Focus the reply entry of the notification `key`. Returns false if not found.
     pub fn focus_reply(&self, key: &str) -> bool {
-        let list = &self.imp().notifications_list;
-        let mut i = 0;
-        while let Some(row) = list.row_at_index(i) {
-            if let Some(r) = row.downcast_ref::<NotificationRow>() {
-                if r.key() == key {
-                    r.grab_focus();
-                    return r.focus_reply();
-                }
-            }
-            i += 1;
-        }
-        false
+        self.imp()
+            .notifications
+            .get()
+            .is_some_and(|list| list.focus_reply(key))
     }
 }

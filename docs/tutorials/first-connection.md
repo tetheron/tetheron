@@ -111,9 +111,9 @@ differently.
 
 6. On the phone, open **Tetheron** from the list of apps.
 
-   The app shows **Welcome to Tether**.
+   The app shows **Welcome to Tetheron**.
 
-   ![The Welcome to Tether screen of the phone app](../images/android/wizard-welcome.svg)
+   ![The Welcome to Tetheron screen of the phone app](../images/android/wizard-welcome.svg)
 
 You can unplug the cable now.
 
@@ -155,7 +155,7 @@ notifications need and skip the rest.
 6. On **Stay connected in the background**, tap **Allow unrestricted battery
    use**, then **Allow** in the system dialog.
 
-   The screen says **Battery optimisation is off for Tether.** Tap
+   The screen says **Battery optimisation is off for Tetheron.** Tap
    **Continue**.
 
 7. On a Samsung phone, the wizard now shows **One more step on Samsung**.
@@ -193,7 +193,7 @@ notifications need and skip the rest.
    tap **Allow** in the system dialog. On some phones the screen says that the
    step is skipped and offers only **Continue**. Tap that.
 
-5. On **You're all set**, tap **Open Tether**.
+5. On **You're all set**, tap **Open Tetheron**.
 
    The phone shows the app's home screen. Under **Paired PCs**, the card for
    your desktop says **Connected**. A silent **Connected to** notification

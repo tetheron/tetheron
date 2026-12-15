@@ -22,12 +22,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -42,14 +40,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.tether.android.AppGraph
+import org.tether.android.R
 import org.tether.android.discovery.DiscoveredDesktop
 import org.tether.android.discovery.DiscoverySource
 import org.tether.android.service.TetherService
+import org.tether.android.transport.Protocol
 import org.tether.android.ui.PairingFlowController
 import org.tether.android.ui.components.StatusBanner
 
@@ -83,9 +84,9 @@ fun FindPcScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (onboarding) "Find your PC" else "Add a PC") },
+                title = { Text(stringResource(if (onboarding) R.string.find_pc_title_onboarding else R.string.find_pc_title_add)) },
                 navigationIcon = {
-                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
+                    if (onBack != null) IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back)) }
                 },
             )
         },
@@ -97,24 +98,24 @@ fun FindPcScreen(
                 .padding(horizontal = 16.dp),
         ) {
             Text(
-                "Install Tether on your Linux PC and make sure both devices are on the same Wi-Fi network. " +
-                    "PCs running Tether appear below automatically.",
+                stringResource(R.string.find_pc_intro),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                FilledTonalButton(onClick = onScanQr, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Scan QR")
-                }
-                OutlinedButton(onClick = { manualDialog = true }, modifier = Modifier.weight(1f)) {
-                    Icon(Icons.Filled.Keyboard, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Enter address")
-                }
+            // The QR code is the recommended way: its secret reaches the phone through the
+            // camera and nothing has to be compared by eye (ADR-0020).
+            Button(onClick = onScanQr, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Filled.QrCodeScanner, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.find_pc_scan_qr))
             }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.find_pc_scan_qr_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             Spacer(Modifier.height(12.dp))
             when (val s = status) {
                 is PairingFlowController.Status.Busy -> {
@@ -126,22 +127,31 @@ fun FindPcScreen(
                     Spacer(Modifier.height(12.dp))
                 }
                 is PairingFlowController.Status.Error -> {
-                    StatusBanner(text = s.message, actionLabel = "Dismiss", onAction = { flows.clear() })
+                    StatusBanner(text = s.message, actionLabel = stringResource(R.string.find_pc_dismiss), onAction = { flows.clear() })
                     Spacer(Modifier.height(12.dp))
                 }
                 else -> Unit
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Nearby PCs", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                if (!listening) Text("starting…", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.find_pc_code_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                if (!listening) Text(stringResource(R.string.find_pc_starting), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { manualDialog = true }) {
+                    Icon(Icons.Filled.Keyboard, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.find_pc_enter_address))
+                }
             }
-            Spacer(Modifier.height(4.dp))
+            Text(
+                stringResource(R.string.find_pc_code_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
             if (desktops.isEmpty()) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
                 Text(
-                    "Searching… If your PC does not show up within a few seconds, scan the QR code shown by Tether on the PC " +
-                        "or enter its IP address. Some routers block device-to-device discovery (\"AP isolation\").",
+                    stringResource(R.string.find_pc_searching),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -191,8 +201,8 @@ private fun DesktopRow(
                 val via = desktop.sources.joinToString("/") { it.name.lowercase() }
                 Text("$addr · $via", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            if (onRemove != null) TextButton(onClick = onRemove) { Text("Remove") }
-            Button(onClick = onAction, enabled = !busy) { Text(if (trusted) "Connect" else "Pair") }
+            if (onRemove != null) TextButton(onClick = onRemove) { Text(stringResource(R.string.find_pc_remove)) }
+            Button(onClick = onAction, enabled = !busy) { Text(stringResource(if (trusted) R.string.common_connect else R.string.find_pc_pair)) }
         }
     }
 }
@@ -202,23 +212,23 @@ fun ManualAddressDialog(onDismiss: () -> Unit, onConnect: (String) -> Unit) {
     var text by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Enter the PC's address") },
+        title = { Text(stringResource(R.string.find_pc_manual_title)) },
         text = {
             Column {
-                Text("Type the IP address or host name shown by Tether on your PC. The port defaults to 7360.")
+                Text(stringResource(R.string.find_pc_manual_text, Protocol.PORT.toString()))
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
                     singleLine = true,
-                    label = { Text("host[:port]") },
-                    placeholder = { Text("192.168.1.20") },
+                    label = { Text(stringResource(R.string.find_pc_manual_label)) },
+                    placeholder = { Text(stringResource(R.string.find_pc_manual_example)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
         },
-        confirmButton = { TextButton(onClick = { onConnect(text) }, enabled = text.isNotBlank()) { Text("Connect") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { TextButton(onClick = { onConnect(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.common_connect)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
     )
 }

@@ -34,7 +34,7 @@ use crate::config::ConfigStore;
 use crate::db::Db;
 use crate::dbus::daemon::DaemonIface;
 use crate::dbus::device::DeviceIface;
-use crate::dbus::device_path;
+use crate::dbus::{device_path, short_id};
 use crate::mpris::MprisManager;
 use crate::notify::NotificationMirror;
 
@@ -172,6 +172,8 @@ impl Features {
     }
 
     /// Owning handle to self (for timers spawned by feature methods).
+    // `Features::new` returns the only owner, and `&self` proves it is alive.
+    #[allow(clippy::expect_used)]
     pub(crate) fn clone_arc(&self) -> Arc<Self> {
         self.me
             .upgrade()
@@ -359,7 +361,7 @@ impl Features {
         let dev = match self.device(&device_id) {
             Ok(d) => d,
             Err(e) => {
-                warn!("cannot open cache for {}: {e:#}", &device_id[..8]);
+                warn!("cannot open cache for {}: {e:#}", short_id(&device_id));
                 return;
             }
         };
@@ -408,6 +410,11 @@ impl Features {
                 size,
                 ..
             } => {
+                if *direction == StreamDirection::In
+                    && self.photos_on_stream_progress(&dev, ref_id, 0)
+                {
+                    return;
+                }
                 self.files_on_stream_started(&dev, ref_id, *index, *direction, *size)
                     .await
             }
@@ -419,6 +426,11 @@ impl Features {
                 total,
                 ..
             } => {
+                if *direction == StreamDirection::In
+                    && self.photos_on_stream_progress(&dev, ref_id, *bytes)
+                {
+                    return;
+                }
                 self.files_on_stream_progress(&dev, ref_id, *index, *direction, *bytes, *total)
                     .await
             }
@@ -477,7 +489,10 @@ impl Features {
                 if self.messages_on_transfer_cancelled(&dev, ref_id).await {
                     return;
                 }
-                if self.photos_on_transfer_cancelled(&dev, ref_id).await {
+                if self
+                    .photos_on_transfer_cancelled(&dev, ref_id, reason)
+                    .await
+                {
                     return;
                 }
                 self.files_on_transfer_cancelled(&dev, ref_id, *index, reason)

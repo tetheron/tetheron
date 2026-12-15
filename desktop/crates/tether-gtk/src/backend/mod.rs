@@ -23,6 +23,8 @@ use std::os::fd::OwnedFd;
 
 use async_trait::async_trait;
 
+use crate::i18n::{gettext, gettext_f, ngettext_f, pgettext};
+
 pub use calls::{
     AudioTarget, BtPairingStage, BtState, Call, CallAudio, CallCaps, CallDirection, CallLogEntry,
     CallLogType, CallRoute, CallStatus,
@@ -33,6 +35,7 @@ pub use enhance::{
     AdbPairingStage, AdbState, AdbTransport, EnhancedCaps, EnhancedState, GrantItem, MirrorConfig,
     MirrorInfo, MirrorOptions,
 };
+pub use save_media::{SaveMediaItem, SaveMediaProgress, SaveMediaResult};
 pub use webcam::{
     CameraInfo, WebcamConfig, WebcamInfo, WebcamSettings, WebcamSetup, WebcamSetupAction,
     WebcamSetupState, WebcamState,
@@ -46,27 +49,44 @@ pub mod enhance;
 pub mod mock;
 #[cfg(feature = "mock")]
 mod mock_data;
+pub mod pairing;
+pub mod save_media;
 pub mod webcam;
 
 /// Result type used by every backend operation.
 pub type Result<T> = std::result::Result<T, BackendError>;
 
 /// Error returned by backend operations.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum BackendError {
     /// The daemon is not on the bus (not running and not activatable).
-    #[error("Tether service is not running")]
     Unavailable,
     /// The daemon returned an error for this call.
-    #[error("{0}")]
     Daemon(String),
     /// Transport / bus level failure.
-    #[error("D-Bus error: {0}")]
     Bus(String),
     /// The device the UI referred to is no longer known.
-    #[error("unknown device")]
     UnknownDevice,
 }
+
+impl fmt::Display for BackendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Unavailable => f.write_str(&gettext("Tether service is not running")),
+            Self::Daemon(message) => f.write_str(message),
+            // Translators: {error} is a technical error message from D-Bus,
+            // the system the app uses to talk to the Tether service.
+            Self::Bus(error) => {
+                f.write_str(&gettext_f("D-Bus error: {error}", &[("error", error)]))
+            }
+            // Translators: an error message: the phone or computer an action
+            // was meant for is not known (any more).
+            Self::UnknownDevice => f.write_str(&gettext("unknown device")),
+        }
+    }
+}
+
+impl std::error::Error for BackendError {}
 
 /// `Kind` property of `org.tether.Device1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -186,13 +206,15 @@ impl DndFilter {
     }
 
     /// Human label for the mode.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::All => "Off",
-            Self::Priority => "Priority only",
-            Self::Alarms => "Alarms only",
-            Self::None => "Total silence",
-            Self::Unknown => "Unknown",
+            // Translators: these five are states of "Do not disturb" on the
+            // phone.
+            Self::All => pgettext("do not disturb", "Off"),
+            Self::Priority => gettext("Priority only"),
+            Self::Alarms => gettext("Alarms only"),
+            Self::None => gettext("Total silence"),
+            Self::Unknown => pgettext("do not disturb", "Unknown"),
         }
     }
 
@@ -233,12 +255,14 @@ impl ClipboardSyncMode {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::Off => "Off",
-            Self::ToPhone => "Desktop to phone",
-            Self::FromPhone => "Phone to desktop",
-            Self::Both => "Both directions",
+            // Translators: these four say in which direction the clipboard
+            // is shared between computer and phone.
+            Self::Off => pgettext("clipboard sync", "Off"),
+            Self::ToPhone => gettext("Desktop to phone"),
+            Self::FromPhone => gettext("Phone to desktop"),
+            Self::Both => gettext("Both directions"),
         }
     }
 
@@ -254,6 +278,8 @@ impl ClipboardSyncMode {
 }
 
 /// One entry of the `Sims` property: `(sub_id, carrier, network_type, level_0_4, data_active)`.
+/// A daemon may append `display_name s` and `slot i` to the struct; both are
+/// read when present.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SimInfo {
     pub sub_id: i32,
@@ -262,6 +288,11 @@ pub struct SimInfo {
     /// Signal level 0..=4.
     pub level: u32,
     pub data_active: bool,
+    /// The name the user gave this SIM on the phone ("Work"), or `""` when
+    /// the daemon does not report it.
+    pub display_name: String,
+    /// Physical slot, counted from 0, when the daemon reports it.
+    pub slot: Option<u32>,
 }
 
 /// Snapshot of every property of a `org.tether.Device1` object.
@@ -416,6 +447,12 @@ pub struct DaemonInfo {
     pub clipboard_sync: ClipboardSyncMode,
     /// Desktop notification for new incoming messages.
     pub message_notifications: bool,
+    /// `GroupNotificationsByApp`: the daemon's desktop pop-ups of one phone
+    /// app replace each other instead of piling up (default true).
+    pub group_notifications_by_app: bool,
+    /// `FileManagerEntries`: the daemon keeps a "Send to <phone> using
+    /// Tetheron" entry in the file manager's menu (default true).
+    pub file_manager_entries: bool,
     /// Route call audio to the PC automatically on answer.
     pub call_audio_on_pc: bool,
     /// Play a ringtone on the PC for incoming calls.
@@ -449,6 +486,9 @@ pub struct Conversation {
     pub archived: bool,
     /// First contact's photo or `""`.
     pub photo_path: String,
+    /// The SIM (`sub_id`) a reply goes out on by default; `None` when the
+    /// phone uses its default (the dict's `sub_id` is negative or missing).
+    pub reply_sim: Option<i32>,
 }
 
 impl Conversation {
@@ -716,15 +756,16 @@ impl TransferState {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::Offered => "Waiting for the other side",
-            Self::Accepted => "Starting",
-            Self::Running => "Transferring",
-            Self::Done => "Done",
-            Self::Failed => "Failed",
-            Self::Cancelled => "Cancelled",
-            Self::Rejected => "Declined",
+            // Translators: these seven are states of a file transfer.
+            Self::Offered => gettext("Waiting for the other side"),
+            Self::Accepted => pgettext("file transfer", "Starting"),
+            Self::Running => pgettext("file transfer", "Transferring"),
+            Self::Done => pgettext("file transfer", "Done"),
+            Self::Failed => pgettext("file transfer", "Failed"),
+            Self::Cancelled => pgettext("file transfer", "Cancelled"),
+            Self::Rejected => pgettext("file transfer", "Declined"),
         }
     }
 
@@ -776,9 +817,12 @@ impl Transfer {
     /// "photo.jpg" or "3 files".
     pub fn title(&self) -> String {
         match self.files.len() {
-            0 => "Transfer".to_owned(),
+            // Translators: title of a file transfer whose files are not
+            // known (noun).
+            0 => gettext("Transfer"),
             1 => self.files[0].name.clone(),
-            n => format!("{n} files"),
+            // Translators: title of a file transfer of several files.
+            n => ngettext_f("{n} file", "{n} files", n as u64, &[("n", &n)]),
         }
     }
 }
@@ -826,12 +870,14 @@ impl MediaKind {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::All => "All",
-            Self::Image => "Photos",
-            Self::Video => "Videos",
-            Self::Screenshot => "Screenshots",
+            // Translators: these four are filters of the phone's photos:
+            // everything, photos, videos, screenshots.
+            Self::All => pgettext("photos filter", "All"),
+            Self::Image => gettext("Photos"),
+            Self::Video => gettext("Videos"),
+            Self::Screenshot => gettext("Screenshots"),
         }
     }
 }
@@ -997,6 +1043,23 @@ pub enum BackendEvent {
         failed: Vec<String>,
         needs_confirmation: bool,
     },
+    /// Why the `MediaFetched` with an empty path that follows has none.
+    MediaFetchFailed {
+        device_id: String,
+        request_id: String,
+        id: String,
+        error: String,
+    },
+    /// A [`Backend::save_media`] job finished one more item.
+    SaveMediaProgress {
+        device_id: String,
+        progress: SaveMediaProgress,
+    },
+    /// A [`Backend::save_media`] job ended (done or cancelled).
+    SaveMediaFinished {
+        device_id: String,
+        result: SaveMediaResult,
+    },
     /// The user clicked "Reply" on a desktop notification for a *message*: open
     /// the thread and focus the composer.
     MessageReplyRequested {
@@ -1154,6 +1217,30 @@ impl fmt::Display for BackendEvent {
                 deleted.len(),
                 failed.len()
             ),
+            Self::MediaFetchFailed {
+                device_id,
+                id,
+                error,
+                ..
+            } => write!(f, "MediaFetchFailed({device_id}, {id}, {error})"),
+            Self::SaveMediaProgress {
+                device_id,
+                progress,
+            } => write!(
+                f,
+                "SaveMediaProgress({device_id}, {}, {}/{})",
+                progress.job_id,
+                progress.done(),
+                progress.total
+            ),
+            Self::SaveMediaFinished { device_id, result } => write!(
+                f,
+                "SaveMediaFinished({device_id}, {}, {} saved, {} failed, cancelled={})",
+                result.job_id,
+                result.saved.len(),
+                result.failed.len(),
+                result.cancelled
+            ),
             Self::MessageReplyRequested {
                 device_id,
                 thread_id,
@@ -1210,6 +1297,8 @@ pub trait Backend: Send + Sync {
     async fn set_auto_accept_files(&self, auto: bool) -> Result<()>;
     async fn set_clipboard_sync(&self, mode: ClipboardSyncMode) -> Result<()>;
     async fn set_message_notifications(&self, enabled: bool) -> Result<()>;
+    async fn set_group_notifications_by_app(&self, enabled: bool) -> Result<()>;
+    async fn set_file_manager_entries(&self, enabled: bool) -> Result<()>;
     async fn list_devices(&self) -> Result<Vec<DeviceSnapshot>>;
     async fn start_discovery(&self) -> Result<()>;
     async fn add_manual_address(&self, address: &str) -> Result<()>;
@@ -1342,6 +1431,18 @@ pub trait Backend: Send + Sync {
     /// Returns the request id; [`BackendEvent::MediaDeleted`] reports the outcome.
     async fn delete_media(&self, device_id: &str, ids: &[String]) -> Result<String>;
     async fn get_albums(&self, device_id: &str) -> Result<Vec<String>>;
+    /// Save the originals of `items` into `folder` (created if missing)
+    /// without replacing any file. Returns the job id;
+    /// [`BackendEvent::SaveMediaProgress`] follows after every item and
+    /// [`BackendEvent::SaveMediaFinished`] once at the end.
+    async fn save_media(
+        &self,
+        device_id: &str,
+        items: &[SaveMediaItem],
+        folder: &str,
+    ) -> Result<String>;
+    /// Stop a [`Backend::save_media`] job; its `SaveMediaFinished` follows.
+    async fn cancel_save_media(&self, device_id: &str, job_id: &str) -> Result<()>;
 
     // --- org.tether.Device1: calls (M3) -----------------------------------------
 

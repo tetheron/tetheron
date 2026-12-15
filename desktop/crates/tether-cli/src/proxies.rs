@@ -52,6 +52,14 @@ pub trait Daemon {
     #[zbus(property)]
     fn set_message_notifications(&self, on: bool) -> zbus::Result<()>;
     #[zbus(property)]
+    fn group_notifications_by_app(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_group_notifications_by_app(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn file_manager_entries(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_file_manager_entries(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
     fn call_audio_on_pc(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn set_call_audio_on_pc(&self, on: bool) -> zbus::Result<()>;
@@ -91,6 +99,7 @@ pub trait Daemon {
     fn adb_pairing_changed(&self, stage: String, detail: String) -> zbus::Result<()>;
     fn generate_pairing_qr(&self) -> zbus::Result<String>;
     fn cancel_pairing_qr(&self) -> zbus::Result<()>;
+    fn send_files_with_notification(&self, device: &str, paths: &[&str]) -> zbus::Result<String>;
     fn accept_file_offer(
         &self,
         device: &zbus::zvariant::ObjectPath<'_>,
@@ -223,6 +232,9 @@ pub trait Device {
     ) -> zbus::Result<(Vec<Dict>, bool)>;
     fn request_thumbnail(&self, id: &str, max_px: u32) -> zbus::Result<String>;
     fn fetch_media(&self, id: &str) -> zbus::Result<String>;
+    fn save_media(&self, ids: &[&str], directory: &str) -> zbus::Result<String>;
+    fn cancel_media_save(&self, job: &str) -> zbus::Result<()>;
+    fn get_media_save(&self, job: &str) -> zbus::Result<Dict>;
     fn delete_media(&self, ids: &[&str]) -> zbus::Result<String>;
     fn get_albums(&self) -> zbus::Result<Vec<String>>;
 
@@ -342,6 +354,35 @@ pub trait Device {
     fn thumbnail_ready(&self, id: String, path: String) -> zbus::Result<()>;
     #[zbus(signal)]
     fn media_fetched(&self, request_id: String, id: String, path: String) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn media_fetch_failed(&self, request_id: String, id: String, error: String)
+        -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn media_save_progress(
+        &self,
+        job: String,
+        done: u32,
+        total: u32,
+        failed: u32,
+        bytes_done: u64,
+        bytes_total: u64,
+    ) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn media_save_item(
+        &self,
+        job: String,
+        id: String,
+        path: String,
+        error: String,
+    ) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn media_save_finished(
+        &self,
+        job: String,
+        state: String,
+        saved: u32,
+        failed: u32,
+    ) -> zbus::Result<()>;
     #[zbus(signal)]
     fn media_deleted(
         &self,

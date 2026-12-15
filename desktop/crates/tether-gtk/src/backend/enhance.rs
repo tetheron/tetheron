@@ -6,6 +6,7 @@
 //! payload and pairing-code checks. GTK-free so it can be unit tested.
 
 use super::DeviceSnapshot;
+use crate::i18n::{gettext, gettext_f};
 
 /// `AdbState` property of `org.tether.Daemon1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
@@ -45,16 +46,21 @@ impl AdbState {
     pub fn summary(self, version: &str) -> String {
         match self {
             Self::Unknown => {
-                "This version of the Tether service has no phone screen support".into()
+                gettext("This version of the Tether service has no phone screen support")
             }
-            Self::Missing => "The adb tool is not installed on this computer".into(),
+            Self::Missing => gettext("The adb tool is not installed on this computer"),
             Self::TooOld if version.is_empty() => {
-                "The installed adb tool is too old (version 34 or newer is needed)".into()
+                gettext("The installed adb tool is too old (version 34 or newer is needed)")
             }
             Self::TooOld => {
-                format!("adb {version} is too old (version 34 or newer is needed)")
+                // Translators: {version} is a version number such as 33.0.3;
+                // "adb" is the name of a program.
+                gettext_f(
+                    "adb {version} is too old (version 34 or newer is needed)",
+                    &[("version", &version)],
+                )
             }
-            Self::Ready if version.is_empty() => "adb is installed".into(),
+            Self::Ready if version.is_empty() => gettext("adb is installed"),
             Self::Ready => format!("adb {version}"),
         }
     }
@@ -93,21 +99,25 @@ pub enum EnhancedAction {
 }
 
 impl EnhancedAction {
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::SetUp => "Set up",
-            Self::Rearm => "Turn on",
-            Self::Restart => "Try again",
-            Self::OpenMirror => "Open",
+            // Translators: these four are buttons next to the state of the
+            // "phone screen" feature (verbs).
+            Self::SetUp => gettext("Set up"),
+            Self::Rearm => gettext("Turn on"),
+            Self::Restart => gettext("Try again"),
+            Self::OpenMirror => gettext("Open"),
         }
     }
 
-    pub fn tooltip(self) -> &'static str {
+    pub fn tooltip(self) -> String {
         match self {
-            Self::SetUp => "Set up viewing and controlling the phone's screen from this computer",
-            Self::Rearm => "Switch Wireless debugging back on, on the phone",
-            Self::Restart => "Restart Tether's helper on the phone",
-            Self::OpenMirror => "Show the phone's screen in a window",
+            Self::SetUp => {
+                gettext("Set up viewing and controlling the phone's screen from this computer")
+            }
+            Self::Rearm => gettext("Switch Wireless debugging back on, on the phone"),
+            Self::Restart => gettext("Restart Tether's helper on the phone"),
+            Self::OpenMirror => gettext("Show the phone's screen in a window"),
         }
     }
 }
@@ -151,16 +161,16 @@ impl EnhancedState {
     }
 
     /// Short row title.
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Self::Unavailable => "Phone screen is not available",
-            Self::NotSetUp => "Not set up",
-            Self::DebuggingOff => "Wireless debugging is off",
-            Self::Offline => "Phone screen cannot reach the phone",
-            Self::Unauthorized => "Waiting for permission on the phone",
-            Self::Starting => "Getting the phone screen ready…",
-            Self::Ready => "Phone screen is ready",
-            Self::Error => "Phone screen stopped working",
+            Self::Unavailable => gettext("Phone screen is not available"),
+            Self::NotSetUp => gettext("Not set up"),
+            Self::DebuggingOff => gettext("Wireless debugging is off"),
+            Self::Offline => gettext("Phone screen cannot reach the phone"),
+            Self::Unauthorized => gettext("Waiting for permission on the phone"),
+            Self::Starting => gettext("Getting the phone screen ready…"),
+            Self::Ready => gettext("Phone screen is ready"),
+            Self::Error => gettext("Phone screen stopped working"),
         }
     }
 
@@ -218,7 +228,7 @@ impl AdbTransport {
 /// Everything the row shows for one device: title, explanation, action.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnhancedStatus {
-    pub title: &'static str,
+    pub title: String,
     pub description: String,
     pub action: Option<EnhancedAction>,
 }
@@ -227,10 +237,10 @@ pub struct EnhancedStatus {
 /// documents one (`error`, `unauthorized`, `debugging_off`).
 pub fn enhanced_status(d: &DeviceSnapshot, adb: AdbState, adb_version: &str) -> EnhancedStatus {
     let state = d.enhanced_state;
-    let with_detail = |text: &str| {
+    let with_detail = |text: String| {
         let detail = d.enhanced_detail.trim();
         if detail.is_empty() {
-            text.to_owned()
+            text
         } else {
             format!("{text} ({detail})")
         }
@@ -238,70 +248,81 @@ pub fn enhanced_status(d: &DeviceSnapshot, adb: AdbState, adb_version: &str) -> 
     let (description, action) = match state {
         EnhancedState::Unavailable => (
             match adb {
-                AdbState::Missing => "Showing the phone's screen needs the adb tool. Install the \
-                                      “adb” package on this computer, then try again."
-                    .to_owned(),
-                AdbState::TooOld => format!(
-                    "{}. Install a newer “adb” package, then try again.",
-                    adb.summary(adb_version)
+                AdbState::Missing => gettext(
+                    "Showing the phone's screen needs the adb tool. Install the \
+                     “adb” package on this computer, then try again.",
                 ),
-                _ => "Showing the phone's screen is not available on this computer.".to_owned(),
+                AdbState::TooOld if adb_version.is_empty() => gettext(
+                    "The installed adb tool is too old (version 34 or newer is needed). \
+                     Install a newer “adb” package, then try again.",
+                ),
+                // Translators: {version} is a version number such as 33.0.3;
+                // "adb" is the name of a program and of a package.
+                AdbState::TooOld => gettext_f(
+                    "adb {version} is too old (version 34 or newer is needed). \
+                     Install a newer “adb” package, then try again.",
+                    &[("version", &adb_version)],
+                ),
+                _ => gettext("Showing the phone's screen is not available on this computer."),
             },
             Some(EnhancedAction::SetUp),
         ),
         EnhancedState::NotSetUp => (
-            "See and control your phone's screen from this computer. Set-up takes a minute and \
-             is done once."
-                .to_owned(),
+            gettext(
+                "See and control your phone's screen from this computer. Set-up takes a minute and \
+                 is done once.",
+            ),
             Some(EnhancedAction::SetUp),
         ),
         EnhancedState::DebuggingOff if d.can_rearm_adb => (
-            with_detail(
+            with_detail(gettext(
                 "The phone switched Wireless debugging off (Samsung phones do this after a \
                  restart). Tether can turn it back on.",
-            ),
+            )),
             Some(EnhancedAction::Rearm),
         ),
         EnhancedState::DebuggingOff => (
-            with_detail(
+            with_detail(gettext(
                 "The phone switched Wireless debugging off (Samsung phones do this after a \
                  restart). Turn it on again under Settings → Developer options → Wireless \
                  debugging, or connect the phone by USB.",
-            ),
+            )),
             None,
         ),
         // Also reported while adb is fine but the Tether session is down.
         EnhancedState::Offline if !d.connected => (
-            "The phone is not connected to Tether right now. The phone screen comes back when \
-             it reconnects."
-                .to_owned(),
+            gettext(
+                "The phone is not connected to Tether right now. The phone screen comes back when \
+                 it reconnects.",
+            ),
             None,
         ),
         EnhancedState::Offline => (
-            "Tether cannot reach the phone for screen sharing. Check that the phone and this \
-             computer are on the same Wi-Fi network, or connect the phone by USB."
-                .to_owned(),
+            gettext(
+                "Tether cannot reach the phone for screen sharing. Check that the phone and this \
+                 computer are on the same Wi-Fi network, or connect the phone by USB.",
+            ),
             Some(EnhancedAction::Restart),
         ),
         EnhancedState::Unauthorized => (
-            with_detail(
+            with_detail(gettext(
                 "Unlock the phone and allow debugging for this computer when it asks. If no \
                  question appears, run the set-up again.",
-            ),
+            )),
             Some(EnhancedAction::SetUp),
         ),
-        EnhancedState::Starting => ("Starting Tether's helper on the phone.".to_owned(), None),
+        EnhancedState::Starting => (gettext("Starting Tether's helper on the phone."), None),
         EnhancedState::Ready => (
             match d.adb_transport {
-                AdbTransport::Usb => "Connected over USB.".to_owned(),
-                AdbTransport::Wifi => "Connected over Wi-Fi.".to_owned(),
-                AdbTransport::None => "Connected.".to_owned(),
+                AdbTransport::Usb => gettext("Connected over USB."),
+                AdbTransport::Wifi => gettext("Connected over Wi-Fi."),
+                AdbTransport::None => gettext("Connected."),
             },
             Some(EnhancedAction::OpenMirror),
         ),
         EnhancedState::Error => (
             if d.enhanced_detail.trim().is_empty() {
-                "Tether's helper on the phone stopped unexpectedly.".to_owned()
+                gettext("Tether's helper on the phone stopped unexpectedly.")
             } else {
                 d.enhanced_detail.trim().to_owned()
             },
@@ -402,14 +423,18 @@ pub struct MirrorConfig {
 pub fn mirror_end_text(reason: &str) -> String {
     let code = reason.split(':').next().unwrap_or_default().trim();
     match code {
-        "" | "stopped" => "The phone screen was closed.".to_owned(),
-        "encoder_error" => "The phone could not keep encoding its screen.".to_owned(),
-        "display_removed" => "The display that was shown is gone.".to_owned(),
-        "socket_closed" | "closed" => "The connection to the phone was lost.".to_owned(),
-        "helper_exited" => "Tether's helper on the phone stopped.".to_owned(),
-        "app_closed" => "The app was closed on the phone.".to_owned(),
-        "busy" => "The phone screen is already shown somewhere else.".to_owned(),
-        _ => format!("The phone screen stopped: {}", reason.trim()),
+        "" | "stopped" => gettext("The phone screen was closed."),
+        "encoder_error" => gettext("The phone could not keep encoding its screen."),
+        "display_removed" => gettext("The display that was shown is gone."),
+        "socket_closed" | "closed" => gettext("The connection to the phone was lost."),
+        "helper_exited" => gettext("Tether's helper on the phone stopped."),
+        "app_closed" => gettext("The app was closed on the phone."),
+        "busy" => gettext("The phone screen is already shown somewhere else."),
+        // Translators: {reason} is a short technical reason from the phone.
+        _ => gettext_f(
+            "The phone screen stopped: {reason}",
+            &[("reason", &reason.trim())],
+        ),
     }
 }
 
@@ -475,13 +500,17 @@ impl AdbPairingStage {
     /// Progress line under the QR code.
     pub fn status(self, detail: &str) -> String {
         match self {
-            Self::Waiting => "Waiting for the phone to scan the code…".to_owned(),
-            Self::Pairing => "The phone answered. Pairing…".to_owned(),
-            Self::Connecting => "Paired. Connecting to the phone…".to_owned(),
-            Self::Linking => "Connected. Checking that it is the same phone…".to_owned(),
-            Self::Done => "Paired with the phone.".to_owned(),
-            Self::Failed if detail.trim().is_empty() => "Pairing did not work.".to_owned(),
-            Self::Failed => format!("Pairing did not work: {}", detail.trim()),
+            Self::Waiting => gettext("Waiting for the phone to scan the code…"),
+            Self::Pairing => gettext("The phone answered. Pairing…"),
+            Self::Connecting => gettext("Paired. Connecting to the phone…"),
+            Self::Linking => gettext("Connected. Checking that it is the same phone…"),
+            Self::Done => gettext("Paired with the phone."),
+            Self::Failed if detail.trim().is_empty() => gettext("Pairing did not work."),
+            // Translators: {error} is an error message from the adb tool.
+            Self::Failed => gettext_f(
+                "Pairing did not work: {error}",
+                &[("error", &detail.trim())],
+            ),
         }
     }
 }
@@ -497,51 +526,65 @@ pub struct GrantItem {
 
 /// Plain-language `(title, description)` of a grant item from the fixed list
 /// in `shell.proto`. Unknown names fall back to the name itself.
-pub fn grant_text(name: &str) -> (String, &'static str) {
+pub fn grant_text(name: &str) -> (String, String) {
     let (title, description) = match name {
         "notification_listener" => (
-            "Notification access",
-            "Lets the Tether app read your notifications so they can appear on this computer.",
+            gettext("Notification access"),
+            gettext(
+                "Lets the Tether app read your notifications so they can appear on this computer.",
+            ),
         ),
         "battery_whitelist" => (
-            "Keep running in the background",
-            "Stops Android from putting the Tether app to sleep to save battery.",
+            gettext("Keep running in the background"),
+            gettext("Stops Android from putting the Tether app to sleep to save battery."),
         ),
         "runtime_permissions" => (
-            "App permissions",
-            "Allows everything the Tether app asks for (messages, contacts, call log, photos, \
-             phone) in one go instead of one prompt each.",
+            gettext("App permissions"),
+            gettext(
+                "Allows everything the Tether app asks for (messages, contacts, call log, photos, \
+                 phone) in one go instead of one prompt each.",
+            ),
         ),
         "manage_external_storage" => (
-            "All files access",
-            "Lets the Tether app read and save files anywhere in the phone's shared storage.",
+            gettext("All files access"),
+            gettext(
+                "Lets the Tether app read and save files anywhere in the phone's shared storage.",
+            ),
         ),
         "read_logs" => (
-            "Read system logs",
-            "Lets the Tether app read the phone's log, which helps when reporting problems.",
+            gettext("Read system logs"),
+            gettext(
+                "Lets the Tether app read the phone's log, which helps when reporting problems.",
+            ),
         ),
         "system_alert_window" => (
-            "Display over other apps",
-            "Lets the Tether app show its own windows on top of other apps, for example when \
-             the phone is being found.",
+            gettext("Display over other apps"),
+            gettext(
+                "Lets the Tether app show its own windows on top of other apps, for example when \
+                 the phone is being found.",
+            ),
         ),
         "sensitive_notifications" => (
-            "Sensitive notifications",
-            "Lets one-time codes and other notifications that Android hides from apps reach \
-             this computer.",
+            gettext("Sensitive notifications"),
+            gettext(
+                "Lets one-time codes and other notifications that Android hides from apps reach \
+                 this computer.",
+            ),
         ),
         "manage_ongoing_calls" => (
-            "Call controls",
-            "Lets the Tether app answer and end calls and switch where their sound plays.",
+            gettext("Call controls"),
+            gettext("Lets the Tether app answer and end calls and switch where their sound plays."),
         ),
         "write_secure_settings" => (
-            "Change protected settings",
-            "Lets the Tether app switch Wireless debugging back on by itself after the phone \
-             restarts, so the phone screen keeps working.",
+            gettext("Change protected settings"),
+            gettext(
+                "Lets the Tether app switch Wireless debugging back on by itself after the phone \
+                 restarts, so the phone screen keeps working.",
+            ),
         ),
-        other => return (other.replace('_', " "), ""),
+        other => return (other.replace('_', " "), String::new()),
     };
-    (title.to_owned(), description)
+    (title, description)
 }
 
 /// Names of the grants that are not granted yet.
@@ -797,7 +840,10 @@ mod tests {
             assert!(!title.is_empty() && !title.contains('_'), "{name}");
             assert!(!description.is_empty(), "{name}");
         }
-        assert_eq!(grant_text("new_thing"), ("new thing".to_owned(), ""));
+        assert_eq!(
+            grant_text("new_thing"),
+            ("new thing".to_owned(), String::new())
+        );
 
         let mut list = vec![
             GrantItem {

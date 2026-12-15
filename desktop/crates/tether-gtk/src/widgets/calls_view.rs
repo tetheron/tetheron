@@ -14,8 +14,9 @@ use gtk::{gio, glib};
 use tracing::warn;
 
 use crate::application::TetherApplication;
-use crate::backend::calls::{merge_call_log, next_page_before};
+use crate::backend::calls::{merge_call_log, next_page_before, sim_for_number};
 use crate::backend::CallLogEntry;
+use crate::i18n::gettext;
 use crate::models::{reconcile_call_log, CallLogObject, DeviceObject};
 use crate::util;
 use crate::widgets::{BtStatusRow, CallLogRow, Dialer};
@@ -111,8 +112,10 @@ impl CallsView {
         imp.toggle_box.set_halign(gtk::Align::Center);
         imp.toggle_box.set_margin_top(8);
         imp.toggle_box.set_margin_bottom(4);
-        imp.recents_toggle.set_label("Recents");
-        imp.keypad_toggle.set_label("Keypad");
+        // Translators: switch on the Calls tab that shows the list of recent calls.
+        imp.recents_toggle.set_label(&gettext("Recents"));
+        // Translators: switch on the Calls tab that shows the dial pad.
+        imp.keypad_toggle.set_label(&gettext("Keypad"));
         imp.keypad_toggle.set_group(Some(&imp.recents_toggle));
         imp.recents_toggle.set_active(true);
         for t in [&imp.recents_toggle, &imp.keypad_toggle] {
@@ -141,12 +144,12 @@ impl CallsView {
         content.set_margin_start(12);
         content.set_margin_end(12);
 
-        imp.bt_group.set_title("Call audio");
+        imp.bt_group.set_title(&gettext("Call audio"));
         content.append(&imp.bt_group);
 
         imp.log_group.set_orientation(gtk::Orientation::Vertical);
         imp.log_group.set_spacing(6);
-        let header = gtk::Label::new(Some("Recent calls"));
+        let header = gtk::Label::new(Some(&gettext("Recent calls")));
         header.add_css_class("heading");
         header.set_xalign(0.0);
         header.set_margin_start(6);
@@ -196,8 +199,8 @@ impl CallsView {
             .build();
         let empty = adw::StatusPage::builder()
             .icon_name("call-start-symbolic")
-            .title("No calls yet")
-            .description("Calls made and received on the phone appear here.")
+            .title(gettext("No calls yet"))
+            .description(gettext("Calls made and received on the phone appear here."))
             .build();
         empty.add_css_class("compact");
         imp.log_stack.add_named(&loading, Some("loading"));
@@ -291,6 +294,14 @@ impl CallsView {
             .child(&dialer)
             .build();
         imp.dialer_pane.set_child(Some(&clamp));
+        // The dialer starts on the SIM a number was last called on.
+        let weak = self.downgrade();
+        dialer.set_sim_lookup(move |number| {
+            let view = weak.upgrade()?;
+            let sims = view.device().snapshot().sims;
+            let entries = view.imp().entries.borrow();
+            sim_for_number(&entries, number, &sims)
+        });
         imp.dialer.set(dialer).expect("fresh view");
 
         imp.bt_group.add(&BtStatusRow::new(device));
@@ -544,6 +555,10 @@ impl CallsView {
             }
             added
         };
+        // More of the log is known: the number in the dialer may have a SIM now.
+        if let Some(d) = imp.dialer.get() {
+            d.preselect_sim();
+        }
         imp.log_list.invalidate_headers();
         imp.log_stack
             .set_visible_child_name(if imp.entries.borrow().is_empty() {

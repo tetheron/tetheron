@@ -15,6 +15,7 @@ use tracing::debug;
 use super::{Core, Inner};
 use crate::device::{Event, PeerRequest};
 use crate::error::{Error, Result};
+use crate::pairing::short_id;
 use crate::session::{msg_name, required_capability, SessionHandle};
 
 impl Inner {
@@ -27,7 +28,7 @@ impl Inner {
                 debug!(
                     "{} from {} ignored: capability {cap} not shared",
                     msg_name(Some(&msg)),
-                    &s.peer.device_id[..8]
+                    short_id(&s.peer.device_id)
                 );
                 return;
             }

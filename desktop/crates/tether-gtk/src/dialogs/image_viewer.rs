@@ -7,6 +7,7 @@ use gtk::{gdk, gio, glib};
 use tracing::warn;
 
 use crate::application::TetherApplication;
+use crate::i18n::{gettext, gettext_f};
 use crate::util;
 
 pub struct ImageViewer;
@@ -27,7 +28,7 @@ impl ImageViewer {
 
         let open = gtk::Button::builder()
             .icon_name("document-open-symbolic")
-            .tooltip_text("Open with the default application")
+            .tooltip_text(gettext("Open with the default application"))
             .build();
         let p = path.to_owned();
         open.connect_clicked(move |_| open_with_default_app(&p));
@@ -35,7 +36,7 @@ impl ImageViewer {
 
         let save = gtk::Button::builder()
             .icon_name("document-save-symbolic")
-            .tooltip_text("Save a copy…")
+            .tooltip_text(gettext("Save a copy…"))
             .build();
         let p = path.to_owned();
         let d = dialog.clone();
@@ -80,7 +81,10 @@ pub fn open_with_default_app(path: &str) {
     glib::spawn_future_local(async move {
         if let Err(e) = launcher.launch_future(window.as_ref()).await {
             warn!("cannot open file: {e}");
-            TetherApplication::default().toast(&format!("Could not open the file: {e}"));
+            TetherApplication::default().toast(&gettext_f(
+                "Could not open the file: {error}",
+                &[("error", &e)],
+            ));
         }
     });
 }
@@ -96,7 +100,10 @@ pub fn open_containing_folder(path: &str) {
             .await
         {
             warn!("cannot open folder: {e}");
-            TetherApplication::default().toast(&format!("Could not open the folder: {e}"));
+            TetherApplication::default().toast(&gettext_f(
+                "Could not open the folder: {error}",
+                &[("error", &e)],
+            ));
         }
     });
 }
@@ -104,7 +111,7 @@ pub fn open_containing_folder(path: &str) {
 /// "Save as…" for one file: choose a destination, copy.
 pub async fn save_copy(parent: &impl IsA<gtk::Widget>, path: &str) {
     let dialog = gtk::FileDialog::builder()
-        .title("Save a copy")
+        .title(gettext("Save a copy"))
         .initial_name(util::file_name(path))
         .modal(true)
         .build();
@@ -121,9 +128,13 @@ pub async fn save_copy(parent: &impl IsA<gtk::Widget>, path: &str) {
                 .0
                 .await
             {
-                Ok(()) => TetherApplication::default()
-                    .toast(&format!("Saved {}", util::file_name(&dest.uri()))),
-                Err(e) => TetherApplication::default().toast(&format!("Could not save: {e}")),
+                // Translators: {name} is a file name.
+                Ok(()) => TetherApplication::default().toast(&gettext_f(
+                    "Saved {name}",
+                    &[("name", &util::file_name(&dest.uri()))],
+                )),
+                Err(e) => TetherApplication::default()
+                    .toast(&gettext_f("Could not save: {error}", &[("error", &e)])),
             }
         }
         Err(e) => {

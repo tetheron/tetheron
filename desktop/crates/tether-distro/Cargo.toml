@@ -1,4 +1,5 @@
 [package]
+publish = false
 name = "tether-distro"
 description = "Which Linux distribution Tetheron runs on, and what its packages are called there"
 version.workspace = true
@@ -6,3 +7,4 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+tether-i18n.workspace = true

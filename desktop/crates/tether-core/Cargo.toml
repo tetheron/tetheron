@@ -1,4 +1,5 @@
 [package]
+publish = false
 name = "tether-core"
 description = "Tetheron protocol core: identity, TLS, framing, pairing, discovery, sessions"
 version.workspace = true

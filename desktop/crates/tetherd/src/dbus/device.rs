@@ -11,6 +11,7 @@ use zbus::zvariant::{OwnedValue, Value};
 use super::dicts::{contact_dict, Dict};
 use super::{KnownPackages, TetherError};
 use crate::config::ConfigStore;
+use crate::features::calls::DialError;
 use crate::features::misc::{dnd_filter_str, sim_tuples};
 use crate::features::{lock, DeviceState, Features};
 
@@ -60,6 +61,26 @@ impl DeviceIface {
     /// Feature state only if already open (property getters must stay cheap).
     fn state_if_open(&self) -> Option<Arc<DeviceState>> {
         self.features.device_if_open(&self.id)
+    }
+}
+
+/// `Dial` keeps `org.freedesktop.DBus.Error.Failed` for what it always
+/// failed with and adds `org.tether.Error.ChooseSim` and `.UnknownSim`.
+impl zbus::DBusError for DialError {
+    fn create_reply(&self, call: &zbus::message::Header<'_>) -> zbus::Result<zbus::Message> {
+        zbus::Message::error(call, self.name())?.build(&(self.message(),))
+    }
+
+    fn name(&self) -> zbus::names::ErrorName<'_> {
+        zbus::names::ErrorName::from_static_str_unchecked(match self {
+            DialError::ChooseSim(_) => "org.tether.Error.ChooseSim",
+            DialError::UnknownSim(_) => "org.tether.Error.UnknownSim",
+            DialError::Failed(_) => "org.freedesktop.DBus.Error.Failed",
+        })
+    }
+
+    fn description(&self) -> Option<&str> {
+        Some(self.message())
     }
 }
 
@@ -622,6 +643,31 @@ impl DeviceIface {
         self.features.fetch_media(&st, &id).map_err(failed)
     }
 
+    /// Write the originals of `ids` into `directory` (absolute; created
+    /// when missing). Returns the job id; `MediaSaveProgress`,
+    /// `MediaSaveItem` and `MediaSaveFinished` follow.
+    fn save_media(&self, ids: Vec<String>, directory: String) -> zbus::fdo::Result<String> {
+        let st = self.state()?;
+        self.features
+            .save_media(&st, ids, &directory)
+            .map_err(failed)
+    }
+
+    /// Stop a save; files already written stay.
+    fn cancel_media_save(&self, job: String) -> zbus::fdo::Result<()> {
+        let st = self.state()?;
+        self.features.cancel_media_save(&st, &job).map_err(failed)
+    }
+
+    /// Progress or result of a save: `job`, `directory`, `state`
+    /// (`running`/`done`/`cancelled`), `total`, `done`, `failed`,
+    /// `bytes_done`, `bytes_total`, `current`, `saved` `a(ss)` (id, path),
+    /// `errors` `a(ss)` (id, reason). Empty for an unknown job.
+    fn get_media_save(&self, job: String) -> zbus::fdo::Result<Dict> {
+        let st = self.state()?;
+        Ok(self.features.media_save(&st, &job))
+    }
+
     /// Delete items on the phone; `MediaDeleted` follows (twice when confirmation is needed).
     fn delete_media(&self, ids: Vec<String>) -> zbus::fdo::Result<String> {
         let st = self.state()?;
@@ -730,9 +776,15 @@ impl DeviceIface {
     }
 
     /// Place a call; failures arrive as `CallCommandFailed(request_id, …)`.
-    fn dial(&self, number: String, sub_id: i32) -> zbus::fdo::Result<String> {
-        let st = self.state()?;
-        self.features.dial(&st, &number, sub_id).map_err(failed)
+    /// `org.tether.Error.ChooseSim` when the phone is known to have no
+    /// default SIM for calls and `sub_id` is negative;
+    /// `org.tether.Error.UnknownSim` when `sub_id` is not one of `Sims`.
+    fn dial(&self, number: String, sub_id: i32) -> Result<String, DialError> {
+        let st = self
+            .features
+            .device(&self.id)
+            .map_err(|e| DialError::Failed(e.to_string()))?;
+        self.features.dial(&st, &number, sub_id)
     }
 
     /// Phone microphone mute.
@@ -1107,6 +1159,47 @@ impl DeviceIface {
         request_id: String,
         id: String,
         path: String,
+    ) -> zbus::Result<()>;
+
+    /// Why a `FetchMedia` failed; `MediaFetched` with an empty path follows.
+    #[zbus(signal)]
+    async fn media_fetch_failed(
+        emitter: &SignalEmitter<'_>,
+        request_id: String,
+        id: String,
+        error: String,
+    ) -> zbus::Result<()>;
+
+    /// At most five times a second per job, and once at its end.
+    #[zbus(signal)]
+    async fn media_save_progress(
+        emitter: &SignalEmitter<'_>,
+        job: String,
+        done: u32,
+        total: u32,
+        failed: u32,
+        bytes_done: u64,
+        bytes_total: u64,
+    ) -> zbus::Result<()>;
+
+    /// One item of a save ended: `path` of the file, or `error`.
+    #[zbus(signal)]
+    async fn media_save_item(
+        emitter: &SignalEmitter<'_>,
+        job: String,
+        id: String,
+        path: String,
+        error: String,
+    ) -> zbus::Result<()>;
+
+    /// `state` is `done` or `cancelled`.
+    #[zbus(signal)]
+    async fn media_save_finished(
+        emitter: &SignalEmitter<'_>,
+        job: String,
+        state: String,
+        saved: u32,
+        failed: u32,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]

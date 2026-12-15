@@ -7,6 +7,7 @@ mod conversation;
 mod device;
 mod media_item;
 mod notification;
+pub mod notification_groups;
 mod transfer;
 
 pub use boxed::BoxedMessage;

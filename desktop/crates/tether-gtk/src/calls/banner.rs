@@ -16,8 +16,9 @@ use adw::subclass::prelude::*;
 use gtk::glib;
 
 use crate::application::TetherApplication;
-use crate::backend::calls::sim_label;
+use crate::backend::calls::{sim_label, sim_short_label};
 use crate::backend::{AudioTarget, BtState, Call};
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 use crate::widgets::avatar;
 
@@ -80,7 +81,12 @@ impl IncomingCallBanner {
     pub fn new(app: &TetherApplication, device: &DeviceObject, call: &Call) -> Self {
         let banner: Self = glib::Object::builder()
             .property("application", app)
-            .property("title", format!("Incoming call from {}", call.title()))
+            .property(
+                "title",
+                // Translators: window title; {caller} is a contact name or a
+                // phone number.
+                gettext_f("Incoming call from {caller}", &[("caller", &call.title())]),
+            )
             .property("decorated", false)
             .property("resizable", false)
             .property("default-width", 400)
@@ -154,15 +160,16 @@ impl IncomingCallBanner {
         imp.silence.set_icon_name("audio-volume-muted-symbolic");
         imp.silence.add_css_class("flat");
         imp.silence.add_css_class("circular");
-        imp.silence
-            .set_tooltip_text(Some("Silence the ringer (the call keeps ringing silently)"));
+        imp.silence.set_tooltip_text(Some(&gettext(
+            "Silence the ringer (the call keeps ringing silently)",
+        )));
         let b = self.clone();
         imp.silence.connect_clicked(move |_| b.silence());
         corner.append(&imp.silence);
         let hide = gtk::Button::from_icon_name("window-close-symbolic");
         hide.add_css_class("flat");
         hide.add_css_class("circular");
-        hide.set_tooltip_text(Some("Hide (the phone keeps ringing)"));
+        hide.set_tooltip_text(Some(&gettext("Hide (the phone keeps ringing)")));
         let b = self.clone();
         hide.connect_clicked(move |_| b.close());
         corner.append(&hide);
@@ -175,8 +182,9 @@ impl IncomingCallBanner {
         imp.decline.add_css_class("pill");
         imp.decline.add_css_class("call-decline");
         imp.decline
-            .set_child(Some(&icon_label("call-stop-symbolic", "Decline")));
-        imp.decline.set_tooltip_text(Some("Decline the call"));
+            .set_child(Some(&icon_label("call-stop-symbolic", &gettext("Decline"))));
+        imp.decline
+            .set_tooltip_text(Some(&gettext("Decline the call")));
         let b = self.clone();
         imp.decline.connect_clicked(move |_| b.decline());
         actions.append(&imp.decline);
@@ -200,11 +208,11 @@ impl IncomingCallBanner {
         imp.note.set_hexpand(true);
         imp.note.set_wrap(true);
         foot.append(&imp.note);
-        imp.alt_answer.set_label("Answer on phone");
+        imp.alt_answer.set_label(&gettext("Answer on phone"));
         imp.alt_answer.add_css_class("flat");
         imp.alt_answer.add_css_class("small-pill");
         imp.alt_answer
-            .set_tooltip_text(Some("Answer and keep the audio on the phone"));
+            .set_tooltip_text(Some(&gettext("Answer and keep the audio on the phone")));
         let b = self.clone();
         imp.alt_answer.connect_clicked(move |_| b.answer(false));
         foot.append(&imp.alt_answer);
@@ -273,9 +281,15 @@ impl IncomingCallBanner {
             );
         }
         imp.context.set_text(&if imp.silenced.get() {
-            format!("Incoming call · {} · silenced", snap.name)
+            // Translators: {device} is the name of a phone; "silenced" means
+            // the ringer was silenced.
+            gettext_f(
+                "Incoming call · {device} · silenced",
+                &[("device", &snap.name)],
+            )
         } else {
-            format!("Incoming call · {}", snap.name)
+            // Translators: {device} is the name of a phone.
+            gettext_f("Incoming call · {device}", &[("device", &snap.name)])
         });
         imp.name.set_text(&title);
         let mut detail: Vec<String> = Vec::new();
@@ -284,29 +298,34 @@ impl IncomingCallBanner {
             detail.push(sub);
         }
         // Carrier names make the line too long for the compact banner.
-        let sim = sim_label(&snap.sims, call.sub_id);
-        if let Some(short) = sim.split(" · ").next().filter(|s| !s.is_empty()) {
-            detail.push(short.to_owned());
-            imp.detail.set_tooltip_text(Some(&sim));
+        let short = sim_short_label(&snap.sims, call.sub_id);
+        if !short.is_empty() {
+            detail.push(short);
+            imp.detail
+                .set_tooltip_text(Some(&sim_label(&snap.sims, call.sub_id)));
         }
         imp.detail.set_text(&detail.join(" · "));
         imp.detail.set_visible(!detail.is_empty());
 
         let on_pc = self.answer_on_pc_default();
-        imp.answer_label
-            .set_text(if on_pc { "Answer on PC" } else { "Answer" });
-        imp.answer.set_tooltip_text(Some(if on_pc {
-            "Answer and talk through this PC"
+        imp.answer_label.set_text(&if on_pc {
+            gettext("Answer on PC")
         } else {
-            "Answer the call; audio stays on the phone"
+            // Translators: button (verb): answer the incoming call.
+            gettext("Answer")
+        });
+        imp.answer.set_tooltip_text(Some(&if on_pc {
+            gettext("Answer and talk through this PC")
+        } else {
+            gettext("Answer the call; audio stays on the phone")
         }));
         imp.alt_answer.set_visible(on_pc);
-        imp.note.set_text(if on_pc {
-            ""
+        imp.note.set_text(&if on_pc {
+            String::new()
         } else if dev.call_caps().bluetooth {
-            "Audio stays on the phone. Set up call audio on the Calls tab to talk through this PC."
+            gettext("Audio stays on the phone. Set up call audio on the Calls tab to talk through this PC.")
         } else {
-            "Audio stays on the phone."
+            gettext("Audio stays on the phone.")
         });
         imp.note.set_visible(!on_pc);
         let can = snap.can_control_calls && snap.connected;
@@ -316,9 +335,10 @@ impl IncomingCallBanner {
         imp.silence
             .set_sensitive(can && !imp.busy.get() && !imp.silenced.get());
         if !snap.can_control_calls {
-            imp.note.set_text(
+            // Translators: "Phone" is the name of the Android permission.
+            imp.note.set_text(&gettext(
                 "The phone does not allow Tether to answer calls (grant the Phone permission).",
-            );
+            ));
             imp.note.set_visible(true);
         }
     }
@@ -358,7 +378,10 @@ impl IncomingCallBanner {
         let b = self.clone();
         glib::spawn_future_local(async move {
             if let Err(e) = backend.reject_call(&dev, &call_id).await {
-                app.toast(&format!("Could not decline the call: {e}"));
+                app.toast(&gettext_f(
+                    "Could not decline the call: {error}",
+                    &[("error", &e)],
+                ));
                 b.set_busy(false);
             }
         });
@@ -374,11 +397,16 @@ impl IncomingCallBanner {
             match backend.silence_call(&dev, &call_id).await {
                 Ok(()) => {
                     b.imp().silenced.set(true);
-                    b.imp().silence.set_tooltip_text(Some("Ringer silenced"));
+                    b.imp()
+                        .silence
+                        .set_tooltip_text(Some(&gettext("Ringer silenced")));
                     b.refresh();
                 }
                 Err(e) => {
-                    app.toast(&format!("Could not silence the call: {e}"));
+                    app.toast(&gettext_f(
+                        "Could not silence the call: {error}",
+                        &[("error", &e)],
+                    ));
                     b.imp().silence.set_sensitive(true);
                 }
             }

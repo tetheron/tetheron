@@ -12,6 +12,7 @@ use tracing::{debug, warn};
 use super::Inner;
 use crate::blobs::{is_hash, mime_for_path};
 use crate::device::{BatteryState, DeviceInfoState, Event, Notification};
+use crate::pairing::short_id;
 use crate::session::SessionHandle;
 
 /// How long a notification waits for its icon before being emitted without it.
@@ -53,7 +54,7 @@ impl Inner {
     ) {
         let id = s.peer.device_id.clone();
         if n.key.is_empty() {
-            warn!("notification without key from {}; ignoring", &id[..8]);
+            warn!("notification without key from {}; ignoring", short_id(&id));
             return;
         }
         let key = n.key.clone();
@@ -188,7 +189,10 @@ impl Inner {
     pub(crate) fn on_blob(&self, s: &Arc<SessionHandle>, b: pb::Blob) {
         let hash = b.hash.clone();
         if !is_hash(&hash) {
-            warn!("blob with malformed hash from {}", &s.peer.device_id[..8]);
+            warn!(
+                "blob with malformed hash from {}",
+                short_id(&s.peer.device_id)
+            );
             return;
         }
         let stored = if b.not_found {
@@ -198,7 +202,7 @@ impl Inner {
             match self.blobs.store_with_mime(&hash, &b.data, &b.mime) {
                 Ok(p) => Some(p),
                 Err(e) => {
-                    warn!("rejecting blob from {}: {e}", &s.peer.device_id[..8]);
+                    warn!("rejecting blob from {}: {e}", short_id(&s.peer.device_id));
                     None
                 }
             }

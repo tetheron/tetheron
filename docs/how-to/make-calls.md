@@ -59,11 +59,16 @@ phone's page and the **Return to call** entry in the tray menu reopen it.
 1. Select the phone and open the **Calls** tab.
 2. Type a name or a number into **Name or number**, or click the keypad. Hold
    `0` for `+`. Typing a name suggests matching contacts.
-3. On a phone with two SIMs, choose the SIM (tooltip **SIM card to call
-   from**).
+3. On a phone with two SIMs, choose the SIM next to **Call with**.
 4. Click the call button.
 
 The phone places the call and the in-call window opens on the desktop.
+
+**Call with** starts on the SIM you last used with that number, if the number
+is in the loaded call log. Otherwise it starts on the SIM you last chose for
+this phone. If you never chose one, it shows **Phone's default** and the phone
+picks the SIM. If the phone has no default SIM for calls, or no longer has the
+SIM you chose, the desktop shows **Choose a SIM for this call**.
 
 ![The Calls tab with the call-audio row, the recent calls and the dialler](../images/desktop/calls.png)
 
@@ -72,6 +77,8 @@ The phone places the call and the in-call window opens on the desktop.
 The **Calls** tab lists the phone's calls under **Recent calls**, newest first.
 Scroll down to load older entries. Each row has a call button, and a message
 button (tooltip **Send a message**) that opens a new message to that number.
+On a phone with two SIMs, each row names the SIM of the call, and the call
+button calls back with that SIM.
 
 Unseen missed calls are counted in a badge on the **Calls** tab and in a
 **Missed calls** row on the **Overview** tab. Opening the **Calls** tab marks

@@ -1,0 +1,765 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Entry point of the Tetheron AppImage. One file holds three programs:
+#
+#   Tetheron.AppImage [options]            the app (tether)
+#   Tetheron.AppImage daemon [options]     the daemon (tetherd)
+#   Tetheron.AppImage cli <command> ...    the command-line tool (tether-cli)
+#   Tetheron.AppImage gui [options]        the app, named explicitly
+#
+# A symbolic link to the AppImage that is named tetherd or tether-cli starts
+# that program.
+#
+# Set-up for your user, without root:
+#
+#   --install            write the files that let your session start the
+#                        daemon and show the app in the menu, and start the
+#                        daemon. The app does this by itself at its first
+#                        start and after the file was moved or replaced.
+#   --uninstall          remove those files and stop the daemon
+#   --status             say what is set up and where it points
+#   --check              check what Tetheron needs from this system
+#
+# Parts that need root (phone as webcam, the ufw profile):
+#
+#   sudo Tetheron.AppImage --install-system
+#   sudo Tetheron.AppImage --uninstall-system
+#
+# Other:
+#
+#   --version            print the version
+#   -h, --help           print this text ("gui --help" and "cli --help"
+#                        print the programs' own)
+#
+# Environment:
+#   TETHERON_APPIMAGE_NO_INTEGRATION=1   the app does not set anything up by
+#                                        itself; --install still does
+#
+# Without FUSE, run the file with --appimage-extract-and-run as its first
+# argument. A set-up made that way keeps starting the programs that way.
+#
+# What --install writes (XDG_DATA_HOME and XDG_CONFIG_HOME are honoured):
+#
+#   ~/.local/share/tetheron-appimage/                launcher, state, a copy of this script
+#   ~/.local/share/dbus-1/services/org.tether.Daemon.service
+#   ~/.config/systemd/user/tetherd.service           and its link in default.target.wants
+#   ~/.local/share/applications/org.tether.Tether.desktop
+#   ~/.local/share/icons/hicolor/scalable/apps/org.tether.Tether.svg
+#   ~/.local/bin/tether, ~/.local/bin/tether-cli     links to the launcher
+#
+# The daemon adds "Send to <phone> using Tetheron" to the right-click menu
+# of the file managers that are installed, one file for each paired phone
+# (the setting "Send to phone from the file manager"). --uninstall removes
+# them too:
+#
+#   ~/.local/share/nemo/actions/tetheron-send-*.nemo_action
+#   ~/.local/share/nautilus/scripts/Send to <phone> using Tetheron
+#   ~/.local/share/kio/servicemenus/tetheron-send-*.desktop
+#
+# Every one of them reaches the AppImage through the launcher, which holds
+# the path of the file. Nothing refers to the mount point, which changes at
+# every start.
+#
+# This script is also installed as tetheron-appimage/integration. The
+# launcher runs that copy to remove the set-up when the AppImage is gone.
+#
+# Used by the tests of this script only: TETHERON_APPIMAGE_TEST_ROOT is put
+# in front of the system paths that are looked at and written to.
+
+set -u
+
+self=$0
+self_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+APPDIR=${APPDIR:-$self_dir}
+appimage=${APPIMAGE:-}
+root=${TETHERON_APPIMAGE_TEST_ROOT:-}
+
+data_home=${XDG_DATA_HOME:-${HOME:-}/.local/share}
+config_home=${XDG_CONFIG_HOME:-${HOME:-}/.config}
+bin_home=${HOME:-}/.local/bin
+state_dir=$data_home/tetheron-appimage
+launcher=$state_dir/launch
+state_file=$state_dir/state
+
+dbus_file=$data_home/dbus-1/services/org.tether.Daemon.service
+unit_file=$config_home/systemd/user/tetherd.service
+desktop_file=$data_home/applications/org.tether.Tether.desktop
+icon_file=$data_home/icons/hicolor/scalable/apps/org.tether.Tether.svg
+autostart_file=$config_home/autostart/org.tether.Tether.desktop
+
+SYSTEM_HELPER=/usr/libexec/tether/tether-webcam-setup
+SYSTEM_POLICY=/usr/share/polkit-1/actions/org.tether.webcam-setup.policy
+SYSTEM_UFW=/etc/ufw/applications.d/tether
+
+DOCS=https://tetheron.github.io/tetheron/how-to/install-appimage.html
+# First line of the file manager entries the daemon writes (second line of
+# its scripts for Files). MARKER in crates/tetherd/src/file_manager.rs.
+FM_MARKER='# Written by Tetheron; changes are overwritten'
+# The launcher and the unit use this exit status for "the AppImage is gone";
+# the unit does not restart the daemon after it.
+EXIT_GONE=78
+
+# --- Small helpers ------------------------------------------------------------
+
+say() {
+    echo "tetheron: $*" >&2
+}
+
+die() {
+    say "$*"
+    exit 1
+}
+
+# A message for somebody who started the app from the menu and sees no
+# terminal.
+notify() {
+    say "$*"
+    if command -v notify-send >/dev/null 2>&1; then
+        notify-send -a Tetheron -i org.tether.Tether Tetheron "$*" >/dev/null 2>&1 || true
+    fi
+}
+
+usage() {
+    # The comment block at the top of this file.
+    sed -n '3,${/^#/!q;s/^# \{0,1\}//;p}' "$self"
+}
+
+version() {
+    cat "$APPDIR/usr/share/tetheron/version" 2>/dev/null || echo unknown
+}
+
+# 'text' as one word for sh.
+sh_quote() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+have_systemd_user() {
+    command -v systemctl >/dev/null 2>&1 && [ -z "$root" ] &&
+        systemctl --user show-environment >/dev/null 2>&1
+}
+
+# Make the session bus read its service files again. dbus-broker notices new
+# files only in directories that existed when it started, and
+# ~/.local/share/dbus-1/services often did not.
+reload_session_bus() {
+    [ -z "$root" ] || return 0
+    if command -v busctl >/dev/null 2>&1; then
+        busctl --user call org.freedesktop.DBus /org/freedesktop/DBus \
+            org.freedesktop.DBus ReloadConfig >/dev/null 2>&1 && return 0
+    fi
+    if command -v dbus-send >/dev/null 2>&1; then
+        dbus-send --session --type=method_call --dest=org.freedesktop.DBus \
+            /org/freedesktop/DBus org.freedesktop.DBus.ReloadConfig >/dev/null 2>&1 || true
+    fi
+}
+
+refresh_caches() {
+    if command -v update-desktop-database >/dev/null 2>&1; then
+        update-desktop-database -q "$data_home/applications" >/dev/null 2>&1 || true
+    fi
+    # Only an existing cache can be out of date.
+    if [ -f "$data_home/icons/hicolor/icon-theme.cache" ]; then
+        for tool in gtk-update-icon-cache gtk4-update-icon-cache; do
+            if command -v "$tool" >/dev/null 2>&1; then
+                "$tool" -q -t -f "$data_home/icons/hicolor" >/dev/null 2>&1 || true
+                break
+            fi
+        done
+    fi
+}
+
+# Remove the directories in "$@" when they are empty, in the given order.
+remove_empty() {
+    for dir in "$@"; do
+        rmdir -- "$dir" 2>/dev/null || true
+    done
+}
+
+# --- State --------------------------------------------------------------------
+
+# Value of a key in the state file, empty when there is none.
+state_get() {
+    [ -f "$state_file" ] || return 0
+    sed -n "s/^$1=//p" "$state_file" | head -n 1
+}
+
+is_integrated() {
+    [ -f "$state_file" ] && [ -f "$launcher" ]
+}
+
+# Size and modification time: changes when the file is replaced by another
+# release under the same name.
+file_identity() {
+    stat -c '%s-%Y' -- "$1" 2>/dev/null || echo unknown
+}
+
+# "fuse" when the runtime mounted the image, "extract" when it unpacked it
+# (--appimage-extract-and-run, APPIMAGE_EXTRACT_AND_RUN=1).
+run_mode() {
+    case "$APPDIR" in
+        */.mount_*) echo fuse ;;
+        *) echo extract ;;
+    esac
+}
+
+# Whether the set-up on disk belongs to this file as it is now.
+integration_is_current() {
+    is_integrated &&
+        [ "$(state_get appimage)" = "$appimage" ] &&
+        [ "$(state_get identity)" = "$(file_identity "$appimage")" ] &&
+        [ "$(state_get mode)" = "$(run_mode)" ] &&
+        [ -f "$unit_file" ] && [ -f "$dbus_file" ] && [ -f "$desktop_file" ]
+}
+
+# Prints where a Tetheron from a package or from the tarball is installed.
+system_package() {
+    for file in /usr/bin/tetherd /usr/local/bin/tetherd \
+        /usr/share/dbus-1/services/org.tether.Daemon.service \
+        /usr/local/share/dbus-1/services/org.tether.Daemon.service; do
+        if [ -e "$root$file" ]; then
+            echo "$file"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# --- What this system has to provide --------------------------------------------
+
+have_command() {
+    command -v "$1" >/dev/null 2>&1 || [ -x "/usr/sbin/$1" ] || [ -x "/sbin/$1" ]
+}
+
+have_gst_plugin() {
+    for dir in /usr/lib64/gstreamer-1.0 /usr/lib/gstreamer-1.0 /usr/lib/*-linux-gnu/gstreamer-1.0; do
+        [ -e "$dir/libgst$1.so" ] && return 0
+    done
+    return 1
+}
+
+# Libraries the programs take from the system and do not find, and symbols
+# a library that is too old does not have. Prints nothing when all is well.
+missing_libraries() {
+    for program in tether tetherd tether-cli; do
+        [ -x "$APPDIR/usr/bin/$program" ] || continue
+        LD_TRACE_LOADED_OBJECTS=1 LD_BIND_NOW=1 LD_WARN=1 "$APPDIR/usr/bin/$program" 2>&1 |
+            grep -E 'not found|undefined symbol'
+    done | sed 's/^[[:space:]]*//;s/ (0x[0-9a-f]*)$//' | sort -u
+}
+
+do_check() {
+    missing_required=0
+    missing_optional=0
+
+    problems=$(missing_libraries)
+    if [ -n "$problems" ]; then
+        missing_required=1
+        echo "missing: libraries the programs need from this system:"
+        echo "$problems" | sed 's/^/    /' | head -n 20
+        echo "    Tetheron needs glibc 2.39, GLib 2.80 and GStreamer 1.24 with its base"
+        echo "    libraries, or newer versions."
+    fi
+
+    while read -r command purpose; do
+        if ! have_command "$command"; then
+            missing_optional=$((missing_optional + 1))
+            echo "missing: $command ($purpose)"
+        fi
+    done <<EOF
+avahi-daemon finding the phone on the network
+adb installing the phone app, screen mirroring, webcam
+pw-dump call audio on this computer
+wpctl call audio on this computer
+EOF
+
+    while read -r plugin purpose; do
+        if ! have_gst_plugin "$plugin"; then
+            missing_optional=$((missing_optional + 1))
+            echo "missing: GStreamer plug-in $plugin ($purpose)"
+        fi
+    done <<EOF
+opus phone audio on this computer
+opengl the phone screen window
+video4linux2 phone as webcam
+videoparsersbad the phone screen window, webcam
+EOF
+    if ! have_gst_plugin libav && ! have_gst_plugin openh264; then
+        missing_optional=$((missing_optional + 1))
+        echo "missing: a software H.264 decoder for GStreamer (the phone screen window, webcam)"
+    fi
+
+    if [ ! -e "$root$SYSTEM_HELPER" ]; then
+        echo "note: phone as webcam cannot create its virtual camera until you run"
+        echo "    sudo ${appimage:-Tetheron.AppImage} --install-system"
+    fi
+
+    if [ $((missing_required + missing_optional)) -gt 0 ]; then
+        echo
+        echo "The package names for your distribution: $DOCS"
+    else
+        echo "Everything Tetheron needs is installed."
+    fi
+    [ "$missing_required" -eq 0 ]
+}
+
+# --- Set-up for the user --------------------------------------------------------
+
+# The launcher: the one file that knows where the AppImage is. The unit, the
+# D-Bus file, the menu entry and the links in ~/.local/bin start it under the
+# names tetherd, tether and tether-cli.
+write_launcher() {
+    extract_line=''
+    if [ "$(run_mode)" = extract ]; then
+        extract_line='APPIMAGE_EXTRACT_AND_RUN=1
+export APPIMAGE_EXTRACT_AND_RUN'
+    fi
+    cat >"$launcher.new" <<EOF
+#!/bin/sh
+# Starts the Tetheron AppImage. Written by its --install, removed by its
+# --uninstall. Do not edit: the file is written again when the AppImage
+# moves.
+appimage=$(sh_quote "$appimage")
+dir=$(sh_quote "$state_dir")
+case "\$(basename -- "\$0")" in
+    tetherd) mode=daemon ;;
+    tether-cli) mode=cli ;;
+    *) mode=gui ;;
+esac
+if [ ! -f "\$appimage" ]; then
+    # The file was deleted or moved: remove the set-up that points at it.
+    exec sh "\$dir/integration" --self-clean "\$mode" "\$appimage"
+fi
+$extract_line
+exec "\$appimage" "\$mode" "\$@"
+EOF
+    chmod 755 "$launcher.new"
+    mv -f -- "$launcher.new" "$launcher"
+    for name in tether tetherd tether-cli; do
+        ln -sfn launch "$state_dir/$name"
+    done
+}
+
+# A link in ~/.local/bin, unless a file of somebody else has the name.
+link_into_bin() {
+    target=$state_dir/$1
+    link=$bin_home/$1
+    if [ -L "$link" ]; then
+        case "$(readlink -- "$link")" in
+            "$state_dir"/*) ;;
+            *)
+                say "$link is a link to something else; left alone"
+                return 0
+                ;;
+        esac
+    elif [ -e "$link" ]; then
+        say "$link exists and is not from this AppImage; left alone"
+        return 0
+    fi
+    mkdir -p "$bin_home"
+    ln -sfn "$target" "$link"
+}
+
+unlink_from_bin() {
+    link=$bin_home/$1
+    [ -L "$link" ] || return 0
+    case "$(readlink -- "$link")" in
+        "$state_dir"/*) rm -f -- "$link" ;;
+    esac
+}
+
+# The app writes the path of its own program into the autostart entry and
+# into the menu entries of pinned phone apps. Inside an AppImage that path
+# is below the mount point and is gone after the app closes. Point such
+# entries at the launcher.
+repair_stale_entries() {
+    is_integrated || return 0
+    for file in "$autostart_file" "$data_home"/applications/*.desktop; do
+        [ -f "$file" ] || continue
+        grep -qE '^(Try)?Exec=.*/(\.mount_|appimage_extracted_)[^/]*/usr/bin/tether' "$file" 2>/dev/null || continue
+        sed -E "s#^((Try)?Exec=)\"?[^\" ]*/(\.mount_|appimage_extracted_)[^/\" ]*/usr/bin/tether\"?#\1\"$state_dir/tether\"#" \
+            "$file" >"$file.tetheron-new" && mv -f -- "$file.tetheron-new" "$file"
+    done
+}
+
+# The daemon's "Send to <phone> using Tetheron" entries in the file
+# managers' menus. They start the launcher, which --uninstall removes. Only
+# files with the daemon's marker go; scripts for Files are named after the
+# phone, so every script is looked at.
+remove_file_manager_entries() {
+    for file in "$data_home"/nemo/actions/tetheron-send-*.nemo_action \
+        "$data_home"/kio/servicemenus/tetheron-send-*.desktop; do
+        if [ ! -f "$file" ] || [ -L "$file" ]; then continue; fi
+        if [ "$(head -n 1 -- "$file" 2>/dev/null)" = "$FM_MARKER" ]; then
+            rm -f -- "$file"
+        fi
+    done
+    for file in "$data_home"/nautilus/scripts/*; do
+        if [ ! -f "$file" ] || [ -L "$file" ]; then continue; fi
+        # The 56 bytes of "#!/bin/sh", a line break and the marker.
+        if [ "$(head -c 56 -- "$file" 2>/dev/null | tr -d '\000')" = "#!/bin/sh
+$FM_MARKER" ]; then
+            rm -f -- "$file"
+        fi
+    done
+}
+
+# Sets previous_identity for the caller.
+integrate() {
+    [ -n "$appimage" ] ||
+        die "this is not running as an AppImage (APPIMAGE is not set); there is nothing to set up"
+    [ -n "${HOME:-}" ] || die "HOME is not set"
+    [ "$(id -u)" -ne 0 ] || die "set-up is per user: run --install as yourself, not as root"
+    case "$state_dir$unit_file$appimage" in
+        *'"'* | *\\* | *'$'* | *'%'* | *'`'* | *"
+"*)
+            die "cannot set up: a path contains one of \" \\ \$ % \`. Move the AppImage or change XDG_DATA_HOME."
+            ;;
+    esac
+
+    previous=$(state_get appimage)
+    previous_identity=$(state_get identity)
+
+    mkdir -p "$state_dir" "$(dirname -- "$dbus_file")" "$(dirname -- "$unit_file")" \
+        "$(dirname -- "$desktop_file")" "$(dirname -- "$icon_file")" || die "cannot create the directories"
+
+    write_launcher
+    cp -- "$APPDIR/AppRun" "$state_dir/integration.new" &&
+        mv -f -- "$state_dir/integration.new" "$state_dir/integration"
+
+    # The unit of the packages, with the launcher as the program. The
+    # AppImage runtime mounts the image through the set-uid fusermount, which
+    # NoNewPrivileges would forbid.
+    sed -e "s|^ExecStart=.*|ExecStart=\"$state_dir/tetherd\"|" \
+        -e '/^NoNewPrivileges=/d' \
+        -e "s|^Restart=on-failure\$|Restart=on-failure\nRestartPreventExitStatus=$EXIT_GONE|" \
+        -e '1,/^\[Unit\]/{/^#/d}' \
+        "$APPDIR/usr/lib/systemd/user/tetherd.service" >"$unit_file.new"
+    sed -e "s|^Exec=.*|Exec=\"$state_dir/tetherd\"|" -e '/^#/d' \
+        "$APPDIR/usr/share/dbus-1/services/org.tether.Daemon.service" >"$dbus_file.new"
+    sed -e "s|^Exec=tether|Exec=\"$state_dir/tether\"|" \
+        -e "/^\[Desktop Entry\]/a X-AppImage-Version=$(version)" \
+        "$APPDIR/usr/share/applications/org.tether.Tether.desktop" >"$desktop_file.new"
+    cp -- "$APPDIR/usr/share/icons/hicolor/scalable/apps/org.tether.Tether.svg" "$icon_file.new"
+    for file in "$unit_file" "$dbus_file" "$desktop_file" "$icon_file"; do
+        chmod 644 "$file.new"
+        mv -f -- "$file.new" "$file"
+    done
+
+    link_into_bin tether
+    link_into_bin tether-cli
+
+    cat >"$state_file.new" <<EOF
+appimage=$appimage
+identity=$(file_identity "$appimage")
+version=$(version)
+mode=$(run_mode)
+EOF
+    mv -f -- "$state_file.new" "$state_file"
+
+    repair_stale_entries
+    refresh_caches
+    reload_session_bus
+    if have_systemd_user; then
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+        systemctl --user enable tetherd.service >/dev/null 2>&1 || true
+        if [ -n "$previous_identity" ] &&
+            [ "$previous_identity|$previous" != "$(file_identity "$appimage")|$appimage" ]; then
+            # Another file than last time: a daemon that still runs is the old one.
+            systemctl --user restart tetherd.service >/dev/null 2>&1 || true
+        else
+            systemctl --user start tetherd.service >/dev/null 2>&1 || true
+        fi
+    fi
+}
+
+do_install() {
+    if found=$(system_package); then
+        die "Tetheron is already installed on this system ($found). Remove that package first, or keep it and do not set up the AppImage."
+    fi
+    problems=$(missing_libraries)
+    if [ -n "$problems" ]; then
+        say "the programs cannot start on this system:"
+        echo "$problems" | sed 's/^/    /' | head -n 20 >&2
+        die "install the missing libraries and run this again. See $DOCS"
+    fi
+    integrate
+    echo "Tetheron $(version) is set up for $(id -un) and points at:"
+    echo "  $appimage"
+    echo "The daemon starts with your session. The app is in the menu."
+    case ":${PATH:-}:" in
+        *":$bin_home:"*) ;;
+        *) echo "Note: $bin_home is not in PATH. Add it to use tether-cli by its name." ;;
+    esac
+    if [ ! -e "$root$SYSTEM_HELPER" ]; then
+        echo "For phone as webcam, also run: sudo $appimage --install-system"
+    fi
+    echo "To remove the set-up: $appimage --uninstall"
+}
+
+# $1 is "self" when the launcher runs this because the AppImage is gone;
+# the caller may then be the daemon's own unit, which must not stop itself.
+remove_integration() {
+    if have_systemd_user; then
+        if [ "${1:-}" = self ]; then
+            systemctl --user disable tetherd.service >/dev/null 2>&1 || true
+        else
+            systemctl --user disable --now tetherd.service >/dev/null 2>&1 || true
+        fi
+    fi
+    rm -f -- "$config_home/systemd/user/default.target.wants/tetherd.service"
+
+    # An autostart entry that starts the launcher would start nothing.
+    if [ -f "$autostart_file" ] && grep -qF "$state_dir/" "$autostart_file" 2>/dev/null; then
+        rm -f -- "$autostart_file"
+    fi
+    unlink_from_bin tether
+    unlink_from_bin tether-cli
+    # After the daemon was stopped: a running one would write them again.
+    remove_file_manager_entries
+    rm -f -- "$unit_file" "$dbus_file" "$desktop_file" "$icon_file"
+    rm -f -- "$launcher" "$state_file" "$state_dir/integration" \
+        "$state_dir/tether" "$state_dir/tetherd" "$state_dir/tether-cli"
+    remove_empty "$state_dir" \
+        "$data_home/dbus-1/services" "$data_home/dbus-1" \
+        "$config_home/systemd/user/default.target.wants" \
+        "$config_home/systemd/user" "$config_home/systemd" \
+        "$data_home/icons/hicolor/scalable/apps" "$data_home/icons/hicolor/scalable" \
+        "$data_home/icons/hicolor" "$data_home/icons"
+
+    refresh_caches
+    reload_session_bus
+    if have_systemd_user; then
+        systemctl --user daemon-reload >/dev/null 2>&1 || true
+    fi
+}
+
+do_uninstall() {
+    [ -n "${HOME:-}" ] || die "HOME is not set"
+    [ "$(id -u)" -ne 0 ] || die "run --uninstall as yourself; the root parts go with --uninstall-system"
+    if ! is_integrated && [ ! -f "$unit_file" ] && [ ! -f "$dbus_file" ]; then
+        echo "Tetheron's AppImage is not set up for $(id -un)."
+        return 0
+    fi
+    if [ -f "$unit_file" ] && ! grep -qF "$state_dir/" "$unit_file"; then
+        die "$unit_file is not from this AppImage; nothing removed"
+    fi
+    remove_integration
+    echo "Removed the set-up of Tetheron's AppImage. The AppImage file itself stays; delete it yourself."
+    echo "Settings, pairings and caches stay in ~/.config/tether, ~/.local/share/tether"
+    echo "and ~/.cache/tether."
+    if [ -e "$root$SYSTEM_HELPER" ] && ! system_package >/dev/null; then
+        echo "The webcam helper is still installed. Remove it with:"
+        echo "  sudo ${appimage:-Tetheron.AppImage} --uninstall-system"
+    fi
+}
+
+# The launcher found no AppImage where the set-up points.
+do_self_clean() {
+    mode=${1:-gui}
+    gone=${2:-}
+    remove_integration self
+    message="The Tetheron AppImage is no longer at $gone. Its menu entry and its service were removed. Start the AppImage from its new place to set them up again."
+    case "$mode" in
+        gui) notify "$message" ;;
+        cli)
+            # An entry of the file manager's menu starts the command-line
+            # tool without a terminal.
+            if [ -t 2 ]; then say "$message"; else notify "$message"; fi
+            ;;
+        *) say "$message" ;;
+    esac
+    exit "$EXIT_GONE"
+}
+
+do_status() {
+    echo "Tetheron $(version), AppImage: ${appimage:-not running as an AppImage}"
+    if found=$(system_package); then
+        echo "A package or tarball installation is present: $found"
+    fi
+    if is_integrated; then
+        echo "Set up for $(id -un), pointing at: $(state_get appimage) (version $(state_get version), $(state_get mode))"
+        if [ -n "$appimage" ] && ! integration_is_current; then
+            echo "The set-up is out of date. It is renewed when the app starts, or with --install."
+        fi
+    else
+        echo "Not set up for $(id -un)."
+    fi
+    if [ -e "$root$SYSTEM_HELPER" ]; then
+        echo "Webcam helper: installed"
+    else
+        echo "Webcam helper: not installed (sudo ... --install-system)"
+    fi
+}
+
+# --- Parts that need root -------------------------------------------------------
+
+# Whether $1 or its nearest existing parent can be written to.
+can_write() {
+    dir=$1
+    while [ ! -d "$dir" ]; do
+        dir=$(dirname -- "$dir")
+    done
+    [ -w "$dir" ]
+}
+
+# install_root_file <mode> <source below APPDIR> <target>
+install_root_file() {
+    target=$root$3
+    if ! can_write "$(dirname -- "$target")"; then
+        echo "skipped: $3 (read-only file system)"
+        return 1
+    fi
+    mkdir -p "$(dirname -- "$target")" &&
+        cp -- "$APPDIR/$2" "$target.new" &&
+        chmod "$1" "$target.new" &&
+        mv -f -- "$target.new" "$target"
+}
+
+do_install_system() {
+    [ -n "$root" ] || [ "$(id -u)" -eq 0 ] ||
+        die "run this as root: sudo ${appimage:-Tetheron.AppImage} --install-system"
+    if found=$(system_package); then
+        die "Tetheron is installed from a package ($found), which has these files already."
+    fi
+    if install_root_file 755 usr/libexec/tether/tether-webcam-setup "$SYSTEM_HELPER" &&
+        install_root_file 644 usr/share/polkit-1/actions/org.tether.webcam-setup.policy "$SYSTEM_POLICY"; then
+        echo "Installed the webcam set-up helper and its polkit action."
+    else
+        echo "Phone as webcam cannot create its virtual camera on this system."
+    fi
+    if [ -d "$root/etc/ufw/applications.d" ]; then
+        if install_root_file 644 usr/share/tetheron/ufw/tether "$SYSTEM_UFW"; then
+            [ -n "$root" ] || ufw app update Tether >/dev/null 2>&1 || true
+            echo "Installed the ufw profile. Open the ports with: sudo ufw allow Tether"
+        fi
+    fi
+    if [ -z "$root" ] && command -v restorecon >/dev/null 2>&1; then
+        restorecon "$SYSTEM_HELPER" "$SYSTEM_POLICY" >/dev/null 2>&1 || true
+    fi
+}
+
+do_uninstall_system() {
+    [ -n "$root" ] || [ "$(id -u)" -eq 0 ] ||
+        die "run this as root: sudo ${appimage:-Tetheron.AppImage} --uninstall-system"
+    if found=$(system_package); then
+        die "Tetheron is installed from a package ($found); these files belong to it."
+    fi
+    rm -f -- "$root$SYSTEM_HELPER" "$root$SYSTEM_POLICY" "$root$SYSTEM_UFW"
+    remove_empty "$root/usr/libexec/tether"
+    echo "Removed the webcam set-up helper, its polkit action and the ufw profile."
+    echo "A virtual camera that is created at every boot stays. Switch that off in the"
+    echo "app before this step, or delete /etc/modprobe.d/tether-webcam.conf,"
+    echo "/etc/modules-load.d/tether-webcam.conf and /etc/systemd/system/tether-webcam.service."
+}
+
+# --- Starting the programs --------------------------------------------------------
+
+# Before the app starts: set up, repair, or say why not.
+prepare_gui() {
+    [ -n "$appimage" ] || return 0
+    [ "${TETHERON_APPIMAGE_NO_INTEGRATION:-}" != 1 ] || return 0
+    [ -n "${HOME:-}" ] && [ "$(id -u)" -ne 0 ] || return 0
+
+    if found=$(system_package); then
+        if is_integrated; then
+            notify "Tetheron is installed twice: from a package ($found) and from this AppImage. Remove one of them: the package, or the AppImage's set-up with --uninstall."
+        else
+            notify "Tetheron is also installed from a package ($found). This AppImage's app talks to that package's daemon. Remove the package to use the AppImage alone."
+        fi
+        return 0
+    fi
+    if integration_is_current; then
+        repair_stale_entries
+        return 0
+    fi
+    problems=$(missing_libraries)
+    if [ -n "$problems" ]; then
+        say "the programs cannot start on this system:"
+        echo "$problems" | sed 's/^/    /' | head -n 20 >&2
+        notify "Tetheron cannot start: this system lacks libraries it needs (GLib 2.80, GStreamer 1.24 or newer). See $DOCS"
+        exit 1
+    fi
+    was_integrated=no
+    is_integrated && was_integrated=yes
+    (integrate) || {
+        say "could not set up the daemon; the app starts without it"
+        return 0
+    }
+    if [ "$was_integrated" = yes ]; then
+        say "the AppImage moved or changed; the set-up now points at $appimage"
+    else
+        say "set up for $(id -un): daemon service, menu entry, tether-cli in $bin_home. Remove with: $appimage --uninstall"
+    fi
+}
+
+# What the bundled GTK looks for and the system may not have: its settings
+# schemas and the Adwaita icons. The system's own directories come first,
+# so that programs started from the app are not affected.
+gui_environment() {
+    XDG_DATA_DIRS=${XDG_DATA_DIRS:-/usr/local/share:/usr/share}:$APPDIR/usr/share
+    export XDG_DATA_DIRS
+    # tether-cli starts the app through this; the app should write it into
+    # autostart and pinned entries in place of its own path.
+    if is_integrated; then
+        TETHER_APP=$state_dir/tether
+    elif [ -n "$appimage" ]; then
+        TETHER_APP=$appimage
+    else
+        TETHER_APP=$APPDIR/usr/bin/tether
+    fi
+    export TETHER_APP
+}
+
+# --- Main -------------------------------------------------------------------------
+
+mode=''
+case "$(basename -- "${ARGV0:-}")" in
+    tetherd) mode=daemon ;;
+    tether-cli) mode=cli ;;
+esac
+if [ -z "$mode" ]; then
+    case "${1:-}" in
+        daemon | cli | gui)
+            mode=$1
+            shift
+            ;;
+        --install | --uninstall | --install-system | --uninstall-system | --status | --check | --version | --help | -h | --self-clean)
+            mode=$1
+            shift
+            ;;
+        *) mode=gui ;;
+    esac
+fi
+
+case "$mode" in
+    daemon)
+        # Runs at login, before the session's autostart entries.
+        repair_stale_entries
+        # The daemon writes this path into the entries it adds to the file
+        # managers' menus. Without the set-up it uses the AppImage itself.
+        if is_integrated; then
+            TETHER_CLI=$state_dir/tether-cli
+            export TETHER_CLI
+        fi
+        exec "$APPDIR/usr/bin/tetherd" "$@"
+        ;;
+    cli)
+        gui_environment
+        exec "$APPDIR/usr/bin/tether-cli" "$@"
+        ;;
+    gui)
+        prepare_gui
+        gui_environment
+        exec "$APPDIR/usr/bin/tether" "$@"
+        ;;
+    --install) do_install ;;
+    --uninstall) do_uninstall ;;
+    --install-system) do_install_system ;;
+    --uninstall-system) do_uninstall_system ;;
+    --status) do_status ;;
+    --check) do_check ;;
+    --version) echo "Tetheron $(version) (AppImage)" ;;
+    --help | -h) usage ;;
+    --self-clean) do_self_clean "$@" ;;
+esac

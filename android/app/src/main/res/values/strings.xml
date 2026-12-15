@@ -1,28 +1,495 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+    All text the app shows. English is the source language.
+    Translators: see docs/contributing/translating.md. Keep placeholders such as %1$s and %2$d,
+    keep "Tetheron" and folder names such as Downloads/Tether as they are, and do not add
+    strings marked translatable="false".
+    Names are <screen>_<element>. "PC" always means the Linux computer the phone is paired with.
+-->
 <resources>
-    <string name="app_name">Tetheron</string>
+    <!-- ===== Not translated ===== -->
+    <string name="app_name" translatable="false">Tetheron</string>
+    <!-- Example address shown greyed out in the empty address field. -->
+    <string name="find_pc_manual_example" translatable="false">192.168.1.20</string>
+
+    <!-- ===== Shared by several screens ===== -->
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_continue">Continue</string>
+    <string name="common_connect">Connect</string>
+    <string name="common_skip_for_now">Skip for now</string>
+    <!-- State of a permission. -->
+    <string name="common_granted">Granted</string>
+    <!-- State of a permission. -->
+    <string name="common_not_granted">Not granted</string>
+    <!-- Stands in for the name of a PC when the name is not known, in lists and after "to", for example "Sent to PC". -->
+    <string name="common_pc_fallback">PC</string>
+    <!-- Stands in for the name of a PC at the start of a sentence when the name is not known. -->
+    <string name="common_your_pc_start">Your PC</string>
+
+    <!-- ===== Notification channels (Android settings > Notifications) ===== -->
     <string name="channel_status_name">Connection status</string>
-    <string name="channel_status_desc">Persistent notification showing whether Tether is connected to your PC</string>
+    <string name="channel_status_desc">Persistent notification showing whether Tetheron is connected to your PC</string>
     <string name="channel_pairing_name">Pairing requests</string>
-    <string name="channel_pairing_desc">Shown when a PC asks to pair with this phone, over Tether or Bluetooth</string>
+    <string name="channel_pairing_desc">Shown when a PC asks to pair with this phone, over Tetheron or Bluetooth</string>
     <string name="channel_transfers_name">File transfers</string>
     <string name="channel_transfers_desc">Incoming file offers, transfer progress and confirmations requested by your PC</string>
     <string name="channel_ring_name">Find my phone</string>
     <string name="channel_ring_desc">Full-screen alert when your PC rings this phone</string>
+
+    <!-- ===== Status notification of the background service ===== -->
     <string name="status_disconnected">Not connected to any PC</string>
     <string name="status_connecting">Looking for your PC…</string>
+    <!-- %1$s: name of the PC. -->
     <string name="status_connected_one">Connected to %1$s</string>
+    <!-- %1$d: number of PCs, always 2 or more. -->
     <string name="status_connected_many">Connected to %1$d PCs</string>
     <string name="status_no_paired">Tap to pair with a PC</string>
+    <!-- Button on the status notification and on the "find my phone" alert. -->
     <string name="action_stop">Stop</string>
     <string name="action_send_clipboard">Send clipboard</string>
+
+    <!-- ===== Onboarding: welcome ===== -->
+    <string name="onboarding_welcome_title">Welcome to Tetheron</string>
+    <string name="onboarding_welcome_body">Tetheron links this phone to your Linux PC over your local network. Your notifications, battery level and replies travel directly between the two devices, encrypted end to end, with no account and no cloud.\n\nThe next few steps grant the permissions Tetheron needs to run reliably in the background.</string>
+    <string name="onboarding_welcome_start">Get started</string>
+
+    <!-- ===== Onboarding: status notification permission ===== -->
+    <string name="onboarding_notif_perm_title">Show a status notification</string>
+    <string name="onboarding_notif_perm_body">Android requires a small, silent notification while Tetheron keeps the connection to your PC alive. It is the only notification Tetheron itself will post, apart from pairing requests.</string>
+    <string name="onboarding_notif_perm_allow">Allow notifications</string>
+    <!-- The permission was granted. -->
+    <string name="onboarding_notif_perm_granted">Granted.</string>
+
+    <!-- ===== Onboarding: notification access ===== -->
+    <string name="onboarding_notif_access_title">Notification access</string>
+    <string name="onboarding_notif_access_body">To mirror notifications to your PC, Tetheron needs notification access. Tap the button, find Tetheron in the list and turn it on.</string>
+    <string name="onboarding_notif_access_open">Open notification access settings</string>
+    <string name="onboarding_notif_access_on">Notification access is on.</string>
+    <!-- Title of the help card after the user came back without turning the switch on. -->
+    <string name="onboarding_notif_access_restricted_title_attempted">Toggle greyed out? Allow restricted settings first</string>
+    <string name="onboarding_notif_access_restricted_title">Installed outside an app store?</string>
+    <!-- Steps 1 to 4 of a numbered list. Use the wording of Android's own settings where you can. -->
+    <string name="onboarding_notif_access_restricted_step1">Long-press the Tetheron icon and open App info (or Settings → Apps → Tetheron).</string>
+    <string name="onboarding_notif_access_restricted_step2">Tap the ⋮ menu in the top-right corner.</string>
+    <string name="onboarding_notif_access_restricted_step3">Choose \"Allow restricted settings\" and confirm.</string>
+    <string name="onboarding_notif_access_restricted_step4">Come back here and open notification access again; the switch is now enabled.</string>
+    <string name="onboarding_notif_access_restricted_note">Android 13+ hides notification access for sideloaded apps until you allow restricted settings. This is a one-time step.</string>
+
+    <!-- ===== Onboarding: battery optimisation ===== -->
+    <string name="onboarding_battery_title">Stay connected in the background</string>
+    <string name="onboarding_battery_body">Android may pause Tetheron when the screen is off, which breaks notification mirroring. Exempting Tetheron from battery optimisation keeps the link to your PC alive. Tetheron uses no wake locks and only wakes up when data arrives.</string>
+    <string name="onboarding_battery_allow">Allow unrestricted battery use</string>
+    <string name="onboarding_battery_off">Battery optimisation is off for Tetheron.</string>
+
+    <!-- ===== Onboarding: Samsung tip (shown on Samsung phones only) ===== -->
+    <string name="onboarding_samsung_title">One more step on Samsung</string>
+    <string name="onboarding_samsung_body">One UI puts apps to sleep aggressively, even with battery optimisation off. Add Tetheron to the \"Never sleeping apps\" list so it keeps running:</string>
+    <!-- A path in Samsung's settings. Use the wording of Samsung's settings in your language. -->
+    <string name="onboarding_samsung_card_title">Settings → Battery</string>
+    <!-- Steps 1 to 4 of a numbered list. Use the wording of Samsung's settings in your language. -->
+    <string name="onboarding_samsung_step1">Open Settings → Battery (or Battery and device care → Battery).</string>
+    <string name="onboarding_samsung_step2">Tap \"Background usage limits\".</string>
+    <string name="onboarding_samsung_step3">Open \"Never sleeping apps\" and tap +.</string>
+    <string name="onboarding_samsung_step4">Select Tetheron and tap Add.</string>
+
+    <!-- ===== Onboarding: messages and contacts ===== -->
+    <string name="onboarding_messages_title">Messages and contacts</string>
+    <string name="onboarding_messages_body">Tetheron shows your SMS/MMS conversations on the PC and lets you reply from there. Your Messages app stays the default; Tetheron only reads the threads and sends what you type. Contacts give names to numbers, and phone state tells the PC which SIM has signal.</string>
+    <string name="onboarding_messages_allow">Allow messages and contacts</string>
+    <string name="onboarding_messages_perm_messages">Messages (SMS/MMS)</string>
+    <string name="onboarding_messages_perm_contacts">Contacts</string>
+    <string name="onboarding_messages_perm_phone">Phone state (SIM and signal)</string>
+    <string name="onboarding_messages_note">Read status is not synced back to the phone and Tetheron never deletes messages (see the Messages view on the PC).</string>
+
+    <!-- ===== Onboarding: photos and files ===== -->
+    <string name="onboarding_photos_title">Photos and files</string>
+    <!-- Downloads/Tether is a folder name; keep it as it is. -->
+    <string name="onboarding_photos_body">Browse this phone\'s photos, screenshots and videos from the PC and drag them out, and send files in both directions. Files from the PC land in Downloads/Tether. Photo access is read-only; deleting from the PC always asks on the phone unless you grant all-files access in Settings.</string>
+    <string name="onboarding_photos_allow">Allow photo and video access</string>
+    <string name="onboarding_photos_perm_photos">Photos and videos</string>
+    <string name="onboarding_photos_perm_files">File transfer</string>
+    <string name="onboarding_photos_perm_files_detail">No permission needed</string>
+
+    <!-- ===== Onboarding: calls ===== -->
+    <string name="onboarding_calls_title">Calls</string>
+    <string name="onboarding_calls_body">See who is calling on your PC, answer, decline or hang up from there, dial numbers and browse your call history. Call audio can play through the PC once it is paired with this phone over Bluetooth, like a car kit. Tetheron never records calls.</string>
+    <string name="onboarding_calls_allow">Allow calls</string>
+    <string name="onboarding_calls_perm_calls">Incoming and ongoing calls</string>
+    <string name="onboarding_calls_perm_calls_detail">Phone state and answering calls</string>
+    <string name="onboarding_calls_perm_log">Call history and caller numbers</string>
+    <string name="onboarding_calls_perm_dial">Dial from the PC</string>
+    <string name="onboarding_calls_perm_bt">Bluetooth (nearby devices)</string>
+    <string name="onboarding_calls_perm_bt_detail">Lets the PC check that call audio is connected</string>
+    <string name="onboarding_calls_note">To hear calls on the PC, pair it with this phone over Bluetooth when the PC asks; you can do this later from Settings.</string>
+
+    <!-- ===== Onboarding: done ===== -->
+    <string name="onboarding_done_title">You\'re all set</string>
+    <string name="onboarding_done_body">Tetheron is paired and running in the background. Notifications from this phone now appear on your PC, and you can reply or dismiss them from there.\n\nYou can add more PCs, choose which apps are mirrored, or change the device name at any time.</string>
+    <string name="onboarding_done_open">Open Tetheron</string>
+
+    <!-- ===== Find your PC / Add a PC ===== -->
+    <!-- Screen title during first setup. -->
+    <string name="find_pc_title_onboarding">Find your PC</string>
+    <!-- Screen title when opened later from the home screen. -->
+    <string name="find_pc_title_add">Add a PC</string>
+    <string name="find_pc_intro">Install Tetheron on your Linux PC and connect both devices to the same Wi-Fi network.</string>
+    <string name="find_pc_scan_qr">Scan QR code</string>
+    <!-- "Show pairing QR…" is a menu entry of the desktop app. -->
+    <string name="find_pc_scan_qr_hint">Recommended. On the PC, open Tetheron and choose \"Show pairing QR…\", then scan the code with this phone.</string>
+    <string name="find_pc_code_title">Or pair with a code</string>
+    <string name="find_pc_code_hint">Choose your PC below and check that both screens show the same six-digit code.</string>
+    <string name="find_pc_enter_address">Enter address</string>
+    <!-- Small label next to the heading while the app is not yet ready to search. -->
+    <string name="find_pc_starting">starting…</string>
+    <string name="find_pc_searching">Searching… If your PC does not show up within a few seconds, scan the QR code shown by Tetheron on the PC or enter its IP address. Some routers block device-to-device discovery (\"AP isolation\").</string>
+    <!-- Button: closes an error message. -->
+    <string name="find_pc_dismiss">Dismiss</string>
+    <!-- Button: removes an address the user typed in from the list. -->
+    <string name="find_pc_remove">Remove</string>
+    <!-- Button: starts pairing with the PC in this row. -->
+    <string name="find_pc_pair">Pair</string>
+    <string name="find_pc_manual_title">Enter the PC\'s address</string>
+    <!-- %1$s: port number, for example 7360. -->
+    <string name="find_pc_manual_text">Type the IP address or host name shown by Tetheron on your PC. The port defaults to %1$s.</string>
+    <!-- Label of the address field: a host name or IP address, optionally followed by a colon and a port number. -->
+    <string name="find_pc_manual_label">host[:port]</string>
+    <!-- %1$s: name or address of the PC. -->
+    <string name="find_pc_connecting">Connecting to %1$s…</string>
+    <string name="find_pc_connecting_unnamed">Connecting to your PC…</string>
+    <!-- The two addresses are examples; keep them as they are. -->
+    <string name="find_pc_error_address">Enter an address like 192.168.1.20 or myhost:7360</string>
+    <string name="find_pc_error_qr_no_address">The QR code contains no reachable address</string>
+    <!-- %1$s: the host name the user typed. -->
+    <string name="find_pc_error_resolve">Could not resolve %1$s</string>
+    <string name="find_pc_error_failed">Connection failed</string>
+    <!-- %1$s: name or address of the PC. %2$s: technical reason, in English, or the text of find_pc_error_no_response. -->
+    <string name="find_pc_error_unreachable">Could not reach %1$s: %2$s</string>
+    <!-- Used as the reason (%2$s) in find_pc_error_unreachable. -->
+    <string name="find_pc_error_no_response">no response</string>
+
+    <!-- ===== QR scanner ===== -->
+    <string name="qr_title">Scan the QR code</string>
+    <!-- "Show pairing QR…" is a menu entry of the desktop app. -->
+    <string name="qr_hint">On the PC, open Tetheron and choose \"Show pairing QR…\".</string>
+    <string name="qr_camera_needed">Camera permission is needed to scan the QR code.</string>
+    <string name="qr_camera_requesting">Requesting camera permission…</string>
+    <string name="qr_try_again">Try again</string>
+
+    <!-- ===== Pairing: notification ===== -->
+    <!-- %1$s: name of the PC. -->
     <string name="pairing_request_title">Pairing request from %1$s</string>
-    <string name="pairing_request_text">Open Tether to compare the code and confirm</string>
+    <string name="pairing_request_text">Open Tetheron to compare the code and confirm</string>
+
+    <!-- ===== Pairing: code comparison screen ===== -->
+    <!-- %1$s: name of the PC. -->
+    <string name="pairing_waiting_reveal">Waiting for %1$s to continue pairing…</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="pairing_waiting_peer">Waiting for %1$s…</string>
+    <string name="pairing_cancel">Cancel</string>
+    <!-- %1$s: name of the PC. The PC started the pairing. -->
+    <string name="pairing_title_inbound">%1$s wants to pair</string>
+    <!-- %1$s: name of the PC. The phone started the pairing. -->
+    <string name="pairing_title_outbound">Pair with %1$s</string>
+    <string name="pairing_compare">Compare this code with the one shown on the PC. Only confirm if they match.</string>
+    <!-- %1$s: shortened technical id of the PC, for example 3fa9c2d1…7b0e. -->
+    <string name="pairing_pc_id">PC id %1$s</string>
+    <!-- Countdown. %1$d: seconds; "s" is the abbreviation of "seconds". -->
+    <string name="pairing_seconds_left">%1$d s left</string>
+    <string name="pairing_finishing">Finishing…</string>
+    <string name="pairing_waiting_confirm">Waiting for the PC to confirm…</string>
+    <string name="pairing_peer_confirmed">The PC has confirmed.</string>
+    <!-- Button: the user confirms that phone and PC show the same code. -->
+    <string name="pairing_codes_match">The codes match</string>
+    <string name="pairing_reject">Reject</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="pairing_done_title">Paired with %1$s</string>
+    <string name="pairing_done_text">The PC\'s key is now pinned on this phone. Future connections are accepted only from this key.</string>
+    <string name="pairing_failed_title">Pairing did not complete</string>
+    <string name="pairing_none">No pairing in progress.</string>
+
+    <!-- ===== Pairing: why it did not complete ===== -->
+    <!-- Stands in for the name of the PC at the start of a sentence (%1$s in the pair_fail_ strings below) when the name is not known. -->
+    <string name="pair_peer_fallback">The PC</string>
+    <!-- Stands in for the name of the PC inside a sentence (pair_fail_user_pc, pair_fail_disconnected) when the name is not known. -->
+    <string name="pair_peer_fallback_mid">the PC</string>
+    <!-- In all pair_fail_ strings, %1$s is the name of the PC unless noted. -->
+    <string name="pair_fail_upgrade_pc">%1$s runs an older version of Tetheron that cannot pair with a code. Update Tetheron on the PC, or scan the pairing QR code shown on the PC.</string>
+    <string name="pair_fail_upgrade_phone">%1$s needs a newer version of Tetheron on this phone to pair with a code. Update Tetheron on this phone, or scan the pairing QR code shown on the PC.</string>
+    <string name="pair_fail_rate">Too many attempts. Try again in a moment, or start pairing from the PC.</string>
+    <string name="pair_fail_mismatch_qr">The PC did not accept the QR code. It may have expired. Show a new QR code on the PC and scan it again.</string>
+    <string name="pair_fail_mismatch_code">The pairing check did not pass, so nothing was paired. Try again, or scan the pairing QR code shown on the PC.</string>
+    <string name="pair_fail_busy">%1$s is already pairing with another device. Try again in a moment.</string>
+    <string name="pair_fail_timeout">The pairing timed out after 60 seconds. Try again.</string>
+    <string name="pair_fail_user_pc">The pairing was rejected on %1$s.</string>
+    <string name="pair_fail_user_phone">You cancelled the pairing.</string>
+    <string name="pair_fail_disconnected">The connection to %1$s was lost.</string>
+    <string name="pair_fail_identity">The PC that answered is not the one in the QR code. Show a new QR code on the PC and scan it again.</string>
+    <string name="pair_fail_protocol">%1$s sent an answer this phone could not use. Update Tetheron on both devices and try again.</string>
+    <!-- %1$s: a technical reason code, in English. -->
+    <string name="pair_fail_other">Pairing failed (%1$s).</string>
+
+    <!-- ===== Companion device registration (after pairing) ===== -->
+    <!-- %1$s: name of the PC, or the text of cdm_fallback_pc. -->
+    <string name="cdm_title">Register %1$s as a companion</string>
+    <!-- Stands in for the name of the PC in cdm_title and in Android's own confirmation dialog when the name is not known. -->
+    <string name="cdm_fallback_pc">your PC</string>
+    <string name="cdm_body">Android lets apps that manage a companion device run more reliably in the background and lets Tetheron see one-time codes in notifications. Confirm the system dialog to finish.</string>
+    <string name="cdm_body_unavailable">Companion registration is reserved for system apps on this Android build, so this step is skipped. Tetheron still works; Bluetooth-based registration will be offered when calling is set up.</string>
+    <string name="cdm_register">Register companion device</string>
+    <string name="cdm_skip">Skip</string>
+    <string name="cdm_linked">Linked as a companion device.</string>
+    <string name="cdm_cancelled">Association was cancelled. You can continue without it.</string>
+    <string name="cdm_unavailable">Companion registration is reserved for system apps on this Android build. Tetheron works without it; Bluetooth-based registration will be offered when calling is set up.</string>
+    <!-- %1$s: reason given by Android, in English, or the text of cdm_error_unknown. -->
+    <string name="cdm_failed_reason">Could not register as a companion device (%1$s). You can continue without it.</string>
+    <!-- Used as the reason (%1$s) in cdm_failed_reason. -->
+    <string name="cdm_error_unknown">unknown</string>
+    <string name="cdm_failed">Could not register as a companion device. You can continue without it.</string>
+
+    <!-- ===== Home ===== -->
+    <string name="home_add_pc">Add PC</string>
+    <string name="home_banner_listener_off">Notification access is off. Notifications are not mirrored to your PC.</string>
+    <!-- Button: opens the settings page where the problem can be fixed. -->
+    <string name="home_banner_fix">Fix</string>
+    <string name="home_banner_service_stopped">The background service is stopped.</string>
+    <!-- Button: starts the background service. -->
+    <string name="home_banner_start">Start</string>
+    <string name="home_paired_pcs">Paired PCs</string>
+    <!-- "Add PC" is the text of home_add_pc. -->
+    <string name="home_no_pc">No PC paired yet. Tap \"Add PC\" to find your Linux PC on the network, scan its QR code, or enter its address.</string>
+    <string name="home_notifications">Notifications</string>
+    <string name="home_sync_notifications">Sync notifications</string>
+    <string name="home_sync_notifications_desc">Mirror this phone\'s notifications to paired PCs</string>
+    <!-- Heading of the list of apps whose notifications can be mirrored. -->
+    <string name="home_apps">Apps</string>
+    <!-- Shown under an app in that list. -->
+    <string name="home_app_recent">Posted notifications recently</string>
+    <!-- Connection state of a paired PC. -->
+    <string name="home_status_connected">Connected</string>
+    <string name="home_status_lost_trust">The PC no longer trusts this phone – unpair and pair again</string>
+    <string name="home_status_held_local">Disconnected by you – tap Connect to reconnect</string>
+    <string name="home_status_held_shutdown">The PC\'s Tetheron was closed – reconnects when it is back</string>
+    <string name="home_status_held_remote">Disconnected by the PC – tap Connect to reconnect</string>
+    <string name="home_status_connecting">Connecting…</string>
+    <string name="home_status_not_connected">Not connected</string>
+    <!-- The battery level this phone last reported to the PC. %1$d: percent. Write a literal percent sign as %%. -->
+    <string name="home_battery_sent">Battery sent: %1$d%%</string>
+    <!-- As home_battery_sent, while the phone is charging. -->
+    <string name="home_battery_sent_charging">Battery sent: %1$d%%, charging</string>
+    <string name="home_online_now">Online now</string>
+    <!-- %1$s: a relative time from Android, already in the user's language, for example "5 minutes ago". -->
+    <string name="home_last_seen">Last seen %1$s</string>
+    <!-- The PC has never connected. -->
+    <string name="home_last_seen_never">Last seen never</string>
+    <!-- %1$s: network address of the PC, for example 192.168.1.20:7360. -->
+    <string name="home_address">Address %1$s</string>
+    <string name="home_disconnect">Disconnect</string>
+    <string name="home_send_files">Send files</string>
+    <string name="home_unpair">Unpair</string>
+    <!-- Dialog title. %1$s: name of the PC. -->
+    <string name="home_unpair_title">Unpair %1$s?</string>
+    <string name="home_unpair_text">The PC will be told to forget this phone and its key will be removed from this phone. You can pair again at any time.</string>
+    <!-- Bluetooth state between this phone and the PC, one line on the PC's card. -->
+    <string name="home_bt_permission_missing">Bluetooth: permission missing</string>
+    <string name="home_bt_off">Bluetooth: off</string>
+    <string name="home_bt_connected">Bluetooth: connected, calls can play on the PC</string>
+    <string name="home_bt_bonded">Bluetooth: paired, call audio not connected</string>
+    <string name="home_bt_not_paired">Bluetooth: not paired</string>
+    <!-- %1$s: Bluetooth name of the PC. -->
+    <string name="home_bt_not_paired_with">Bluetooth: not paired with %1$s</string>
+
+    <!-- ===== Settings ===== -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_device_name">Device name</string>
+    <string name="settings_device_name_hint">Shown on your PC and in network discovery. Takes effect on the next connection.</string>
+    <string name="settings_save">Save</string>
+    <string name="settings_run_on_boot">Run on boot</string>
+    <string name="settings_run_on_boot_desc">Start the background service after the phone restarts or Tetheron is updated</string>
+    <string name="settings_include_ongoing">Include ongoing notifications</string>
+    <string name="settings_include_ongoing_desc">Also mirror persistent notifications such as downloads, navigation and running services</string>
+    <string name="settings_features_title">Features synced to your PC</string>
+    <string name="settings_features_hint">A switch that is off hides the feature from the PC on the next connection.</string>
+    <string name="settings_permission_missing">Permission missing – tap to grant</string>
+    <string name="settings_messages">Messages</string>
+    <string name="settings_messages_desc">SMS/MMS conversations and replies</string>
+    <string name="settings_contacts">Contacts</string>
+    <string name="settings_contacts_desc">Names and photos for callers and messages</string>
+    <string name="settings_media">Media controls</string>
+    <string name="settings_media_desc">Now playing and playback controls on the PC</string>
+    <string name="settings_media_needs_access">Needs notification access</string>
+    <string name="settings_photos">Photos</string>
+    <string name="settings_photos_desc">Browse and copy photos, screenshots and videos</string>
+    <string name="settings_auto_accept">Accept files automatically</string>
+    <!-- Downloads/Tether is a folder name; keep it as it is. -->
+    <string name="settings_auto_accept_desc">Files from paired PCs are saved to Downloads/Tether without asking</string>
+    <string name="settings_clipboard">Clipboard</string>
+    <string name="settings_clipboard_desc">Let the PC set this phone\'s clipboard; send yours from the Quick Settings tile</string>
+    <string name="settings_calls">Calls</string>
+    <string name="settings_calls_desc">Incoming call alerts, answer, decline, hang up, mute and dial from the PC</string>
+    <string name="settings_call_log">Call history</string>
+    <string name="settings_call_log_desc">Recent, missed and dialled calls on the PC</string>
+    <string name="settings_bluetooth">Bluetooth for calls</string>
+    <string name="settings_bluetooth_desc">Let the PC see this phone\'s Bluetooth pairing and call-audio status</string>
+    <!-- "Nearby devices" is Android's name for the Bluetooth permission. -->
+    <string name="settings_bluetooth_missing">Nearby devices permission missing – tap to grant</string>
+    <string name="settings_call_audio">Make the PC the call audio device</string>
+    <string name="settings_call_audio_desc">Pair the PC in Bluetooth settings and keep it connected; Android then plays calls through the PC. Disconnect earbuds or other headsets if calls should go to the PC.</string>
+    <string name="settings_signal">Signal and SIM status</string>
+    <string name="settings_signal_desc">Grant phone-state permission to show signal bars and the carrier on the PC</string>
+    <!-- Heading: permissions that are granted on a page of Android's settings. -->
+    <string name="settings_special_access">Special access</string>
+    <string name="settings_dnd">Do Not Disturb access</string>
+    <string name="settings_dnd_granted">Granted – the PC can change Do Not Disturb</string>
+    <string name="settings_dnd_needed">Needed to change Do Not Disturb from the PC</string>
+    <string name="settings_fullscreen">Full-screen alerts</string>
+    <string name="settings_fullscreen_granted">Granted – \"Find my phone\" shows over the lock screen</string>
+    <string name="settings_fullscreen_needed">Needed so \"Find my phone\" can show over the lock screen</string>
+    <string name="settings_all_files">All files access</string>
+    <string name="settings_all_files_granted">Granted – photos deleted from the PC are removed without a prompt</string>
+    <string name="settings_all_files_optional">Optional: lets the PC delete photos without a confirmation on the phone</string>
+    <string name="settings_notif_access">Notification access</string>
+    <string name="settings_notif_access_needed">Needed for notification mirroring and media controls</string>
+    <string name="settings_service_title">Background service</string>
+    <!-- %1$s: port number, for example 7360. -->
+    <string name="settings_service_running">Running (listening on port %1$s)</string>
+    <string name="settings_service_stopped">Stopped</string>
+    <string name="settings_service_stop">Stop service</string>
+    <string name="settings_service_start">Start service</string>
+    <string name="settings_device_id_title">This phone\'s device id</string>
+    <!-- Shown in place of the device id while it is being created. -->
+    <string name="settings_device_id_generating">generating…</string>
+    <string name="settings_device_id_hint">SHA-256 of this phone\'s TLS key. The PC shows the same value once paired.</string>
+    <!-- %1$s: version number, for example 0.5.0. Keep "Tetheron" and "GPL-3.0-or-later" as they are. -->
+    <string name="settings_about">Tetheron %1$s · protocol v1 · GPL-3.0-or-later</string>
+
+    <!-- ===== SIM names sent to the PC ===== -->
+    <!-- %1$d: number of the SIM slot, starting at 1. -->
+    <string name="sim_slot_label">SIM %1$d</string>
+
+    <!-- ===== Find my phone ===== -->
     <string name="ring_title">Your PC is ringing this phone</string>
+    <!-- "Stop" is the text of action_stop. -->
     <string name="ring_text">Tap Stop to silence it</string>
+    <string name="ring_auto_stop">It stops by itself after a minute.</string>
+
+    <!-- ===== Clipboard: Quick Settings tile and "Send clipboard" ===== -->
     <string name="tile_send_clipboard">Send clipboard</string>
+    <!-- Second line of the Quick Settings tile. %1$d: number of connected PCs. Keep it very short. -->
+    <plurals name="tile_connected">
+        <item quantity="one">%1$d PC</item>
+        <item quantity="other">%1$d PCs</item>
+    </plurals>
+    <!-- Second line of the Quick Settings tile. Keep it very short. -->
+    <string name="tile_not_connected">Not connected</string>
+    <!-- Dialog title, followed by a list of PCs to choose from. -->
+    <string name="clipboard_pick_title">Send clipboard to</string>
+    <string name="clipboard_empty">Clipboard is empty</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="clipboard_sent">Clipboard sent to %1$s</string>
+    <string name="clipboard_nothing_sent">Nothing sent</string>
+
+    <!-- ===== Share sheet ("Send to PC") ===== -->
+    <!-- Name of this app in Android's share sheet. Keep it short. -->
     <string name="share_target_label">Send to PC</string>
+    <string name="share_nothing">Nothing to share</string>
+    <string name="share_no_pc">No PC connected</string>
+    <!-- Dialog title, followed by a list of PCs to choose from. %1$d: number of files. -->
+    <plurals name="share_pick_files_title">
+        <item quantity="one">Send %1$d file to</item>
+        <item quantity="other">Send %1$d files to</item>
+    </plurals>
+    <!-- Dialog title when sharing text, followed by a list of PCs to choose from. -->
+    <string name="share_pick_text_title">Share with</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="share_sent">Sent to %1$s</string>
+    <string name="share_failed">Could not send</string>
+    <string name="share_unreadable">Could not read the shared files</string>
+    <!-- %1$d: number of files. %2$s: name of the PC. -->
+    <plurals name="share_sending">
+        <item quantity="one">Sending %1$d file to %2$s</item>
+        <item quantity="other">Sending %1$d files to %2$s</item>
+    </plurals>
+
+    <!-- ===== File transfer notifications: receiving ===== -->
+    <!-- %1$s: name of the PC. %2$d: number of files. %3$s: total size, for example 4.2 MB. -->
+    <plurals name="files_offer_title">
+        <item quantity="one">%1$s wants to send %2$d file (%3$s)</item>
+        <item quantity="other">%1$s wants to send %2$d files (%3$s)</item>
+    </plurals>
+    <string name="files_accept">Accept</string>
+    <string name="files_decline">Decline</string>
+    <!-- %1$s: file name. -->
+    <string name="files_receiving_one">Receiving %1$s</string>
+    <!-- %1$d: number of files. -->
+    <plurals name="files_receiving_many">
+        <item quantity="one">Receiving %1$d file</item>
+        <item quantity="other">Receiving %1$d files</item>
+    </plurals>
+    <!-- Progress. %1$d: files finished. %2$d: files in total; the form depends on %2$d. %3$d: percent of the data. Write a literal percent sign as %%. -->
+    <plurals name="files_receiving_progress">
+        <item quantity="one">%1$d/%2$d done · %3$d%%</item>
+        <item quantity="other">%1$d/%2$d done · %3$d%%</item>
+    </plurals>
+    <!-- %1$d: number of files. -->
+    <plurals name="files_received">
+        <item quantity="one">%1$d file received</item>
+        <item quantity="other">%1$d files received</item>
+    </plurals>
+    <!-- %1$d: files received. %2$d: files in total; the form depends on %2$d. -->
+    <plurals name="files_received_partial">
+        <item quantity="one">%1$d of %2$d file received</item>
+        <item quantity="other">%1$d of %2$d files received</item>
+    </plurals>
+    <string name="files_receive_failed">File transfer failed</string>
+    <!-- Downloads/Tether is a folder name; keep it as it is. -->
+    <string name="files_saved">Saved to Downloads/Tether</string>
+
+    <!-- ===== File transfer notifications: sending ===== -->
+    <string name="files_not_connected_title">Not connected</string>
+    <string name="files_not_connected_text">The PC is not connected or does not accept files.</string>
+    <string name="files_nothing_title">Nothing to send</string>
+    <string name="files_nothing_text">The shared items could not be read.</string>
+    <!-- %1$s: file name. -->
+    <string name="files_sending_one">Sending %1$s</string>
+    <!-- %1$d: number of files. -->
+    <plurals name="files_sending_many">
+        <item quantity="one">Sending %1$d file</item>
+        <item quantity="other">Sending %1$d files</item>
+    </plurals>
+    <!-- %1$s: name of the PC. -->
+    <string name="files_waiting_accept">Waiting for %1$s to accept…</string>
+    <string name="files_not_accepted_title">Not accepted</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="files_not_accepted_text">%1$s did not answer in time.</string>
+    <string name="files_declined_title">Declined</string>
+    <!-- %1$s: name of the PC. %2$s: a technical reason code, in English. -->
+    <string name="files_declined_text">%1$s declined the files (%2$s).</string>
+    <string name="files_cancelled_title">Cancelled</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="files_cancelled_text">%1$s cancelled the transfer.</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="files_sent">Sent to %1$s</string>
+    <!-- %1$d: files sent. %2$d: files in total; the form depends on %2$d. -->
+    <plurals name="files_sent_partial">
+        <item quantity="one">%1$d of %2$d sent</item>
+        <item quantity="other">%1$d of %2$d sent</item>
+    </plurals>
+    <string name="files_send_failed_title">Transfer failed</string>
+    <!-- Text of the "Transfer failed" notification when no technical reason is known. -->
+    <string name="files_connection_lost">connection lost</string>
+
+    <!-- ===== Photos: deleting from the PC ===== -->
+    <string name="photos_delete_title">Confirm deletion</string>
+    <!-- %1$s: name of the PC, or the text of common_your_pc_start. %2$d: number of photos or videos. -->
+    <plurals name="photos_delete_text">
+        <item quantity="one">%1$s wants to delete %2$d item from this phone. Tap to confirm.</item>
+        <item quantity="other">%1$s wants to delete %2$d items from this phone. Tap to confirm.</item>
+    </plurals>
+
+    <!-- ===== Bluetooth for calls: guidance notifications ===== -->
+    <!-- In all bt_ strings, %1$s is the name of the PC. -->
     <string name="bt_pair_title">Pair with %1$s over Bluetooth</string>
     <string name="bt_pair_text">%1$s wants to use this phone for calls. Tap to make the phone visible, then accept the pairing request and check that the codes match on both screens.</string>
     <string name="bt_turn_on_title">Turn on Bluetooth for calls</string>
