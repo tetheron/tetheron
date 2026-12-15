@@ -18,6 +18,7 @@ pub mod discovery;
 pub mod error;
 pub mod framing;
 pub mod identity;
+pub mod limits;
 pub mod pairing;
 pub mod paths;
 pub mod session;
@@ -38,6 +39,7 @@ pub use trust::{TrustStore, TrustedDevice};
 /// Capabilities advertised by this implementation in `Hello`
 /// (docs/reference/protocol.md "Capabilities"; keep in sync with the Android `Protocol.kt`).
 pub const CAPABILITIES: &[&str] = &[
+    "pair.commit",
     "battery",
     "deviceinfo",
     "notifications",

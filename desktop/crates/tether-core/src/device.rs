@@ -119,7 +119,9 @@ pub enum PairState {
     None,
     /// We sent `PairRequest`, waiting for `PairResponse`.
     RequestedByUs,
-    /// Peer sent `PairRequest`; SAS is known and the local user must confirm.
+    /// The peer asked to pair and its `PairReveal` matched its commitment (or,
+    /// before that, nothing: the state stays `None`); the SAS is known and the
+    /// local user must confirm.
     RequestedByPeer,
     /// SAS known; waiting for the remaining confirmation(s).
     Confirming,
@@ -631,6 +633,9 @@ pub(crate) struct DeviceRecord {
     pub last_dial: Option<Instant>,
     pub backoff: Duration,
     pub next_dial: Option<Instant>,
+    /// Set when somebody else answered at this device's address: no automatic
+    /// dial (reconnect or discovery hint) before this time.
+    pub misdial_until: Option<Instant>,
     /// Timed hold expiry (`Disconnect.hold_seconds > 0`); `None` while held means "until a user acts".
     pub hold_until: Option<Instant>,
     /// Reason of the current hold (`user`, `shutdown`, ...).
@@ -646,6 +651,7 @@ impl DeviceRecord {
             last_dial: None,
             backoff: Duration::from_secs(1),
             next_dial: None,
+            misdial_until: None,
             hold_until: None,
             hold_reason: String::new(),
         }

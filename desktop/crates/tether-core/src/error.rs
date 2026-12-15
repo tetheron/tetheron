@@ -19,7 +19,7 @@ pub enum Error {
     /// A protobuf message could not be decoded.
     #[error("protobuf decode error: {0}")]
     Decode(#[from] prost::DecodeError),
-    /// A frame exceeded the 4 MiB limit.
+    /// A frame exceeded the limit (4 MiB; 64 KiB from a peer that is not trusted).
     #[error("frame too large: {0} bytes")]
     FrameTooLarge(u32),
     /// The peer violated the protocol.
@@ -43,6 +43,11 @@ pub enum Error {
     /// Pairing could not proceed.
     #[error("pairing error: {0}")]
     Pairing(String),
+    /// The peer does not announce `pair.commit` (it predates ADR-0020), so
+    /// code pairing with it is not started. Nothing was sent. The matching
+    /// `PairingFinished` reason is `upgrade`.
+    #[error("upgrade: the other device must be updated before it can pair with a code; update it or pair with the QR code")]
+    PairingUpgradeRequired,
     /// A `tether://pair` URI was malformed.
     #[error("invalid QR URI: {0}")]
     InvalidQr(String),

@@ -12,6 +12,12 @@
 //! cargo run -p tether-core --example fake_phone -- --dial 127.0.0.1:7360 --share-file /tmp/x.jpg
 //! ```
 //!
+//! Pairing goes through `Core`, so code pairing is the commit-and-reveal
+//! exchange of ADR-0020 (`PairRequest{commitment}`, `PairResponse`,
+//! `PairReveal`) and the phone announces `pair.commit`. With `--no-cap
+//! pair.commit` it looks like a version from before that: the desktop then
+//! refuses to start code pairing with it (reason `upgrade`).
+//!
 //! Capabilities can be trimmed with `--no-cap messages --no-cap photos` to
 //! test gating; `--m1` advertises only the Milestone 1 set; `--initiate`
 //! makes the phone request pairing itself when it connects unpaired (tests
@@ -844,6 +850,9 @@ async fn main() -> anyhow::Result<()> {
     cfg.enable_mdns = args.mdns;
     if args.m1 {
         cfg.capabilities = [
+            // Not a Milestone 1 feature, but every current version pairs with
+            // commit and reveal (ADR-0020); without it code pairing is refused.
+            "pair.commit",
             "battery",
             "deviceinfo",
             "notifications",

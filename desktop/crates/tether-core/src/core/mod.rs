@@ -29,6 +29,8 @@ use crate::device::{
 use crate::discovery::{self, Advert, DiscoveryEvent, DiscoverySource};
 use crate::error::{Error, Result};
 use crate::identity::Identity;
+use crate::limits::{admit_unpaired, sanitize_name, Admission, HandshakeGate, UnpairedSession};
+use crate::pairing::short_id;
 use crate::pairing::{QrPayload, QrSecret};
 use crate::paths::Paths;
 use crate::session::{required_capability, FrameHandler, SessionHandle};
@@ -129,6 +131,8 @@ pub(crate) struct Inner {
     cancel: CancellationToken,
     listen_port: u16,
     next_session_id: AtomicU64,
+    /// Accepted connections that have not sent their first frame yet.
+    handshakes: HandshakeGate,
 }
 
 /// Handle to a running core. Cheap to clone.
@@ -192,6 +196,7 @@ impl Core {
             cancel: CancellationToken::new(),
             listen_port,
             next_session_id: AtomicU64::new(1),
+            handshakes: HandshakeGate::default(),
         });
 
         for l in listeners {
@@ -317,7 +322,7 @@ impl Core {
                     Ok(h) => info!(
                         "manual address {addr}: connected to {} ({})",
                         h.peer.name,
-                        &h.peer.device_id[..8]
+                        short_id(&h.peer.device_id)
                     ),
                     Err(e) => debug!("manual address {addr}: {e}"),
                 }
@@ -340,10 +345,11 @@ impl Core {
                 .record_mut(id)
                 .ok_or_else(|| Error::UnknownDevice(id.into()))?;
             if rec.release_hold() {
-                info!("hold on {} lifted by Connect", &id[..8]);
+                info!("hold on {} lifted by Connect", short_id(id));
             }
             rec.backoff = Duration::from_secs(1);
             rec.next_dial = None;
+            rec.misdial_until = None;
             st.devices.changed(id);
         }
         let inner = self.inner.clone();
@@ -374,7 +380,7 @@ impl Core {
                 }));
                 s.close_after_flush();
                 rec.hold(0, "user");
-                info!("disconnected from {} (held)", &id[..8]);
+                info!("disconnected from {} (held)", short_id(id));
             }
             Some(s) => {
                 rec.next_dial = Some(Instant::now() + MAX_BACKOFF);
@@ -382,7 +388,7 @@ impl Core {
                 s.close_after_flush();
                 info!(
                     "disconnected from {} (peer lacks `disconnect`; 60 s backoff)",
-                    &id[..8]
+                    short_id(id)
                 );
             }
             None => {
@@ -594,6 +600,14 @@ impl Inner {
         self.state.lock().unwrap_or_else(|p| p.into_inner())
     }
 
+    /// Whether a certificate fingerprint is in the trust store.
+    pub(crate) fn is_trusted(&self, device_id: &str) -> bool {
+        self.trust
+            .lock()
+            .map(|t| t.contains(device_id))
+            .unwrap_or(false)
+    }
+
     pub(crate) fn next_session_id(&self) -> u64 {
         self.next_session_id.fetch_add(1, Ordering::Relaxed)
     }
@@ -637,13 +651,56 @@ impl Inner {
     }
 
     /// Register a session that completed `Hello`. Returns false if it must be
-    /// dropped quietly because a preferred duplicate exists.
+    /// dropped quietly because a preferred duplicate exists, or because it is
+    /// unpaired and there is no room for it.
     pub(crate) fn attach(&self, handle: &Arc<SessionHandle>) -> bool {
         let mut st = self.lock();
         if st.shutting_down {
             return false;
         }
         let peer = handle.peer.device_id.clone();
+        // Cap on unpaired sessions that peers open to us (crate::limits,
+        // protocol.md "Limits before pairing"). Sessions with a trusted peer
+        // never count and are never replaced. Neither do sessions we dialled
+        // ourselves, as the protocol says: those exist because the user asked
+        // (manual address, pairing request) or because we redialled a paired
+        // device, and a stranger must not be able to push them out.
+        //
+        // Replacing an idle unpaired session is harmless for a real device:
+        // nothing but pairing runs on such a session, `request_pair` dials
+        // again when there is none, and a phone that wants to pair connects
+        // (as the newest session) and sends its request at once.
+        let inbound = crate::session::Direction::Inbound;
+        let admission = if handle.is_paired() || handle.direction != inbound {
+            Admission::Admit
+        } else {
+            let existing: Vec<UnpairedSession> = st
+                .sessions
+                .values()
+                .filter(|s| {
+                    s.direction == inbound
+                        && !s.is_paired()
+                        && !s.is_closed()
+                        && s.peer.device_id != peer
+                })
+                .map(|s| UnpairedSession {
+                    id: s.id,
+                    ip: s.remote.ip(),
+                    established: s.established,
+                    pairing: st.pairings.values().any(|c| c.session_id == s.id),
+                })
+                .collect();
+            admit_unpaired(&existing, handle.remote.ip())
+        };
+        if admission == Admission::Refuse {
+            info!(
+                "unpaired session {} from {} ({}) refused: all unpaired sessions are pairing",
+                handle.id,
+                handle.remote,
+                short_id(&peer)
+            );
+            return false;
+        }
         if let Some(old_sid) = st.by_device.get(&peer).copied() {
             if let Some(old) = st.sessions.get(&old_sid).cloned() {
                 if old.is_closed() {
@@ -660,7 +717,7 @@ impl Inner {
                     if keep_new {
                         debug!(
                             "duplicate session to {}: replacing session {} with {}",
-                            &peer[..8],
+                            short_id(&peer),
                             old.id,
                             handle.id
                         );
@@ -676,7 +733,7 @@ impl Inner {
                     } else {
                         debug!(
                             "duplicate session to {}: dropping new session {} quietly",
-                            &peer[..8],
+                            short_id(&peer),
                             handle.id
                         );
                         return false;
@@ -684,10 +741,27 @@ impl Inner {
                 }
             }
         }
+        if let Admission::Replace(old_sid) = admission {
+            if let Some(old) = st.sessions.get(&old_sid) {
+                info!(
+                    "unpaired session {} ({}) closed to make room for {} ({})",
+                    old.id,
+                    short_id(&old.peer.device_id),
+                    handle.id,
+                    short_id(&peer)
+                );
+                // `detach` cleans up when its tasks have stopped.
+                old.close();
+            }
+        }
         st.sessions.insert(handle.id, handle.clone());
         st.by_device.insert(peer.clone(), handle.id);
         let assume_port = self.cfg.assume_peer_port;
+        if st.devices.get(&peer).is_none() {
+            st.trim_idle_devices(&peer);
+        }
         let rec = st.devices.ensure(&peer);
+        rec.misdial_until = None;
         rec.device.connected = true;
         rec.device.name = handle.peer.name.clone();
         if handle.peer.kind != DeviceKind::Unknown {
@@ -704,7 +778,7 @@ impl Inner {
         if rec.release_hold() {
             info!(
                 "hold on {} lifted by {:?} session",
-                &peer[..8],
+                short_id(&peer),
                 handle.direction
             );
         }
@@ -716,15 +790,29 @@ impl Inner {
                 }
             }
         }
+        if handle.is_paired() && handle.has_capability("deviceinfo") {
+            // Trust can be one-sided: pairing completes on each side when its
+            // last `PairConfirm` arrives, and a connection lost in between
+            // leaves one record. A frame that only a paired session may carry
+            // settles it on every connection: a peer that does not trust us
+            // answers `Unpair` ("Stale trust") and we drop our record. Nothing
+            // else is certain to be sent (features depend on settings and on
+            // the peer's permissions). `deviceinfo` is announced by every
+            // version; a phone that is paired ignores a desktop's `DeviceInfo`.
+            handle.send(Msg::DeviceInfo(pb::DeviceInfo {
+                os_version: std::env::consts::OS.to_string(),
+                ..Default::default()
+            }));
+        }
         if !handle.is_paired() && st.pending_unpair.remove(&peer) {
-            info!("delivering pending Unpair to {}", &peer[..8]);
+            info!("delivering pending Unpair to {}", short_id(&peer));
             handle.send(Msg::Unpair(pb::Unpair {}));
         }
         info!(
             "session {} up: {} ({}) {:?} {} paired={}",
             handle.id,
             handle.peer.name,
-            &peer[..8],
+            short_id(&peer),
             handle.direction,
             handle.remote,
             handle.is_paired()
@@ -745,25 +833,14 @@ impl Inner {
             "session {} down: {} ({})",
             handle.id,
             handle.peer.name,
-            &peer[..8]
+            short_id(&peer)
         );
-        if let Some(ctx) = st.pairings.get(&peer) {
-            if ctx.session_id == handle.id {
-                st.pairings.remove(&peer);
-                st.devices.emit(Event::PairingFinished {
-                    device_id: peer.clone(),
-                    success: false,
-                    reason: "disconnected".into(),
-                });
-                if let Some(rec) = st.devices.record_mut(&peer) {
-                    rec.device.sas = None;
-                    rec.device.pair_state = if rec.device.paired {
-                        PairState::Paired
-                    } else {
-                        PairState::None
-                    };
-                }
-            }
+        if st
+            .pairings
+            .get(&peer)
+            .is_some_and(|ctx| ctx.session_id == handle.id)
+        {
+            pair_flow::fail(&mut st, &peer, crate::pairing::REASON_DISCONNECTED);
         }
         st.pending_notifs.retain(|(d, _), _| d != &peer);
         for set in st.pending_icons.values_mut() {
@@ -803,19 +880,25 @@ impl Inner {
             }
             let is_new = st.devices.get(&ev.device_id).is_none();
             let already_dialing = st.dialing.contains(&ev.device_id);
+            // Beacons and mDNS records are anybody's text: clean the name, and
+            // make room in the table before a new id gets a record.
+            let name = sanitize_name(&ev.name);
+            if is_new {
+                st.trim_idle_devices(&ev.device_id);
+            }
             let rec = st.devices.ensure(&ev.device_id);
             if is_new {
                 info!(
                     "discovered {} ({}) via {:?} at {:?}",
-                    ev.name,
-                    &ev.device_id[..8],
+                    name,
+                    short_id(&ev.device_id),
                     ev.source,
                     ev.addrs
                 );
             }
             let before = rec.device.clone();
-            if !ev.name.is_empty() && !rec.device.connected {
-                rec.device.name = ev.name.clone();
+            if !name.is_empty() && !rec.device.connected {
+                rec.device.name = name;
             }
             if ev.kind != DeviceKind::Unknown && !rec.device.connected {
                 rec.device.kind = ev.kind;
@@ -837,6 +920,7 @@ impl Inner {
                 && !rec.device.connected
                 && !hold_blocks
                 && !already_dialing
+                && rec.misdial_until.is_none_or(|t| t <= Instant::now())
                 && rec
                     .last_dial
                     .is_none_or(|t| t.elapsed() > DISCOVERY_DIAL_SPACING)
@@ -892,7 +976,8 @@ impl Inner {
                         && !rec.device.held
                         && !dialing.contains(&rec.device.id)
                     {
-                        let due = rec.next_dial.is_none_or(|t| t <= now);
+                        let due = rec.next_dial.is_none_or(|t| t <= now)
+                            && rec.misdial_until.is_none_or(|t| t <= now);
                         if due && !rec.device.addrs.is_empty() {
                             to_dial.push(rec.device.id.clone());
                             rec.next_dial = Some(now + rec.backoff);
@@ -918,6 +1003,7 @@ impl Inner {
                 if st.qr.as_ref().is_some_and(|q| !q.is_valid()) {
                     st.qr = None;
                 }
+                st.pair_limiter.purge(now);
             }
             for id in to_dial {
                 let inner = self.clone();
@@ -938,7 +1024,7 @@ impl FrameHandler for Arc<Inner> {
             if session.notify_unpaired_once() {
                 info!(
                     "unpaired peer {} sent {}; replying Unpair",
-                    &session.peer.device_id[..8],
+                    short_id(&session.peer.device_id),
                     crate::session::msg_name(Some(&msg))
                 );
                 session.send(Msg::Unpair(pb::Unpair {}));
@@ -961,7 +1047,7 @@ impl FrameHandler for Arc<Inner> {
         match msg {
             Msg::Hello(_) => debug!(
                 "ignoring duplicate Hello from {}",
-                &session.peer.device_id[..8]
+                short_id(&session.peer.device_id)
             ),
             Msg::Ping(p) => {
                 session.send(Msg::Pong(pb::Pong { ts_ms: p.ts_ms }));
@@ -970,6 +1056,7 @@ impl FrameHandler for Arc<Inner> {
             Msg::Disconnect(d) => self.on_disconnect(session, d),
             Msg::PairRequest(r) => self.on_pair_request(session, r),
             Msg::PairResponse(r) => self.on_pair_response(session, r),
+            Msg::PairReveal(r) => self.on_pair_reveal(session, r),
             Msg::PairConfirm(_) => self.on_pair_confirm(session),
             Msg::PairReject(r) => self.on_pair_reject(session, r.reason),
             Msg::Unpair(_) => self.on_unpair_received(session),
@@ -999,7 +1086,7 @@ impl FrameHandler for Arc<Inner> {
                 "StreamOpen {}#{} on the control connection from {}; streams use their own connection (ignored)",
                 o.ref_id,
                 o.index,
-                &peer[..8]
+                short_id(&peer)
             ),
             // Messages
             Msg::ConversationsRequest(r) => request(&self.lock(), PeerRequest::Conversations(r)),

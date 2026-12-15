@@ -172,3 +172,222 @@ where
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
+
+// ---------------------------------------------------------------------------
+// A hand-driven peer: TLS and framing only, every frame chosen by the test.
+// Used for what a `Core` would never send (old-style requests, wrong reveals,
+// frames out of order, oversized length prefixes).
+// ---------------------------------------------------------------------------
+
+use std::net::{IpAddr, SocketAddr};
+
+use tether_core::framing::{envelope, read_frame, write_frame, SeqCounter};
+use tether_core::proto::v1::envelope::Msg;
+use tether_core::proto::v1::{self as pb};
+use tether_core::Identity;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::{TcpSocket, TcpStream};
+use tokio_rustls::client::TlsStream;
+
+/// What a raw read produced.
+#[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
+pub enum Got {
+    Frame(Msg),
+    Closed,
+    /// Nothing arrived within the time given.
+    Silence,
+}
+
+/// Open a TCP connection to `core`'s listener from `from` (a loopback
+/// address; every `127.x.y.z` is local on Linux).
+pub async fn tcp_from(core: &Core, from: &str) -> TcpStream {
+    let sock = TcpSocket::new_v4().unwrap();
+    let ip: IpAddr = from.parse().unwrap();
+    sock.bind(SocketAddr::new(ip, 0)).unwrap();
+    let to: SocketAddr = format!("127.0.0.1:{}", core.listen_port()).parse().unwrap();
+    sock.connect(to).await.expect("tcp connect")
+}
+
+/// True if the other side closed `stream` within `within` (EOF or reset).
+pub async fn is_closed_within(stream: &mut TcpStream, within: Duration) -> bool {
+    let mut b = [0u8; 1];
+    match tokio::time::timeout(within, stream.read(&mut b)).await {
+        Ok(Ok(0)) | Ok(Err(_)) => true,
+        Ok(Ok(_)) => false,
+        Err(_) => false,
+    }
+}
+
+pub struct RawPeer {
+    pub identity: Identity,
+    pub stream: TlsStream<TcpStream>,
+    seq: SeqCounter,
+    /// The core's `Hello`, once exchanged.
+    pub peer_hello: Option<pb::Hello>,
+}
+
+impl RawPeer {
+    /// TCP + TLS only, as `identity`, from the loopback address `from`.
+    pub async fn tls(core: &Core, from: &str, identity: Identity) -> Self {
+        tether_core::tls::ensure_provider();
+        let tcp = tcp_from(core, from).await;
+        let cfg = tether_core::tls::build(&identity).unwrap();
+        let name =
+            rustls::pki_types::ServerName::IpAddress("127.0.0.1".parse::<IpAddr>().unwrap().into());
+        let stream = tokio_rustls::TlsConnector::from(cfg.client)
+            .connect(name, tcp)
+            .await
+            .expect("tls handshake");
+        Self {
+            identity,
+            stream,
+            seq: SeqCounter::new(),
+            peer_hello: None,
+        }
+    }
+
+    /// Connect and exchange `Hello` announcing `capabilities`.
+    pub async fn connect_as(
+        core: &Core,
+        from: &str,
+        identity: Identity,
+        capabilities: &[&str],
+    ) -> Self {
+        let mut p = Self::tls(core, from, identity).await;
+        let hello = pb::Hello {
+            device_id: p.identity.device_id().to_string(),
+            name: format!("raw-{}", &p.identity.device_id()[..6]),
+            kind: DeviceKind::Phone.to_proto(),
+            protocol_version: tether_core::proto::PROTOCOL_VERSION,
+            capabilities: capabilities.iter().map(|c| c.to_string()).collect(),
+            app_version: "test".into(),
+        };
+        p.send(Msg::Hello(hello)).await;
+        match p.recv().await {
+            Got::Frame(Msg::Hello(h)) => p.peer_hello = Some(h),
+            other => panic!("expected Hello, got {other:?}"),
+        }
+        p
+    }
+
+    /// Connect with a fresh identity that announces `pair.commit`.
+    pub async fn connect(core: &Core, from: &str) -> Self {
+        Self::connect_as(core, from, Identity::generate().unwrap(), &["pair.commit"]).await
+    }
+
+    pub fn id(&self) -> &str {
+        self.identity.device_id()
+    }
+
+    pub async fn send(&mut self, msg: Msg) {
+        let env = envelope(self.seq.advance(), msg);
+        write_frame(&mut self.stream, &env)
+            .await
+            .expect("send frame");
+    }
+
+    /// Write bytes as they are (e.g. a bare length prefix).
+    pub async fn send_bytes(&mut self, bytes: &[u8]) {
+        self.stream.write_all(bytes).await.expect("write");
+        self.stream.flush().await.expect("flush");
+    }
+
+    /// Next frame that is not a `Ping`, waiting up to `within`.
+    pub async fn recv_within(&mut self, within: Duration) -> Got {
+        let deadline = tokio::time::Instant::now() + within;
+        loop {
+            match tokio::time::timeout_at(deadline, read_frame(&mut self.stream)).await {
+                Err(_) => return Got::Silence,
+                Ok(Err(_)) => return Got::Closed,
+                Ok(Ok(env)) => match env.msg {
+                    Some(Msg::Ping(_)) | None => continue,
+                    Some(m) => return Got::Frame(m),
+                },
+            }
+        }
+    }
+
+    /// Next frame that is not a `Ping` (up to 10 s).
+    pub async fn recv(&mut self) -> Got {
+        self.recv_within(Duration::from_secs(10)).await
+    }
+
+    /// The reason of the `PairReject` that must come next.
+    pub async fn expect_reject(&mut self) -> String {
+        match self.recv().await {
+            Got::Frame(Msg::PairReject(r)) => r.reason,
+            other => panic!("expected PairReject, got {other:?}"),
+        }
+    }
+
+    /// The nonce of the `PairResponse` that must come next.
+    pub async fn expect_response(&mut self) -> Vec<u8> {
+        match self.recv().await {
+            Got::Frame(Msg::PairResponse(r)) => {
+                assert_eq!(r.nonce.len(), 32);
+                assert!(!r.qr_accepted);
+                r.nonce
+            }
+            other => panic!("expected PairResponse, got {other:?}"),
+        }
+    }
+
+    /// Assert that the core closes this connection (frames before the close
+    /// are skipped).
+    pub async fn expect_closed(&mut self) {
+        loop {
+            match self.recv().await {
+                Got::Closed => return,
+                Got::Frame(_) => continue,
+                Got::Silence => panic!("connection was not closed"),
+            }
+        }
+    }
+
+    /// Assert that the session is alive: a `Ping` is answered with a `Pong`
+    /// and nothing else is queued before it.
+    pub async fn expect_alive_and_quiet(&mut self) {
+        self.send(Msg::Ping(pb::Ping { ts_ms: 4242 })).await;
+        match self.recv().await {
+            Got::Frame(Msg::Pong(p)) => assert_eq!(p.ts_ms, 4242),
+            other => panic!("expected only a Pong, got {other:?}"),
+        }
+    }
+
+    /// Send a code-pairing request committing to `nonce` under our own id.
+    pub async fn send_commitment(&mut self, nonce: &[u8; 32]) {
+        let commitment = tether_core::pairing::commitment(self.id(), nonce).to_vec();
+        self.send(Msg::PairRequest(pb::PairRequest {
+            nonce: Vec::new(),
+            qr_proof: Vec::new(),
+            commitment,
+        }))
+        .await;
+    }
+
+    pub async fn send_reveal(&mut self, nonce: &[u8]) {
+        self.send(Msg::PairReveal(pb::PairReveal {
+            nonce: nonce.to_vec(),
+        }))
+        .await;
+    }
+}
+
+/// Assert that no event matching `pred` arrives within `dur`.
+pub async fn assert_no_event<F>(
+    rx: &mut broadcast::Receiver<Event>,
+    what: &str,
+    dur: Duration,
+    mut pred: F,
+) where
+    F: FnMut(&Event) -> bool,
+{
+    let deadline = tokio::time::Instant::now() + dur;
+    while let Ok(ev) = tokio::time::timeout_at(deadline, rx.recv()).await {
+        match ev {
+            Ok(ev) => assert!(!pred(&ev), "unexpected {what}: {ev:?}"),
+            Err(e) => panic!("event bus: {e}"),
+        }
+    }
+}

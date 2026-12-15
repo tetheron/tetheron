@@ -30,6 +30,7 @@ use crate::core::Inner;
 use crate::device::Event;
 use crate::error::{Error, Result};
 use crate::framing::{envelope, write_frame};
+use crate::pairing::short_id;
 use crate::session::InboundStream;
 
 /// Streams running at once per peer and direction; senders queue beyond that.
@@ -270,7 +271,7 @@ impl Inner {
         if inbound.open.ref_id.is_empty() {
             warn!(
                 "stream from {} without ref_id; closing",
-                &inbound.peer_id[..8]
+                short_id(&inbound.peer_id)
             );
             return;
         }
@@ -285,7 +286,7 @@ impl Inner {
             key.ref_id,
             key.index,
             inbound.open.size,
-            &key.peer[..8],
+            short_id(&key.peer),
             inbound.remote
         );
         let open = inbound.open.clone();
@@ -321,7 +322,7 @@ impl Inner {
                     "no control frame for stream {}#{} from {} within {:?}; closing",
                     key.ref_id,
                     key.index,
-                    &key.peer[..8],
+                    short_id(&key.peer),
                     UNKNOWN_STREAM_HOLD
                 );
             }
@@ -360,7 +361,7 @@ impl Inner {
                     "queueing inbound stream {}#{} from {} ({} running)",
                     key.ref_id,
                     key.index,
-                    &key.peer[..8],
+                    short_id(&key.peer),
                     running
                 );
                 st.in_queue
@@ -418,7 +419,7 @@ impl Inner {
                 "rejecting stream {}#{} from {}: {} bytes announced, control frame said {}",
                 key.ref_id,
                 key.index,
-                &key.peer[..8],
+                short_id(&key.peer),
                 open.size,
                 exp.expected_size
             );
@@ -455,7 +456,7 @@ impl Inner {
                     "received stream {}#{} from {}: {} bytes -> {}",
                     key.ref_id,
                     key.index,
-                    &key.peer[..8],
+                    short_id(&key.peer),
                     total,
                     path.display()
                 );
@@ -482,7 +483,7 @@ impl Inner {
                     "stream {}#{} from {} failed: {e}",
                     key.ref_id,
                     key.index,
-                    &key.peer[..8]
+                    short_id(&key.peer)
                 );
                 self.emit(finish(None, Some(e.to_string())));
             }
@@ -507,7 +508,9 @@ impl Inner {
             let mut received = 0u64;
             let mut last_report = Instant::now();
             while received < total {
-                let want = ((total - received) as usize).min(CHUNK);
+                // Compare as u64 first: the size is the peer's, and a cast to a
+                // 32-bit usize before `min` could truncate it to 0.
+                let want = (total - received).min(CHUNK as u64) as usize;
                 let n = stream.read(&mut buf[..want]).await?;
                 if n == 0 {
                     return Err(Error::Protocol(format!(
@@ -701,7 +704,7 @@ impl Inner {
                     stream = Some(s);
                     break;
                 }
-                Err(e) => debug!("stream dial {addr} for {}: {e}", &key.peer[..8]),
+                Err(e) => debug!("stream dial {addr} for {}: {e}", short_id(&key.peer)),
             }
         }
         let Some(mut stream) = stream else {
@@ -736,7 +739,9 @@ impl Inner {
             let mut sent = 0u64;
             let mut last_report = Instant::now();
             while sent < size {
-                let want = ((size - sent) as usize).min(CHUNK);
+                // Compare as u64 first: the size is the peer's, and a cast to a
+                // 32-bit usize before `min` could truncate it to 0.
+                let want = (size - sent).min(CHUNK as u64) as usize;
                 let n = reader.read(&mut buf[..want]).await?;
                 if n == 0 {
                     return Err(Error::Protocol(format!(
@@ -781,7 +786,7 @@ impl Inner {
                     "sent stream {}#{} to {}: {} bytes",
                     key.ref_id,
                     key.index,
-                    &key.peer[..8],
+                    short_id(&key.peer),
                     size
                 );
                 self.emit(Event::StreamProgress {
@@ -799,7 +804,7 @@ impl Inner {
                     "outgoing stream {}#{} to {} failed: {e}",
                     key.ref_id,
                     key.index,
-                    &key.peer[..8]
+                    short_id(&key.peer)
                 );
                 drop(stream);
                 self.emit(finish(Some(e.to_string())));
@@ -841,7 +846,7 @@ impl Inner {
                         a.direction,
                         k.ref_id,
                         k.index,
-                        &k.peer[..8]
+                        short_id(&k.peer)
                     );
                     a.cancel.cancel();
                 }
@@ -873,7 +878,7 @@ impl Inner {
     pub(crate) fn on_transfer_cancel(self: &Arc<Self>, peer: &str, tc: pb::TransferCancel) {
         info!(
             "{} cancelled transfer {}#{}: {}",
-            &peer[..8],
+            short_id(peer),
             tc.ref_id,
             if tc.index == WHOLE_TRANSFER {
                 "*".to_string()
