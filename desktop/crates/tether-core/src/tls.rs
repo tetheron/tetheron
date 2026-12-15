@@ -29,7 +29,7 @@ pub struct TlsConfigs {
 
 /// Build TLS 1.3-only configurations with ALPN `tether/1` and mutual auth.
 pub fn build(identity: &Identity) -> Result<TlsConfigs> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = Arc::new(ring_provider());
     let verifier = Arc::new(TofuVerifier {
         algs: provider.signature_verification_algorithms,
     });
@@ -176,10 +176,22 @@ impl ClientCertVerifier for TofuVerifier {
     }
 }
 
+/// The *ring* provider.
+///
+/// rustls 0.23.48 marks it deprecated because it has no post-quantum key
+/// exchange. Tetheron keeps it for now: the other provider (aws-lc-rs) adds
+/// a C library to the build and to every package, and the phone's TLS stack
+/// (Conscrypt) decides what is negotiated anyway. Changing the provider is a
+/// decision of its own, not part of a dependency update.
+fn ring_provider() -> CryptoProvider {
+    #[allow(deprecated)]
+    rustls::crypto::ring::default_provider()
+}
+
 /// Make sure a process-wide provider is installed (harmless if already done).
 pub fn ensure_provider() {
     if CryptoProvider::get_default().is_none() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = ring_provider().install_default();
     }
 }
 

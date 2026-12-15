@@ -1045,7 +1045,10 @@ async fn config(daemon: &DaemonProxy<'_>, key: &str, value: Option<&str>) -> any
 
 /// Render `text` as a QR code for the terminal.
 fn terminal_qr(text: &str, invert: bool) -> anyhow::Result<String> {
-    let code = qrcode::QrCode::new(text.as_bytes()).context("encoding QR")?;
+    // `map_err` and not `context`: the error type of qrcode 0.15 is not a
+    // `std::error::Error` with the features this crate enables.
+    let code =
+        qrcode::QrCode::new(text.as_bytes()).map_err(|e| anyhow::anyhow!("encoding QR: {e:?}"))?;
     use qrcode::render::unicode::Dense1x2;
     let (dark, light) = if invert {
         (Dense1x2::Dark, Dense1x2::Light)
