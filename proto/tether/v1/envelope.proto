@@ -35,6 +35,7 @@ message Envelope {
     PairConfirm pair_confirm = 22;
     PairReject pair_reject = 23;
     Unpair unpair = 24;
+    PairReveal pair_reveal = 25;
 
     DeviceInfo device_info = 30;
     Battery battery = 31;

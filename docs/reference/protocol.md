@@ -17,14 +17,15 @@ that lacks a capability never receives the corresponding frames.
   1. Peer presents exactly one certificate. Compute `fp`.
   2. If any trusted device record has `id == fp` → session is **paired** with that device.
   3. Else accept the connection as **unpaired** (TOFU). Unpaired sessions may only
-     exchange `Hello`, `Ping`/`Pong`, `PairRequest`, `PairResponse`, `PairConfirm`,
-     `PairReject`, `Unpair`. Anything else is ignored and answered with one `Unpair`
+     exchange `Hello`, `Ping`/`Pong`, `PairRequest`, `PairResponse`, `PairReveal`,
+     `PairConfirm`, `PairReject`, `Unpair`. Anything else is ignored and answered with one `Unpair`
      (see "Stale trust" below).
   4. The `Hello.device_id` MUST equal `fp`; otherwise close.
 - If two connections to the same peer exist, the one dialled by the device with
   the lexicographically **smaller** device id is kept; the other is closed quietly
   after its `Hello` is seen.
-- Framing: `u32` big-endian length (≤ 4 MiB) + protobuf `tether.v1.Envelope`.
+- Framing: `u32` big-endian length (≤ 4 MiB; ≤ 64 KiB while the peer is not
+  trusted, see "Limits before pairing") + protobuf `tether.v1.Envelope`.
   `seq` starts at 1 and increases by 1 per sent frame; receivers only log gaps.
 - Keepalive: send `Ping` every 15 s when idle; drop the connection if nothing
   (any frame) is received for 45 s. Reconnect with exponential backoff 1 s → 60 s.
@@ -44,26 +45,114 @@ that lacks a capability never receives the corresponding frames.
   phone: while the app is in the foreground or for 60 s after wake). Receivers
   treat beacons as hints and dial the sender's TCP port.
 - Manual: user enters `host[:port]`; QR carries addresses (below).
+- Names from beacons, mDNS and `Hello` are cut to 64 characters with control
+  characters removed. At most 64 records are kept for devices that are neither
+  paired nor connected; the least recently seen go first.
 
 ## Pairing
 
 Pairing runs on an unpaired session. The initiator is whichever side the user
-tapped first; both flows are symmetric after the first message.
+tapped first. There are two ways: a six-digit code compared on both screens,
+and a QR code shown by the desktop ("QR fast path" below).
 
-1. Initiator sends `PairRequest{nonce = 32 random bytes, qr_proof?}`.
-2. Responder replies at once with `PairResponse{nonce = 32 random bytes, qr_accepted}`.
-3. Both compute the **SAS**:
+Code pairing commits the initiator to its nonce before the responder's nonce
+is known, and reveals it afterwards (ADR-0020). Neither side can then choose
+its nonce after seeing the other's, so someone in the middle gets one guess at
+the code, not a search.
+
+1. Initiator draws `nonce_i` (32 random bytes) and sends
+   `PairRequest{commitment}` with
+   ```
+   commitment = SHA-256( "tether-pair-commit-v1" || initiator device_id (64 ASCII hex) || nonce_i )
+   ```
+   `PairRequest.nonce` stays empty.
+2. Responder draws `nonce_r` and replies at once with `PairResponse{nonce = nonce_r}`.
+   It shows nothing yet. It waits 10 s for `PairReveal`; after that it sends
+   `PairReject{reason = "timeout"}`, which counts as a timed-out request for
+   the waiting time in "Limits before pairing".
+3. Initiator sends `PairReveal{nonce = nonce_i}`, computes the SAS and shows it.
+4. Responder recomputes the commitment from `PairReveal.nonce`. If it differs
+   from the one in `PairRequest`, it sends `PairReject{reason = "mismatch"}`
+   and closes the connection. Otherwise it computes the SAS and shows it.
+5. The **SAS**:
    ```
    (fp_lo, nonce_lo), (fp_hi, nonce_hi) = sort the two (device_id, nonce) pairs by device_id (ASCII)
-   digest = SHA-256( "tether-sas-v1" || fp_lo || fp_hi || nonce_lo || nonce_hi )
+   digest = SHA-256( "tether-sas-v2" || fp_lo || fp_hi || nonce_lo || nonce_hi )
    sas    = (first 4 bytes of digest as u32 big-endian) mod 1_000_000, zero-padded to 6 digits
    ```
    where `fp_*` are the 64-char ASCII hex strings and `nonce_*` the raw 32 bytes.
-4. Each side shows `sas` and the peer name; the user confirms on **both** devices.
+6. Each side shows `sas` and the peer name; the user confirms on **both** devices.
    On confirm a side sends `PairConfirm`; on reject or 60 s timeout, `PairReject{reason}`.
-5. The devices are paired when a side has both sent and received `PairConfirm`.
+   The 60 s run from `PairRequest`.
+7. The devices are paired when a side has both sent and received `PairConfirm`.
    It then persists `{device_id, name, kind, certificate DER}` as trusted.
-6. `Unpair` from either side removes the record; the receiver removes its record too.
+8. `Unpair` from either side removes the record; the receiver removes its record too.
+
+Rules that keep the order:
+
+- The responder ignores `PairConfirm` before a valid `PairReveal`; the
+  initiator ignores it before `PairResponse`.
+- A second `PairReveal`, or one without a pending `PairRequest`, is ignored.
+- A repeated `PairRequest` on a session whose pairing is in progress is ignored.
+- `PairResponse.qr_accepted` is ignored unless the initiator sent a `qr_proof`.
+  An initiator that sent one and receives `qr_accepted = false` fails with
+  `mismatch`; it does not fall back to a code.
+- If both sides send `PairRequest` at the same time, the request of the device
+  with the smaller device id stands and the other device acts as responder.
+  The device that gives way treats the other's request as one its own user
+  started (no limits).
+- A `PairRequest` with neither a `commitment` of 32 bytes nor a valid
+  `qr_proof` is answered with `PairReject{reason = "upgrade"}`. This is what a
+  peer from before ADR-0020 gets; its user is told to update or to use the QR
+  code.
+- A device lists the capability `pair.commit` in `Hello`. Before it starts code
+  pairing with a peer that does not list it, it fails locally with the reason
+  `upgrade` and sends nothing. Removing the capability in transit can only
+  make pairing fail.
+
+`PairReject.reason` is one of `user`, `timeout`, `mismatch`, `busy`,
+`upgrade`, `rate` (see "Limits before pairing").
+
+### Limits before pairing
+
+Anyone on the network can reach the listener, so a peer that is not trusted
+gets little. Both the desktop and the phone apply these limits to connections
+they accept:
+
+| Limit | Value |
+|---|---|
+| Connections still in the TLS handshake or waiting for the first frame | 32 in total, 4 per remote address; more are closed at once. A connection with a trusted certificate stops counting when the TLS handshake is done |
+| Time for the TLS handshake, and for the first frame | 10 s each |
+| Frame size on a connection whose certificate is not trusted, whoever dialled | 64 KiB (4 MiB once paired); checked before the body is read |
+| Memory set aside for a frame before its bytes arrive, on any connection | 64 KiB; the buffer grows as data comes in |
+| Unpaired sessions (after `Hello`) | 8 in total, 2 per remote address |
+| Pairing requests from one remote address | 5 per minute |
+| Code-pairing prompts on screen | one at a time, counted from `PairRequest`; others get `PairReject{busy}`. QR requests show no prompt and are never `busy` |
+
+When the 8 unpaired sessions are in use, or the 2 of one remote address, a
+new one replaces the oldest (of that address, for the per-address limit) that
+has no pairing in progress; if every candidate is pairing, the new connection
+is closed. Sessions a device dialled itself are not counted and not replaced.
+A device closes a session it dialled if the peer that answers is neither
+trusted nor the device it meant to reach, so a false discovery record cannot
+make it collect sessions.
+
+After the user rejects a pairing request, or lets it time out, further
+requests from that remote address and from that device id are answered with
+`PairReject{reason = "rate"}` without a prompt: for 30 s after the first, then
+twice as long after each one in a row, up to 10 minutes. A failed QR proof and
+a commitment mismatch count the same way. A completed pairing, or an hour
+without a request, clears the count. Requests refused with `rate` do not
+lengthen the waiting time and do not count as rejected; neither does a
+request answered with `upgrade`. A code request that the device answered and
+that then ends without a completed pairing, because the requester rejects or
+disconnects, counts as rejected: otherwise a stranger could raise a prompt,
+drop it and repeat. A request that carries a valid QR proof is not limited. A request is checked
+in this order: waiting time and rate, then `busy`, then `upgrade`. Requests
+the user of this device starts are not limited.
+
+A connection from a trusted device is identified by its certificate during the
+TLS handshake and does not count towards the limits for unpaired sessions.
 
 ### Stale trust
 
@@ -77,6 +166,9 @@ Trust can become asymmetric (one side unpaired while the other was offline). Rul
   on the next session with that peer.
 - A device whose session dies right after `Hello` MUST apply reconnect backoff
   (1 s → 60 s); discovery hints do not bypass that backoff.
+- A device that holds a trusted record for the peer sends `DeviceInfo` right
+  after `Hello` on every session (the desktop with only `os_version` set), so
+  that trust held by one side only is found on the next connection.
 
 ### QR fast path
 
@@ -88,6 +180,11 @@ and immediately `PairConfirm`; the phone, having scanned the QR, auto-sends
 `PairConfirm` when `qr_accepted` is true. No SAS prompt is shown on either side.
 Invalid proof → `PairReject{reason = "mismatch"}`.
 
+The QR path has no commitment and no `PairReveal`: the secret reaches the
+phone through the camera, not the network, and the phone checks that the
+desktop's certificate matches the `id` in the code. Its frames are unchanged
+from before ADR-0020, so a QR code pairs old and new versions with each other.
+
 ### Test vectors
 
 ```
@@ -95,14 +192,20 @@ fp1    = 5b7ad2d123b4cbc97dddc13b75f67df2f68a9150930c9476d059ea53e9b0c915
 fp2    = ad75ecdda3a53bf1323b6f6ab6c3ba3c74acf0effb7fc6402e521ab36868a837
 nonce1 = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f   (belongs to fp1)
 nonce2 = 202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f   (belongs to fp2)
-SAS    = 754516
+SAS    = 574987
 
 fp_a   = 00 * 32 (hex "000…0"), fp_b = ff * 32 (hex "fff…f"), both nonces = 32 zero bytes
-SAS    = 246492
+SAS    = 477672
+
+commitment of initiator fp1 with nonce1 = 66a4afea77ccb7ea321fc850087c37d356be3802a57f8c885fbdceb0cdb5670d
+commitment of initiator fp2 with nonce2 = 8ed40feca49d245f35fdc2266e6cb4c50ce0fa6a9da4da6f1462148b4224fb65
 
 qr_secret (16 bytes) = 000102030405060708090a0b0c0d0e0f
 qr_proof for requester fp2 = 9c62474aca6bd1420e62c94879ee5cb6a2c8fd7ac73d6c451d0c30f5b7596565
 ```
+
+Before ADR-0020 the SAS used the label `tether-sas-v1` (vectors `754516` and
+`246492`). No current version computes it.
 
 ## Session flow after pairing
 
@@ -129,6 +232,7 @@ A feature is active only when both sides list the required capability.
 
 | Capability | Since | Frames it enables |
 |---|---|---|
+| `pair.commit` | 0.6 | code pairing with `PairRequest.commitment` and `PairReveal` (ADR-0020) |
 | `battery` | M1 | `Battery` |
 | `deviceinfo` | M1 | `DeviceInfo` |
 | `notifications` | M1 | `NotificationPosted/Removed`, `NotificationActionRequest`, `NotificationDismiss` |
@@ -373,7 +477,15 @@ Android implementation (deviations from the table above, M3):
   `dial_disabled`, `permission_denied`, `unknown_call`, `no_call`,
   `not_ringing`, `invalid_number`, `route_unsupported`, `route_unavailable`,
   `route_timeout`, `route_failed: …`, `mute_failed`, `end_call_failed`,
-  `silence_unsupported`, `unsupported_action`, `error: …`.
+  `silence_unsupported`, `unsupported_action`, `unknown_sim`, `choose_sim`,
+  `error: …`.
+- `sub_id` in DIAL is a telephony subscription id as in `SimInfo.sub_id`;
+  negative means the phone's default SIM for calls (0 is a real id). An id
+  with no call-capable SIM gives `unknown_sim`. With a negative `sub_id`,
+  several SIMs and no default (the phone is set to ask every time), the phone
+  answers `choose_sim` without dialling, because its own chooser would open
+  where nobody at the PC sees it. The desktop then asks the user and sends
+  DIAL again with a `sub_id`.
 - `ACTION_REQUEST_DISCOVERABLE` for `BtRequest{PAIR}` additionally needs
   `BLUETOOTH_ADVERTISE`; without it the guidance opens Bluetooth settings
   (One UI is discoverable while that screen is open).
