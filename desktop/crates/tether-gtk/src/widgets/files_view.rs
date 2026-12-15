@@ -179,6 +179,26 @@ impl FilesView {
                     v.refresh();
                 }
             }));
+        // Capabilities and the paired state arrive after `connected`.
+        let weak = self.downgrade();
+        imp.handlers
+            .borrow_mut()
+            .push(device.connect_paired_notify(move |_| {
+                if let Some(v) = weak.upgrade() {
+                    v.refresh();
+                }
+            }));
+        let weak = self.downgrade();
+        imp.handlers.borrow_mut().push(device.connect_local(
+            "capabilities-changed",
+            false,
+            move |_| {
+                if let Some(v) = weak.upgrade() {
+                    v.refresh();
+                }
+                None
+            },
+        ));
         self.refresh();
     }
 

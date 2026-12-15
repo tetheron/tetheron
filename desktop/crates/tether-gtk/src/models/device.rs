@@ -227,6 +227,9 @@ mod imp {
                     Signal::builder("webcam-changed").build(),
                     // The app list or an icon changed; re-query.
                     Signal::builder("apps-changed").build(),
+                    // The peer's capability list changed (it arrives after
+                    // `connected`, with the paired session's `Hello`).
+                    Signal::builder("capabilities-changed").build(),
                 ]
             })
         }
@@ -299,6 +302,9 @@ impl DeviceObject {
                     self.$notify();
                 }
             };
+        }
+        if old.capabilities != new.capabilities {
+            self.emit_by_name::<()>("capabilities-changed", &[]);
         }
         changed!(id, notify_id);
         changed!(name, notify_name);
