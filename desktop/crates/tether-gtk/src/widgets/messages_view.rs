@@ -12,6 +12,7 @@ use tracing::debug;
 
 use crate::application::TetherApplication;
 use crate::backend::Conversation;
+use crate::i18n::gettext;
 use crate::models::{ConversationObject, DeviceObject};
 use crate::widgets::{ConversationView, ThreadRow};
 
@@ -96,10 +97,11 @@ impl MessagesView {
         toolbar.set_margin_bottom(6);
         imp.search.set_hexpand(true);
         imp.search
-            .set_placeholder_text(Some("Search conversations and messages"));
+            .set_placeholder_text(Some(&gettext("Search conversations and messages")));
         toolbar.append(&imp.search);
         imp.new_button.set_icon_name("list-add-symbolic");
-        imp.new_button.set_tooltip_text(Some("New message"));
+        imp.new_button
+            .set_tooltip_text(Some(&gettext("New message")));
         imp.new_button.add_css_class("flat");
         toolbar.append(&imp.new_button);
 
@@ -109,13 +111,16 @@ impl MessagesView {
             .set_selection_mode(gtk::SelectionMode::Single);
         let no_threads = adw::StatusPage::builder()
             .icon_name("chat-message-new-symbolic")
-            .title("No conversations")
-            .description("Messages from the phone appear here once they are synced.")
+            .title(gettext("No conversations"))
+            .description(gettext(
+                "Messages from the phone appear here once they are synced.",
+            ))
             .build();
         no_threads.add_css_class("compact");
         imp.thread_list.set_placeholder(Some(&no_threads));
 
-        imp.results_header.set_text("Messages");
+        // Translators: heading above the messages that match the search.
+        imp.results_header.set_text(&gettext("Messages"));
         imp.results_header.add_css_class("heading");
         imp.results_header.set_xalign(0.0);
         imp.results_header.set_margin_start(14);
@@ -153,7 +158,7 @@ impl MessagesView {
         imp.list_stack.add_named(&scroller, Some("list"));
         imp.list_stack.set_vexpand(true);
 
-        let footnote = gtk::Label::new(Some("Read status is not synced to the phone"));
+        let footnote = gtk::Label::new(Some(&gettext("Read status is not synced to the phone")));
         footnote.add_css_class("caption");
         footnote.add_css_class("dim-label");
         footnote.set_margin_top(6);
@@ -166,18 +171,18 @@ impl MessagesView {
         sidebar_box.append(&imp.list_stack);
         sidebar_box.append(&footnote);
         let sidebar_page = adw::NavigationPage::builder()
-            .title("Conversations")
+            .title(gettext("Conversations"))
             .child(&sidebar_box)
             .build();
 
         // --- Content -----------------------------------------------------------
         let placeholder = adw::StatusPage::builder()
             .icon_name("chat-message-new-symbolic")
-            .title("Select a conversation")
-            .description("Pick a thread on the left or start a new message.")
+            .title(gettext("Select a conversation"))
+            .description(gettext("Pick a thread on the left or start a new message."))
             .build();
         let new_btn = gtk::Button::builder()
-            .label("New message")
+            .label(gettext("New message"))
             .halign(gtk::Align::Center)
             .build();
         new_btn.add_css_class("pill");
@@ -196,7 +201,7 @@ impl MessagesView {
         imp.content_stack
             .add_named(&placeholder_view, Some("placeholder"));
         let content_page = adw::NavigationPage::builder()
-            .title("Conversation")
+            .title(gettext("Conversation"))
             .child(&imp.content_stack)
             .build();
 
@@ -379,7 +384,7 @@ impl MessagesView {
                             .append(&ThreadRow::new(&ConversationObject::new(synthetic)));
                     }
                     if imp.results_list.row_at_index(0).is_none() {
-                        let none = gtk::Label::new(Some("No matching messages"));
+                        let none = gtk::Label::new(Some(&gettext("No matching messages")));
                         none.add_css_class("dim-label");
                         none.set_margin_top(8);
                         none.set_margin_bottom(8);

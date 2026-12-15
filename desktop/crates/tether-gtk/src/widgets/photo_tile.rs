@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! One cell of the Photos grid: square thumbnail, video duration badge,
-//! selection check mark.
+//! selection check mark (a ring while the pointer is over the tile or the
+//! grid is in selection mode; a click on it selects the tile).
 
 use std::cell::{Cell, RefCell};
 
@@ -216,6 +217,19 @@ impl PhotoTile {
         if let Some(b) = self.imp().selection_binding.take() {
             b.unbind();
         }
+    }
+
+    /// Whether a point of the tile (in its own coordinates) is on the check
+    /// mark, with a margin that makes it easy to hit.
+    pub fn check_hit(&self, x: f64, y: f64) -> bool {
+        const MARGIN: f32 = 8.0;
+        self.imp().check.compute_bounds(self).is_some_and(|b| {
+            let (x, y) = (x as f32, y as f32);
+            x >= b.x() - MARGIN
+                && x <= b.x() + b.width() + MARGIN
+                && y >= b.y() - MARGIN
+                && y <= b.y() + b.height() + MARGIN
+        })
     }
 
     /// The thumbnail as a drag icon.

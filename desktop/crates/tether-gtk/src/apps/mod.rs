@@ -7,6 +7,8 @@
 
 pub mod pin;
 
+use crate::i18n::{gettext, gettext_f};
+
 /// `--app <device id or prefix> <package>` taken out of the command line.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AppLaunch {
@@ -20,17 +22,27 @@ pub fn take_app_launch(args: &mut Vec<String>) -> Result<Option<AppLaunch>, Stri
     let Some(pos) = args.iter().position(|a| a == "--app") else {
         return Ok(None);
     };
-    let usage = "usage: tether --app <device id> <package>";
+    // Translators: printed in the terminal; "tether --app" is the command
+    // and stays as it is, the words in <…> name its two values.
+    let usage = gettext("usage: tether --app <device id> <package>");
     let value = |i: usize| -> Option<String> {
         args.get(i)
             .filter(|v| !v.is_empty() && !v.starts_with('-'))
             .cloned()
     };
     let (Some(device), Some(package)) = (value(pos + 1), value(pos + 2)) else {
-        return Err(usage.to_owned());
+        return Err(usage);
     };
     if !crate::backend::apps::valid_package(&package) {
-        return Err(format!("“{package}” is not an app's package name\n{usage}"));
+        // Translators: printed in the terminal; {package} is what the user
+        // typed where the package name of a phone app belongs.
+        let mut message = gettext_f(
+            "“{package}” is not an app's package name",
+            &[("package", &package)],
+        );
+        message.push('\n');
+        message.push_str(&usage);
+        return Err(message);
     }
     args.drain(pos..pos + 3);
     Ok(Some(AppLaunch { device, package }))

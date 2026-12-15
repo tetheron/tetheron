@@ -3,7 +3,7 @@
 //! removable file chips, SIM selector (when the phone has several SIMs) and a
 //! Send button. Enter and Ctrl+Enter send, Shift+Enter inserts a newline.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::sync::OnceLock;
 
 use adw::prelude::*;
@@ -13,8 +13,13 @@ use gtk::glib::subclass::Signal;
 use gtk::{gdk, gio};
 use tracing::warn;
 
+use crate::backend::calls::{sim_choice_label, DEFAULT_SIM};
 use crate::backend::SimInfo;
+use crate::i18n::gettext;
 use crate::util;
+
+/// Called with the `sub_id` the user picked.
+type SimChosen = Box<dyn Fn(i32)>;
 
 mod imp {
     use super::*;
@@ -29,6 +34,11 @@ mod imp {
         pub send: gtk::Button,
         pub attachments: RefCell<Vec<String>>,
         pub sims: RefCell<Vec<SimInfo>>,
+        /// Set while the code moves the SIM selector.
+        pub sim_updating: Cell<bool>,
+        /// The user picked a SIM for the open thread; defaults no longer move it.
+        pub sim_chosen: Cell<bool>,
+        pub sim_chosen_cb: RefCell<Option<SimChosen>>,
     }
 
     #[glib::object_subclass]
@@ -114,7 +124,7 @@ impl Composer {
         imp.attach.add_css_class("circular");
         imp.attach.set_valign(gtk::Align::End);
         imp.attach
-            .set_tooltip_text(Some("Attach files (sent as MMS)"));
+            .set_tooltip_text(Some(&gettext("Attach files (sent as MMS)")));
         let c = self.clone();
         imp.attach.connect_clicked(move |_| c.pick_attachments());
         row.append(&imp.attach);
@@ -123,7 +133,7 @@ impl Composer {
         imp.emoji.add_css_class("flat");
         imp.emoji.add_css_class("circular");
         imp.emoji.set_valign(gtk::Align::End);
-        imp.emoji.set_tooltip_text(Some("Insert emoji"));
+        imp.emoji.set_tooltip_text(Some(&gettext("Insert emoji")));
         let chooser = gtk::EmojiChooser::new();
         let text = imp.text.clone();
         chooser.connect_emoji_picked(move |_, emoji| {
@@ -174,14 +184,32 @@ impl Composer {
 
         imp.sim.set_valign(gtk::Align::End);
         imp.sim.set_visible(false);
-        imp.sim.set_tooltip_text(Some("SIM used for sending"));
+        imp.sim
+            .set_tooltip_text(Some(&gettext("The SIM that sends the message")));
+        // Translators: accessible name of the list of SIM cards beside the
+        // message field ("send with this SIM").
+        imp.sim
+            .update_property(&[gtk::accessible::Property::Label(&gettext("Send with"))]);
+        let c = self.clone();
+        imp.sim.connect_selected_notify(move |_| {
+            let imp = c.imp();
+            if imp.sim_updating.get() || !imp.sim.is_visible() {
+                return;
+            }
+            imp.sim_chosen.set(true);
+            let sub_id = c.selected_sub_id();
+            if let Some(f) = imp.sim_chosen_cb.borrow().as_ref() {
+                f(sub_id);
+            }
+        });
         row.append(&imp.sim);
 
         imp.send.set_icon_name("document-send-symbolic");
         imp.send.add_css_class("suggested-action");
         imp.send.add_css_class("circular");
         imp.send.set_valign(gtk::Align::End);
-        imp.send.set_tooltip_text(Some("Send (Enter)"));
+        // Translators: tooltip of the send button; Enter is the key that also sends.
+        imp.send.set_tooltip_text(Some(&gettext("Send (Enter)")));
         imp.send.set_sensitive(false);
         let c = self.clone();
         imp.send.connect_clicked(move |_| c.submit());
@@ -234,43 +262,77 @@ impl Composer {
         self.emit_by_name::<()>("send", &[&body, &strv, &sub_id]);
     }
 
-    /// `sub_id` of the selected SIM, `-1` when the phone has none/one.
+    /// `sub_id` of the selected SIM; `DEFAULT_SIM` when the user and the
+    /// thread's history chose none (the phone then uses its default).
     pub fn selected_sub_id(&self) -> i32 {
         let imp = self.imp();
         let sims = imp.sims.borrow();
         if sims.len() < 2 || !imp.sim.is_visible() {
-            return sims.first().map(|s| s.sub_id).unwrap_or(-1);
+            return DEFAULT_SIM;
         }
-        sims.get(imp.sim.selected() as usize)
-            .map(|s| s.sub_id)
-            .unwrap_or(-1)
+        // Entry 0 is "Phone's default".
+        (imp.sim.selected() as usize)
+            .checked_sub(1)
+            .and_then(|i| sims.get(i))
+            .map_or(DEFAULT_SIM, |s| s.sub_id)
     }
 
-    /// Show the SIM selector when there is a choice.
+    fn select_sub_id(&self, sub_id: i32) {
+        let imp = self.imp();
+        let index = imp
+            .sims
+            .borrow()
+            .iter()
+            .position(|s| s.sub_id == sub_id)
+            .map_or(0, |i| i + 1);
+        imp.sim_updating.set(true);
+        imp.sim.set_selected(index as u32);
+        imp.sim_updating.set(false);
+    }
+
+    /// Show the SIM selector when there is a choice. The selection stays on
+    /// the same SIM when the list changes.
     pub fn set_sims(&self, sims: &[SimInfo]) {
         let imp = self.imp();
         if *imp.sims.borrow() == sims {
             return;
         }
+        let keep = self.selected_sub_id();
         *imp.sims.borrow_mut() = sims.to_vec();
         let show = sims.len() > 1;
+        imp.sim_updating.set(true);
         imp.sim.set_visible(show);
         if show {
-            let labels: Vec<String> = sims
-                .iter()
-                .map(|s| {
-                    if s.carrier.is_empty() {
-                        format!("SIM {}", s.sub_id)
-                    } else {
-                        s.carrier.clone()
-                    }
-                })
-                .collect();
+            // Translators: entry of a SIM list: the phone picks the SIM it uses
+            // by default.
+            let mut labels = vec![gettext("Phone's default")];
+            labels.extend((0..sims.len()).map(|i| sim_choice_label(sims, i)));
             let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
             imp.sim.set_model(Some(&gtk::StringList::new(&refs)));
-            let default = sims.iter().position(|s| s.data_active).unwrap_or(0);
-            imp.sim.set_selected(default as u32);
         }
+        imp.sim_updating.set(false);
+        if show {
+            self.select_sub_id(keep);
+        }
+    }
+
+    /// Move the selector to `sub_id` (the thread's SIM, or the remembered
+    /// one) or, with `None`, to the phone's default, unless the user already
+    /// picked a SIM for this thread.
+    pub fn prefer_sim(&self, sub_id: Option<i32>) {
+        if !self.imp().sim_chosen.get() {
+            self.select_sub_id(sub_id.unwrap_or(DEFAULT_SIM));
+        }
+    }
+
+    /// A new thread is shown: its default SIM applies again.
+    pub fn reset_sim_choice(&self) {
+        self.imp().sim_chosen.set(false);
+    }
+
+    /// `f(sub_id)` runs when the user picks a SIM.
+    pub fn connect_sim_chosen<F: Fn(i32) + 'static>(&self, f: F) {
+        *self.imp().sim_chosen_cb.borrow_mut() = Some(Box::new(f));
     }
 
     /// Clear text and attachments after a successful send.
@@ -309,15 +371,15 @@ impl Composer {
 
     fn pick_attachments(&self) {
         let dialog = gtk::FileDialog::builder()
-            .title("Attach files")
+            .title(gettext("Attach files"))
             .modal(true)
             .build();
         let filter = gtk::FileFilter::new();
-        filter.set_name(Some("Images and videos"));
+        filter.set_name(Some(&gettext("Images and videos")));
         filter.add_mime_type("image/*");
         filter.add_mime_type("video/*");
         let all = gtk::FileFilter::new();
-        all.set_name(Some("All files"));
+        all.set_name(Some(&gettext("All files")));
         all.add_pattern("*");
         let filters = gio::ListStore::new::<gtk::FileFilter>();
         filters.append(&filter);
@@ -381,7 +443,7 @@ impl Composer {
             let remove = gtk::Button::from_icon_name("window-close-symbolic");
             remove.add_css_class("flat");
             remove.add_css_class("circular");
-            remove.set_tooltip_text(Some("Remove attachment"));
+            remove.set_tooltip_text(Some(&gettext("Remove attachment")));
             let c = self.clone();
             let p = path.clone();
             remove.connect_clicked(move |_| {

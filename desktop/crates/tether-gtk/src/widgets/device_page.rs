@@ -12,6 +12,7 @@ use adw::subclass::prelude::*;
 use gtk::{gdk, glib};
 
 use crate::application::TetherApplication;
+use crate::i18n::gettext;
 use crate::models::DeviceObject;
 use crate::widgets::{AppsView, CallsView, FilesView, MessagesView, OverviewPage, PhotosView};
 
@@ -253,29 +254,37 @@ impl DevicePage {
         let p = imp.stack.add_titled_with_icon(
             &overview,
             Some("overview"),
-            "Overview",
+            &gettext("Overview"),
             "phone-symbolic",
         );
         p.set_use_underline(false);
         let p = imp.stack.add_titled_with_icon(
             &messages,
             Some("messages"),
-            "Messages",
+            &gettext("Messages"),
             "chat-message-new-symbolic",
         );
         p.set_use_underline(false);
-        imp.stack
-            .add_titled_with_icon(&calls, Some("calls"), "Calls", "call-start-symbolic");
-        imp.stack
-            .add_titled_with_icon(&apps, Some("apps"), "Apps", "view-app-grid-symbolic");
+        imp.stack.add_titled_with_icon(
+            &calls,
+            Some("calls"),
+            &gettext("Calls"),
+            "call-start-symbolic",
+        );
+        imp.stack.add_titled_with_icon(
+            &apps,
+            Some("apps"),
+            &gettext("Apps"),
+            "view-app-grid-symbolic",
+        );
         imp.stack.add_titled_with_icon(
             &photos,
             Some("photos"),
-            "Photos",
+            &gettext("Photos"),
             "image-x-generic-symbolic",
         );
         imp.stack
-            .add_titled_with_icon(&files, Some("files"), "Files", "folder-symbolic");
+            .add_titled_with_icon(&files, Some("files"), &gettext("Files"), "folder-symbolic");
 
         imp.overview.set(overview).expect("fresh page");
         imp.messages.set(messages).expect("fresh page");
@@ -382,12 +391,15 @@ impl DevicePage {
         match summary {
             Some(text) => {
                 imp.call_banner.set_title(&glib::markup_escape_text(&text));
-                imp.call_banner
-                    .set_button_label(Some(if crate::backend::calls::in_call(&calls) {
-                        "Return to Call"
+                imp.call_banner.set_button_label(Some(
+                    &if crate::backend::calls::in_call(&calls) {
+                        gettext("Return to Call")
                     } else {
-                        "Show"
-                    }));
+                        // Translators: button on the banner about a ringing
+                        // call; it shows the incoming-call window again.
+                        gettext("Show")
+                    },
+                ));
                 imp.call_banner.set_revealed(true);
             }
             None => imp.call_banner.set_revealed(false),

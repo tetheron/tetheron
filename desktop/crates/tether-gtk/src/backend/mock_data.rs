@@ -428,6 +428,8 @@ pub fn threads(
             message_count: thread_msgs.len() as u32,
             archived: false,
             photo_path,
+            // A reply uses the SIM of the thread's newest message.
+            reply_sim: Some(newest.sub_id).filter(|id| *id >= 0),
         });
         messages.extend(thread_msgs);
     }

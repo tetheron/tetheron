@@ -19,6 +19,7 @@ use tracing::warn;
 use crate::application::TetherApplication;
 use crate::backend::apps::{app_window_block, can_start_app, launcher_order, AppWindowBlock};
 use crate::backend::AppInfo;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 
 /// Edge length of a tile's icon in logical pixels.
@@ -128,7 +129,7 @@ impl AppsView {
         let imp = self.imp();
         let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
 
-        imp.banner.set_button_label(Some("Set up"));
+        imp.banner.set_button_label(Some(&gettext("Set up")));
         let view = self.clone();
         imp.banner.connect_button_clicked(move |_| {
             TetherApplication::default().show_enhanced_setup(&view.device());
@@ -141,7 +142,8 @@ impl AppsView {
         toolbar.set_margin_top(6);
         toolbar.set_margin_bottom(6);
         imp.search.set_hexpand(true);
-        imp.search.set_placeholder_text(Some("Search apps"));
+        imp.search
+            .set_placeholder_text(Some(&gettext("Search apps")));
         let view = self.clone();
         imp.search.connect_search_changed(move |_| view.rebuild());
         // Enter opens the first match.
@@ -153,9 +155,10 @@ impl AppsView {
             }
         });
         toolbar.append(&imp.search);
-        imp.system.set_label("System apps");
-        imp.system
-            .set_tooltip_text(Some("Also show the apps that came with the phone"));
+        imp.system.set_label(&gettext("System apps"));
+        imp.system.set_tooltip_text(Some(&gettext(
+            "Also show the apps that came with the phone",
+        )));
         let view = self.clone();
         imp.system.connect_toggled(move |b| {
             let on = b.is_active();
@@ -199,8 +202,9 @@ impl AppsView {
         imp.stack.add_named(&imp.empty, Some("empty"));
 
         imp.error.set_icon_name(Some("dialog-warning-symbolic"));
-        imp.error.set_title("The app list could not be loaded");
-        let retry = gtk::Button::with_label("Try again");
+        imp.error
+            .set_title(&gettext("The app list could not be loaded"));
+        let retry = gtk::Button::with_label(&gettext("Try again"));
         retry.add_css_class("pill");
         retry.set_halign(gtk::Align::Center);
         let view = self.clone();
@@ -270,9 +274,12 @@ impl AppsView {
         match app_window_block(&d) {
             Ok(()) => imp.banner.set_revealed(false),
             Err(block) => {
-                imp.banner.set_title(block.text());
-                imp.banner
-                    .set_button_label((block == AppWindowBlock::NeedsSetUp).then_some("Set up"));
+                imp.banner.set_title(&block.text());
+                imp.banner.set_button_label(
+                    (block == AppWindowBlock::NeedsSetUp)
+                        .then(|| gettext("Set up"))
+                        .as_deref(),
+                );
                 imp.banner.set_revealed(true);
             }
         }
@@ -395,21 +402,24 @@ impl AppsView {
         let query = imp.search.text();
         let query = query.trim();
         if imp.apps.borrow().is_empty() {
-            imp.empty.set_title("No apps");
-            imp.empty.set_description(Some(
+            imp.empty.set_title(&gettext("No apps"));
+            imp.empty.set_description(Some(&gettext(
                 "The phone has not sent its list of apps yet. It arrives when the phone is \
                  connected.",
-            ));
+            )));
         } else if query.is_empty() {
-            imp.empty.set_title("Only system apps");
+            imp.empty.set_title(&gettext("Only system apps"));
             imp.empty
-                .set_description(Some("Turn on “System apps” to see them."));
+                .set_description(Some(&gettext("Turn on “System apps” to see them.")));
         } else {
-            imp.empty.set_title("No apps found");
+            imp.empty.set_title(&gettext("No apps found"));
+            // Translators: {query} is what the user typed in the search field.
+            let text = gettext_f(
+                "Nothing on the phone matches “{query}”.",
+                &[("query", &query)],
+            );
             imp.empty
-                .set_description(Some(&glib::markup_escape_text(&format!(
-                    "Nothing on the phone matches “{query}”."
-                ))));
+                .set_description(Some(&glib::markup_escape_text(&text)));
         }
         imp.stack.set_visible_child_name("empty");
     }
@@ -427,7 +437,9 @@ impl AppsView {
             pin.add_css_class("app-pin");
             pin.set_halign(gtk::Align::End);
             pin.set_valign(gtk::Align::Start);
-            pin.set_tooltip_text(Some("In this computer's app menu"));
+            // Translators: tooltip of the pin mark on a phone app that the user
+            // pinned to the app menu of the computer.
+            pin.set_tooltip_text(Some(&gettext("In this computer's app menu")));
             overlay.add_overlay(&pin);
         }
         let label = gtk::Label::new(Some(info.title()));
@@ -503,14 +515,14 @@ impl AppsView {
         };
         let menu = gio::Menu::new();
         let section = gio::Menu::new();
-        section.append_item(&item("Open in a window", "apps.open"));
-        section.append_item(&item("Open on the phone screen", "apps.start"));
+        section.append_item(&item(&gettext("Open in a window"), "apps.open"));
+        section.append_item(&item(&gettext("Open on the phone screen"), "apps.start"));
         menu.append_section(None, &section);
         let section = gio::Menu::new();
         if pinned {
-            section.append_item(&item("Unpin", "apps.unpin"));
+            section.append_item(&item(&gettext("Unpin"), "apps.unpin"));
         } else {
-            section.append_item(&item("Pin to desktop", "apps.pin"));
+            section.append_item(&item(&gettext("Pin to desktop"), "apps.pin"));
         }
         menu.append_section(None, &section);
         let popover = gtk::PopoverMenu::from_model(Some(&menu));

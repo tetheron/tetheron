@@ -13,6 +13,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::backend::apps::valid_package;
+use crate::i18n::{gettext, gettext_f};
 
 /// Everything that goes into a launcher entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,7 +59,7 @@ pub fn package_from_file_name(file_name: &str, device_id: &str) -> Option<String
 }
 
 /// Escape a string value of a desktop entry (`Name`, `Comment`, …).
-fn escape_value(value: &str) -> String {
+pub(crate) fn escape_value(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for c in value.chars() {
         match c {
@@ -136,14 +137,16 @@ pub fn desktop_entry(spec: &PinSpec) -> Option<String> {
     out.push_str("Type=Application\n");
     out.push_str("Version=1.5\n");
     out.push_str(&format!("Name={name}\n"));
-    out.push_str(&format!(
-        "Comment=On {}\n",
-        if phone.is_empty() {
-            "your phone"
-        } else {
-            &phone
-        }
-    ));
+    let comment = if phone.is_empty() {
+        // Translators: description of a phone app in the computer's app
+        // menu, when the phone has no name.
+        gettext("On your phone")
+    } else {
+        // Translators: description of a phone app in the computer's app
+        // menu; {phone} is the name of the phone the app is on.
+        gettext_f("On {phone}", &[("phone", &spec.phone_name.trim())])
+    };
+    out.push_str(&format!("Comment={}\n", escape_value(&comment)));
     out.push_str(&format!("Exec={}\n", exec_line(spec)));
     if let Some(icon) = spec.icon.as_deref().filter(|i| !i.is_empty()) {
         out.push_str(&format!("Icon={}\n", escape_value(icon)));
@@ -160,15 +163,48 @@ pub fn desktop_entry(spec: &PinSpec) -> Option<String> {
     Some(out)
 }
 
-/// How to start this app again: the installed `tether`, or the running
-/// development binary (with `--mock` when it runs against the mock).
-pub fn exec_command(current_exe: Option<&Path>, mock: bool) -> Vec<String> {
-    let mut exec = match current_exe {
-        Some(p) if p != Path::new("/usr/bin/tether") && p.is_absolute() => {
-            vec![p.to_string_lossy().into_owned()]
+/// Environment variable with the program that starts this app again. The
+/// AppImage's `AppRun` sets it to a stable launcher: the running binary is
+/// under a mount point that is gone after exit.
+pub const APP_ENV: &str = "TETHER_APP";
+
+/// The program for `Exec` lines written by this app (launcher entries of
+/// pinned apps, the autostart entry): `launcher` (the value of
+/// [`APP_ENV`]) when it is set and not empty; else plain `tether` for an
+/// installed build (`/usr`, `/app`); else the running development binary.
+pub fn launcher_program(launcher: Option<&str>, current_exe: Option<&Path>) -> String {
+    if let Some(launcher) = launcher.filter(|l| !l.is_empty()) {
+        return launcher.to_owned();
+    }
+    match current_exe {
+        Some(p) if p.is_absolute() && !p.starts_with("/usr") && !p.starts_with("/app") => {
+            p.to_string_lossy().into_owned()
         }
-        _ => vec!["tether".to_owned()],
-    };
+        _ => "tether".to_owned(),
+    }
+}
+
+/// [`launcher_program`] for this process.
+pub fn this_launcher_program() -> String {
+    launcher_program(
+        std::env::var(APP_ENV).ok().as_deref(),
+        std::env::current_exe().ok().as_deref(),
+    )
+}
+
+/// An `Exec` value: `program` and `args`, each quoted where needed, with
+/// the escaping every string value of a desktop entry gets.
+pub fn exec_value(program: &str, args: &[&str]) -> String {
+    let mut parts = vec![quote_exec_arg(program)];
+    parts.extend(args.iter().map(|a| quote_exec_arg(a)));
+    // Quoting comes first, then the string-value escaping.
+    parts.join(" ").replace('\\', "\\\\")
+}
+
+/// How to start this app again (with `--mock` when it runs against the
+/// mock): see [`launcher_program`].
+pub fn exec_command(program: String, mock: bool) -> Vec<String> {
+    let mut exec = vec![program];
     if mock {
         exec.push("--mock".into());
     }
@@ -198,7 +234,8 @@ pub fn icon_path(data: &Path, device_id: &str, package: &str) -> Option<PathBuf>
 /// Write the launcher entry (and copy `icon_source` next to the icon theme).
 /// `spec.icon` is filled in here.
 pub fn pin(data: &Path, mut spec: PinSpec, icon_source: Option<&Path>) -> io::Result<PathBuf> {
-    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, "not a valid app");
+    // Translators: an error, shown after "Could not update the app menu: ".
+    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, gettext("not a valid app"));
     let file = desktop_file_name(&spec.device_id, &spec.package).ok_or_else(invalid)?;
     spec.icon = None;
     if let (Some(src), Some(dest)) = (
@@ -370,15 +407,58 @@ X-Tether-Package=org.mozilla.firefox
 
     #[test]
     fn exec_command_choice() {
-        assert_eq!(exec_command(None, false), ["tether"]);
+        let program = |exe: Option<&str>| launcher_program(None, exe.map(Path::new));
+        assert_eq!(exec_command(program(None), false), ["tether"]);
         assert_eq!(
-            exec_command(Some(Path::new("/usr/bin/tether")), false),
+            exec_command(program(Some("/usr/bin/tether")), false),
             ["tether"]
         );
+        assert_eq!(program(Some("/app/bin/tether")), "tether");
         assert_eq!(
-            exec_command(Some(Path::new("/src/target/debug/tether")), true),
+            exec_command(program(Some("/src/target/debug/tether")), true),
             ["/src/target/debug/tether", "--mock"]
         );
+    }
+
+    #[test]
+    fn launcher_from_the_environment_replaces_the_running_binary() {
+        // Inside an AppImage the binary is under a mount that goes away.
+        let exe = Path::new("/tmp/.mount_TetherAbCdEf/usr/bin/tether");
+        assert_eq!(
+            launcher_program(Some("/home/u/Apps/Tetheron.AppImage"), Some(exe)),
+            "/home/u/Apps/Tetheron.AppImage"
+        );
+        // Unset or empty: as before.
+        assert_eq!(launcher_program(None, Some(exe)), exe.to_str().unwrap());
+        assert_eq!(launcher_program(Some(""), Some(exe)), exe.to_str().unwrap());
+        assert_eq!(launcher_program(Some(""), None), "tether");
+    }
+
+    #[test]
+    fn exec_value_quotes_the_launcher_path() {
+        assert_eq!(
+            exec_value("tether", &["--background"]),
+            "tether --background"
+        );
+        assert_eq!(
+            exec_value("/home/u/My Apps/Tetheron 100%.AppImage", &["--background"]),
+            "\"/home/u/My Apps/Tetheron 100%%.AppImage\" --background"
+        );
+        // A backslash is quoted for Exec and then escaped as a string value.
+        assert_eq!(exec_value("/a\\b c", &[]), "\"/a\\\\\\\\b c\"");
+        // The same path in a pinned app's entry.
+        let spec = PinSpec {
+            label: "Maps".into(),
+            phone_name: "Phone".into(),
+            device_id: "ab".repeat(32),
+            package: "com.example.maps".into(),
+            exec: exec_command(
+                launcher_program(Some("/home/u/My Apps/Tetheron.AppImage"), None),
+                false,
+            ),
+            icon: None,
+        };
+        assert!(exec_line(&spec).starts_with("\"/home/u/My Apps/Tetheron.AppImage\" --app "));
     }
 
     #[test]

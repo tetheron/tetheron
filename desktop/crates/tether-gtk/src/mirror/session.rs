@@ -16,6 +16,7 @@ use tether_proto::v1::{InputEvent, MirrorMeta};
 use tracing::debug;
 
 use super::framing::{encode_input, read_records, MirrorRecord, ReadEnd, VideoPacket};
+use crate::i18n::{gettext, gettext_f};
 
 /// Receives the records of a connection on the reader thread.
 pub trait RecordHandler: Send + 'static {
@@ -29,9 +30,17 @@ pub trait RecordHandler: Send + 'static {
 /// Human text for why a connection ended.
 pub fn end_text(end: &ReadEnd) -> String {
     match end {
-        ReadEnd::Eof | ReadEnd::Stopped => "The connection to the phone was closed.".to_owned(),
-        ReadEnd::Io(kind) => format!("The connection to the phone was lost ({kind})."),
-        ReadEnd::Framing(e) => format!("The phone sent data Tether does not understand ({e})."),
+        ReadEnd::Eof | ReadEnd::Stopped => gettext("The connection to the phone was closed."),
+        // Translators: {error} is a technical reason in English.
+        ReadEnd::Io(kind) => gettext_f(
+            "The connection to the phone was lost ({error}).",
+            &[("error", &kind)],
+        ),
+        // Translators: {error} is a technical reason in English.
+        ReadEnd::Framing(e) => gettext_f(
+            "The phone sent data Tether does not understand ({error}).",
+            &[("error", &e)],
+        ),
     }
 }
 

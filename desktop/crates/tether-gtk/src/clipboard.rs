@@ -22,6 +22,7 @@ use gtk::{gdk, gio, glib};
 use tracing::{debug, info, warn};
 
 use crate::application::TetherApplication;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 
 /// Longest text we forward automatically (the daemon may cap further).
@@ -45,11 +46,11 @@ impl ClipboardSync {
     }
 
     /// Tooltip text explaining the platform limitation.
-    pub fn send_tooltip() -> &'static str {
+    pub fn send_tooltip() -> String {
         if Self::is_wayland() {
-            "Send the desktop clipboard to the phone. On Wayland the clipboard can only be read while Tether is focused, so automatic sync works when this window is active; use this button otherwise."
+            gettext("Send the desktop clipboard to the phone. On Wayland the clipboard can only be read while Tether is focused, so automatic sync works when this window is active; use this button otherwise.")
         } else {
-            "Send the desktop clipboard to the phone now (automatic sync is controlled in Preferences)"
+            gettext("Send the desktop clipboard to the phone now (automatic sync is controlled in Preferences)")
         }
     }
 
@@ -140,17 +141,24 @@ impl ClipboardSync {
         let dev = dev.clone();
         glib::spawn_future_local(async move {
             let Some(text) = read_clipboard_text().await else {
-                app.toast("The clipboard has no text to send");
+                app.toast(&gettext("The clipboard has no text to send"));
                 return;
             };
             if text.trim().is_empty() {
-                app.toast("The clipboard has no text to send");
+                app.toast(&gettext("The clipboard has no text to send"));
                 return;
             }
             *app.clipboard().last_sent.borrow_mut() = Some(text.clone());
             match app.backend().send_clipboard(&dev.id(), &text).await {
-                Ok(()) => app.toast(&format!("Clipboard sent to {}", dev.name())),
-                Err(e) => app.toast(&format!("Could not send clipboard: {e}")),
+                // Translators: {device} is the name of a phone.
+                Ok(()) => app.toast(&gettext_f(
+                    "Clipboard sent to {device}",
+                    &[("device", &dev.name())],
+                )),
+                Err(e) => app.toast(&gettext_f(
+                    "Could not send clipboard: {error}",
+                    &[("error", &e)],
+                )),
             }
         });
     }
@@ -177,30 +185,44 @@ impl ClipboardSync {
         let preview = preview(text);
         if !needs_fallback {
             if window_visible {
-                app.toast(&format!("Copied from {}: {preview}", dev.name()));
+                // Translators: {device} is the name of a phone, {text} the
+                // start of the text that was copied from its clipboard.
+                app.toast(&gettext_f(
+                    "Copied from {device}: {text}",
+                    &[("device", &dev.name()), ("text", &preview)],
+                ));
             }
             return;
         }
         if window_visible {
             let toast = adw::Toast::builder()
-                .title(format!("Clipboard from {}: {preview}", dev.name()))
-                .button_label("Copy")
+                // Translators: {device} is the name of a phone, {text} the
+                // start of the text in its clipboard.
+                .title(gettext_f(
+                    "Clipboard from {device}: {text}",
+                    &[("device", &dev.name()), ("text", &preview)],
+                ))
+                .button_label(gettext("Copy"))
                 .timeout(8)
                 .build();
             let text = text.to_owned();
             let app2 = app.clone();
             toast.connect_button_clicked(move |_| {
                 if Self::set_text(&text) {
-                    app2.toast("Copied to the clipboard");
+                    app2.toast(&gettext("Copied to the clipboard"));
                 }
             });
             app.add_toast(toast);
         } else {
-            let n = gio::Notification::new(&format!("Clipboard from {}", dev.name()));
+            // Translators: title of a notification; {device} is the name of a phone.
+            let n = gio::Notification::new(&gettext_f(
+                "Clipboard from {device}",
+                &[("device", &dev.name())],
+            ));
             n.set_body(Some(&preview));
             n.set_icon(&gio::ThemedIcon::new("edit-copy-symbolic"));
             n.add_button_with_target_value(
-                "Copy",
+                &gettext("Copy"),
                 "app.copy-phone-clipboard",
                 Some(&dev.id().to_variant()),
             );
@@ -217,15 +239,15 @@ impl ClipboardSync {
     pub fn copy_last(&self, app: &TetherApplication, dev: &DeviceObject) {
         let text = dev.last_clipboard();
         if text.is_empty() {
-            app.toast("The phone has not shared any clipboard text yet");
+            app.toast(&gettext("The phone has not shared any clipboard text yet"));
             return;
         }
         *self.last_received.borrow_mut() = Some(text.clone());
         app.withdraw_notification(&format!("clipboard-{}", dev.id()));
         if Self::set_text(&text) {
-            app.toast("Copied to the clipboard");
+            app.toast(&gettext("Copied to the clipboard"));
         } else {
-            app.toast("Could not access the clipboard");
+            app.toast(&gettext("Could not access the clipboard"));
         }
     }
 

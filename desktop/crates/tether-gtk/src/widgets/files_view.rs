@@ -9,6 +9,7 @@ use gtk::glib;
 
 use crate::application::TetherApplication;
 use crate::dialogs::image_viewer;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::{DeviceObject, TransferObject};
 use crate::widgets::TransferRow;
 
@@ -79,12 +80,12 @@ impl FilesView {
         toolbar.set_margin_bottom(6);
         let send_content = adw::ButtonContent::builder()
             .icon_name("document-send-symbolic")
-            .label("Send files…")
+            .label(gettext("Send files…"))
             .build();
         imp.send_button.set_child(Some(&send_content));
         imp.send_button.add_css_class("suggested-action");
         imp.send_button
-            .set_tooltip_text(Some("Choose files to send to the phone"));
+            .set_tooltip_text(Some(&gettext("Choose files to send to the phone")));
         let view = self.clone();
         imp.send_button.connect_clicked(move |_| {
             TetherApplication::default().pick_and_send_files(&view.device());
@@ -96,7 +97,7 @@ impl FilesView {
         imp.folder_button.set_icon_name("folder-download-symbolic");
         imp.folder_button.add_css_class("flat");
         imp.folder_button
-            .set_tooltip_text(Some("Open the download folder"));
+            .set_tooltip_text(Some(&gettext("Open the download folder")));
         imp.folder_button.connect_clicked(|_| {
             if let Some(info) = TetherApplication::default().daemon_info() {
                 if !info.download_dir.is_empty() {
@@ -124,8 +125,8 @@ impl FilesView {
         imp.list.set_selection_mode(gtk::SelectionMode::None);
         let placeholder = adw::StatusPage::builder()
             .icon_name("folder-symbolic")
-            .title("No transfers yet")
-            .description("Drop files anywhere on this device's page, use “Send files…”, or share something to Tether from the phone.")
+            .title(gettext("No transfers yet"))
+            .description(gettext("Drop files anywhere on this device's page, use “Send files…”, or share something to Tether from the phone."))
             .build();
         placeholder.add_css_class("compact");
         imp.list.set_placeholder(Some(&placeholder));
@@ -176,14 +177,18 @@ impl FilesView {
             .filter(|d| !d.is_empty())
             .unwrap_or_else(|| "~/Downloads/Tether".to_owned());
         imp.hint.set_text(&if ok {
-            format!(
-                "Drop files anywhere on this page to send them to {}. Files from the phone are saved to {download_dir}.",
-                dev.name()
+            // Translators: {device} is the name of the phone, {folder} a
+            // folder on this computer.
+            gettext_f(
+                "Drop files anywhere on this page to send them to {device}. Files from the phone are saved to {folder}.",
+                &[("device", &dev.name()), ("folder", &download_dir)],
             )
         } else {
-            format!(
-                "Connect {} to send files. Received files are saved to {download_dir}.",
-                dev.name()
+            // Translators: {device} is the name of the phone, {folder} a
+            // folder on this computer.
+            gettext_f(
+                "Connect {device} to send files. Received files are saved to {folder}.",
+                &[("device", &dev.name()), ("folder", &download_dir)],
             )
         });
     }

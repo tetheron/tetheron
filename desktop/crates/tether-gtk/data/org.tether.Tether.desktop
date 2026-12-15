@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [Desktop Entry]
 Type=Application
+# Translators: the name of the app. Leave it as it is.
 Name=Tetheron
 GenericName=Phone companion
 Comment=Notifications, messages, calls, files and the screen of your Android phone on this desktop
 Exec=tether
 Icon=org.tether.Tether
 Terminal=false
-Categories=Utility;Network;GTK;GNOME;
+Categories=Network;GTK;GNOME;
+# Translators: search words for the app menu. Keep the semicolons, also the last one.
 Keywords=phone;android;notifications;messages;calls;sync;link;mirror;tether;
 StartupNotify=true
 DBusActivatable=false
@@ -16,7 +18,7 @@ Actions=pairing-qr;background;
 
 [Desktop Action pairing-qr]
 Name=Show pairing QR
-Exec=tether --gapplication-app-id org.tether.Tether
+Exec=tether --pairing-qr
 
 [Desktop Action background]
 Name=Start in background

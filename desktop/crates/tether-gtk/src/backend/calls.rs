@@ -8,6 +8,7 @@ use std::cmp::Ordering;
 use std::collections::HashMap;
 
 use super::DeviceSnapshot;
+use crate::i18n::{gettext, gettext_f, pgettext};
 
 /// `status` field of a call dict.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
@@ -49,13 +50,13 @@ impl CallStatus {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::Ringing => "Incoming call",
-            Self::Dialing => "Calling…",
-            Self::Active => "On call",
-            Self::Holding => "On hold",
-            Self::Ended => "Call ended",
+            Self::Ringing => gettext("Incoming call"),
+            Self::Dialing => gettext("Calling…"),
+            Self::Active => gettext("On call"),
+            Self::Holding => gettext("On hold"),
+            Self::Ended => gettext("Call ended"),
         }
     }
 
@@ -143,7 +144,7 @@ impl Call {
         } else if !self.number.trim().is_empty() {
             self.number.clone()
         } else {
-            "Unknown caller".to_owned()
+            gettext("Unknown caller")
         }
     }
 
@@ -225,11 +226,13 @@ impl AudioTarget {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::Pc => "PC",
-            Self::Phone => "Phone",
-            Self::Speaker => "Speaker",
+            // Translators: where the sound of a phone call plays: this
+            // computer, the phone's earpiece, or the phone's loudspeaker.
+            Self::Pc => pgettext("call audio", "PC"),
+            Self::Phone => pgettext("call audio", "Phone"),
+            Self::Speaker => pgettext("call audio", "Speaker"),
         }
     }
 
@@ -284,34 +287,34 @@ impl BtState {
     }
 
     /// Row title for the Bluetooth status row.
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Self::Unavailable => "Bluetooth not available",
-            Self::Off => "Bluetooth is off",
-            Self::Unpaired => "Call audio not set up",
-            Self::Paired => "Call audio disconnected",
-            Self::Connected => "Call audio through this PC",
+            Self::Unavailable => gettext("Bluetooth not available"),
+            Self::Off => gettext("Bluetooth is off"),
+            Self::Unpaired => gettext("Call audio not set up"),
+            Self::Paired => gettext("Call audio disconnected"),
+            Self::Connected => gettext("Call audio through this PC"),
         }
     }
 
     /// Explanation for the Bluetooth status row.
-    pub fn description(self) -> &'static str {
+    pub fn description(self) -> String {
         match self {
-            Self::Unavailable => {
-                "No Bluetooth adapter found (or BlueZ is not running). Calls can still be controlled here; audio stays on the phone."
-            }
-            Self::Off => {
-                "Turn on Bluetooth on this PC to talk through it. Answering and dialing work without it."
-            }
-            Self::Unpaired => {
-                "Pair the phone over Bluetooth once to talk through this PC during calls."
-            }
-            Self::Paired => {
-                "Paired, but the hands-free link is down. Connect to take calls on this PC."
-            }
-            Self::Connected => {
-                "This PC is the phone's hands-free device; answered calls can play here."
-            }
+            Self::Unavailable => gettext(
+                "No Bluetooth adapter found (or BlueZ is not running). Calls can still be controlled here; audio stays on the phone.",
+            ),
+            Self::Off => gettext(
+                "Turn on Bluetooth on this PC to talk through it. Answering and dialing work without it.",
+            ),
+            Self::Unpaired => gettext(
+                "Pair the phone over Bluetooth once to talk through this PC during calls.",
+            ),
+            Self::Paired => gettext(
+                "Paired, but the hands-free link is down. Connect to take calls on this PC.",
+            ),
+            Self::Connected => gettext(
+                "This PC is the phone's hands-free device; answered calls can play here.",
+            ),
         }
     }
 
@@ -399,14 +402,15 @@ impl CallLogType {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::Incoming => "Incoming",
-            Self::Outgoing => "Outgoing",
-            Self::Missed => "Missed",
-            Self::Rejected => "Declined",
-            Self::Blocked => "Blocked",
-            Self::Voicemail => "Voicemail",
+            // Translators: the kind of one call in the call history.
+            Self::Incoming => pgettext("call log entry", "Incoming"),
+            Self::Outgoing => pgettext("call log entry", "Outgoing"),
+            Self::Missed => pgettext("call log entry", "Missed"),
+            Self::Rejected => pgettext("call log entry", "Declined"),
+            Self::Blocked => pgettext("call log entry", "Blocked"),
+            Self::Voicemail => pgettext("call log entry", "Voicemail"),
         }
     }
 
@@ -450,7 +454,7 @@ impl CallLogEntry {
         } else if !self.number.trim().is_empty() {
             self.number.clone()
         } else {
-            "Unknown number".to_owned()
+            gettext("Unknown number")
         }
     }
 }
@@ -509,9 +513,20 @@ pub fn format_call_duration(duration_s: u32) -> String {
     let (h, m, s) = (duration_s / 3600, duration_s / 60 % 60, duration_s % 60);
     match (h, m) {
         (0, 0) if s == 0 => String::new(),
-        (0, 0) => format!("{s} s"),
-        (0, _) => format!("{m} min {s:02} s"),
-        _ => format!("{h} h {m:02} min"),
+        // Translators: how long a call lasted, in seconds.
+        (0, 0) => gettext_f("{s} s", &[("s", &s)]),
+        (0, _) => {
+            let s = format!("{s:02}");
+            // Translators: how long a call lasted, in minutes and seconds
+            // ("3 min 05 s").
+            gettext_f("{m} min {s} s", &[("m", &m), ("s", &s)])
+        }
+        _ => {
+            let m = format!("{m:02}");
+            // Translators: how long a call lasted, in hours and minutes
+            // ("1 h 02 min").
+            gettext_f("{h} h {m} min", &[("h", &h), ("m", &m)])
+        }
     }
 }
 
@@ -597,31 +612,33 @@ impl BtPairingStage {
         }
     }
 
-    pub fn title(self) -> &'static str {
+    pub fn title(self) -> String {
         match self {
-            Self::Powering => "Turning on Bluetooth…",
-            Self::Discovering => "Looking for your phone…",
-            Self::Pairing => "Pairing…",
-            Self::Confirm => "Confirm the code",
-            Self::Connecting => "Connecting call audio…",
-            Self::Done => "Call audio is set up",
-            Self::Failed => "Pairing failed",
+            Self::Powering => gettext("Turning on Bluetooth…"),
+            Self::Discovering => gettext("Looking for your phone…"),
+            Self::Pairing => gettext("Pairing…"),
+            Self::Confirm => gettext("Confirm the code"),
+            Self::Connecting => gettext("Connecting call audio…"),
+            Self::Done => gettext("Call audio is set up"),
+            Self::Failed => gettext("Pairing failed"),
         }
     }
 
-    pub fn description(self) -> &'static str {
+    pub fn description(self) -> String {
         match self {
-            Self::Powering => "Powering on this PC's Bluetooth adapter.",
-            Self::Discovering => {
-                "Keep Bluetooth on and the phone unlocked; Tether is looking for it nearby."
+            Self::Powering => gettext("Powering on this PC's Bluetooth adapter."),
+            Self::Discovering => gettext(
+                "Keep Bluetooth on and the phone unlocked; Tether is looking for it nearby.",
+            ),
+            Self::Pairing => gettext("Asking the phone to pair. Watch for a prompt on the phone."),
+            Self::Confirm => gettext("Confirm the same code on your phone."),
+            Self::Connecting => {
+                gettext("Connecting the hands-free link so calls can play on this PC.")
             }
-            Self::Pairing => "Asking the phone to pair. Watch for a prompt on the phone.",
-            Self::Confirm => "Confirm the same code on your phone.",
-            Self::Connecting => "Connecting the hands-free link so calls can play on this PC.",
-            Self::Done => {
-                "Calls you answer on this PC will play through its speakers and microphone."
-            }
-            Self::Failed => "Make sure Bluetooth is on on both devices and try again.",
+            Self::Done => gettext(
+                "Calls you answer on this PC will play through its speakers and microphone.",
+            ),
+            Self::Failed => gettext("Make sure Bluetooth is on on both devices and try again."),
         }
     }
 
@@ -642,22 +659,164 @@ impl BtPairingStage {
     }
 }
 
-/// "SIM 1 · Telia" for a call's `sub_id`, only when the phone has several SIMs.
+/// A `sub_id` that means "no SIM chosen: the phone uses its default for
+/// calls or messages". Only negative ids mean that; `0` is a real SIM.
+pub const DEFAULT_SIM: i32 = -1;
+
+/// What the phone says about the SIM of a `Dial`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialSimError {
+    /// No SIM was given, the phone has several and no default for calls.
+    ChooseSim,
+    /// The SIM that was given is no longer in the phone.
+    UnknownSim,
+}
+
+/// Reads a `Dial` failure. The call itself fails with the D-Bus error
+/// `org.tether.Error.ChooseSim` or `org.tether.Error.UnknownSim` (the
+/// backend keeps the name as the error text); `CallCommandFailed.error` is
+/// exactly `choose_sim` or `unknown_sim`.
+pub fn dial_sim_error(error: &str) -> Option<DialSimError> {
+    let error = error.trim();
+    if error == "choose_sim" || error.contains(CHOOSE_SIM_ERROR_NAME) {
+        Some(DialSimError::ChooseSim)
+    } else if error == "unknown_sim" || error.contains(UNKNOWN_SIM_ERROR_NAME) {
+        Some(DialSimError::UnknownSim)
+    } else {
+        None
+    }
+}
+
+/// D-Bus error names of `Dial` (`docs/reference/dbus-api.md`).
+pub const CHOOSE_SIM_ERROR_NAME: &str = "org.tether.Error.ChooseSim";
+pub const UNKNOWN_SIM_ERROR_NAME: &str = "org.tether.Error.UnknownSim";
+
+/// The `sub_id` to send for a SIM picked earlier: itself while the phone has
+/// that SIM (or reports no SIMs at all), else the phone's default.
+pub fn usable_sub_id(sims: &[super::SimInfo], sub_id: i32) -> i32 {
+    if sub_id < 0 || (!sims.is_empty() && !sims.iter().any(|s| s.sub_id == sub_id)) {
+        DEFAULT_SIM
+    } else {
+        sub_id
+    }
+}
+
+/// The number printed on a SIM in the UI: its slot when the phone reports
+/// one, else its place in the list. Counted from 1.
+fn sim_number(sims: &[super::SimInfo], index: usize) -> usize {
+    sims[index].slot.map_or(index + 1, |s| s as usize + 1)
+}
+
+/// Short name of a SIM: the name the user gave it on the phone, else "SIM 1".
+pub fn sim_short_name(sims: &[super::SimInfo], index: usize) -> String {
+    let name = sims[index].display_name.trim();
+    if name.is_empty() {
+        let n = sim_number(sims, index);
+        // Translators: a SIM card without a name, by its number: "SIM 1".
+        gettext_f("SIM {n}", &[("n", &n)])
+    } else {
+        name.to_owned()
+    }
+}
+
+/// Entry of a SIM picker: "Work · Lebara", or "SIM 2 · Lebara" when the
+/// phone reports no name, or "SIM 2" when it reports no carrier either.
+pub fn sim_choice_label(sims: &[super::SimInfo], index: usize) -> String {
+    let short = sim_short_name(sims, index);
+    let carrier = sims[index].carrier.trim();
+    if carrier.is_empty() || carrier.eq_ignore_ascii_case(&short) {
+        short
+    } else {
+        format!("{short} · {carrier}")
+    }
+}
+
+/// "Work" or "SIM 1" for a call's or message's `sub_id`, only when the phone
+/// has several SIMs and still has that one.
+pub fn sim_short_label(sims: &[super::SimInfo], sub_id: i32) -> String {
+    if sims.len() < 2 {
+        return String::new();
+    }
+    sims.iter()
+        .position(|s| s.sub_id == sub_id)
+        .map(|i| sim_short_name(sims, i))
+        .unwrap_or_default()
+}
+
+/// "SIM 1 · Telia" (or "Work · Telia") for a call's `sub_id`, only when the
+/// phone has several SIMs.
 pub fn sim_label(sims: &[super::SimInfo], sub_id: i32) -> String {
     if sims.len() < 2 {
         return String::new();
     }
-    match sims.iter().position(|s| s.sub_id == sub_id) {
-        Some(i) => {
-            let carrier = &sims[i].carrier;
-            if carrier.is_empty() {
-                format!("SIM {}", i + 1)
-            } else {
-                format!("SIM {} · {carrier}", i + 1)
-            }
-        }
-        None => String::new(),
+    sims.iter()
+        .position(|s| s.sub_id == sub_id)
+        .map(|i| sim_choice_label(sims, i))
+        .unwrap_or_default()
+}
+
+/// Do two dial strings mean the same subscriber? Digits only; a national
+/// number matches its international form when at least seven digits agree.
+pub fn same_number(a: &str, b: &str) -> bool {
+    let digits = |s: &str| -> String { s.chars().filter(char::is_ascii_digit).collect() };
+    let (a, b) = (digits(a), digits(b));
+    if a.is_empty() || b.is_empty() {
+        return false;
     }
+    let (short, long) = if a.len() <= b.len() {
+        (&a, &b)
+    } else {
+        (&b, &a)
+    };
+    short == long || (short.len() >= 7 && long.ends_with(short.trim_start_matches('0')))
+}
+
+/// The SIM of the newest call-log entry with `number`, if the phone still
+/// has that SIM. `entries` may be in any order.
+pub fn sim_for_number(
+    entries: &[CallLogEntry],
+    number: &str,
+    sims: &[super::SimInfo],
+) -> Option<i32> {
+    entries
+        .iter()
+        .filter(|e| same_number(&e.number, number))
+        .filter(|e| sims.iter().any(|s| s.sub_id == e.sub_id))
+        .max_by_key(|e| e.date_ms)
+        .map(|e| e.sub_id)
+}
+
+/// The SIM of a thread's newest message, if the phone still has that SIM.
+pub fn sim_for_thread(messages: &[super::Message], sims: &[super::SimInfo]) -> Option<i32> {
+    messages
+        .iter()
+        .filter(|m| sims.iter().any(|s| s.sub_id == m.sub_id))
+        .max_by_key(|m| m.date_ms)
+        .map(|m| m.sub_id)
+}
+
+/// Which SIM a picker starts on: the first of `candidates`, in the caller's
+/// order of preference, that names a SIM the phone still has. `None` when
+/// there is none: the picker then shows the phone's default and
+/// `DEFAULT_SIM` is sent.
+pub fn preferred_sim(sims: &[super::SimInfo], candidates: &[Option<i32>]) -> Option<i32> {
+    candidates
+        .iter()
+        .flatten()
+        .copied()
+        .find(|id| sims.iter().any(|s| s.sub_id == *id))
+}
+
+/// Candidates for a reply in a thread, best first: the SIM the daemon says
+/// a reply uses (`Conversation.reply_sim`), the SIM of the newest loaded
+/// message, the SIM the user last picked for messages on this phone.
+pub fn reply_sim(
+    sims: &[super::SimInfo],
+    conversation: Option<i32>,
+    newest_message: Option<i32>,
+    remembered: Option<i32>,
+) -> Option<i32> {
+    preferred_sim(sims, &[conversation, newest_message, remembered])
 }
 
 /// Characters a dial string may contain.
@@ -831,5 +990,162 @@ mod tests {
         assert!(is_dialable("*#06#"));
         assert!(!is_dialable("hello"));
         assert!(!is_dialable("   "));
+    }
+
+    fn two_sims() -> Vec<SimInfo> {
+        vec![
+            SimInfo {
+                sub_id: 5,
+                carrier: "Telia".into(),
+                ..Default::default()
+            },
+            SimInfo {
+                sub_id: 9,
+                carrier: "Lebara".into(),
+                ..Default::default()
+            },
+        ]
+    }
+
+    #[test]
+    fn sim_names_prefer_what_the_phone_calls_them() {
+        let mut sims = two_sims();
+        assert_eq!(sim_choice_label(&sims, 1), "SIM 2 · Lebara");
+        assert_eq!(sim_short_label(&sims, 9), "SIM 2");
+        sims[1].display_name = "Work".into();
+        sims[1].slot = Some(0);
+        sims[0].slot = Some(1);
+        assert_eq!(sim_choice_label(&sims, 1), "Work · Lebara");
+        assert_eq!(sim_short_label(&sims, 9), "Work");
+        assert_eq!(sim_label(&sims, 9), "Work · Lebara");
+        // The slot, not the list position, numbers an unnamed SIM.
+        assert_eq!(sim_choice_label(&sims, 0), "SIM 2 · Telia");
+        // A name equal to the carrier is not repeated.
+        sims[0].display_name = "telia".into();
+        assert_eq!(sim_choice_label(&sims, 0), "telia");
+        // One SIM, or a SIM that left the phone: no label.
+        assert_eq!(sim_short_label(&sims[..1], 5), "");
+        assert_eq!(sim_short_label(&sims, 77), "");
+    }
+
+    #[test]
+    fn numbers_match_across_formats() {
+        assert!(same_number("+45 11 22 33 44", "4511223344"));
+        assert!(same_number("0151 2345678", "+49 151 2345678"));
+        assert!(!same_number("112", "+45 11 22 31 12"));
+        assert!(!same_number("", ""));
+        assert!(!same_number("11223344", "11223345"));
+    }
+
+    #[test]
+    fn sim_of_the_newest_log_entry_for_a_number() {
+        let sims = two_sims();
+        let log = |n: &str, date: u64, sub: i32| CallLogEntry {
+            number: n.into(),
+            date_ms: date,
+            sub_id: sub,
+            ..Default::default()
+        };
+        let entries = vec![
+            log("+45 11 22 33 44", 10, 5),
+            log("11 22 33 44", 30, 9),
+            log("+45 99 99 99 99", 40, 5),
+            // Newest, but that SIM is no longer in the phone.
+            log("+45 11 22 33 44", 50, 3),
+        ];
+        assert_eq!(sim_for_number(&entries, "+4511223344", &sims), Some(9));
+        assert_eq!(sim_for_number(&entries, "+45 99 99 99 99", &sims), Some(5));
+        assert_eq!(sim_for_number(&entries, "+45 12 12 12 12", &sims), None);
+        assert_eq!(sim_for_number(&entries, "", &sims), None);
+    }
+
+    #[test]
+    fn sim_of_the_newest_message_in_a_thread() {
+        let sims = two_sims();
+        let msg = |date: u64, sub: i32| crate::backend::Message {
+            date_ms: date,
+            sub_id: sub,
+            ..Default::default()
+        };
+        assert_eq!(
+            sim_for_thread(&[msg(1, 5), msg(3, 9), msg(2, 5)], &sims),
+            Some(9)
+        );
+        assert_eq!(sim_for_thread(&[msg(1, 5), msg(3, -1)], &sims), Some(5));
+        assert_eq!(sim_for_thread(&[], &sims), None);
+    }
+
+    #[test]
+    fn picker_order_is_peer_then_remembered_then_phone_default() {
+        let sims = two_sims();
+        assert_eq!(preferred_sim(&sims, &[Some(9), Some(5)]), Some(9));
+        assert_eq!(preferred_sim(&sims, &[None, Some(9)]), Some(9));
+        // A SIM that left the phone is skipped.
+        assert_eq!(preferred_sim(&sims, &[Some(3), Some(9)]), Some(9));
+        assert_eq!(preferred_sim(&sims, &[None, Some(3)]), None);
+        // Nothing known: no SIM is picked for the user.
+        assert_eq!(preferred_sim(&sims, &[None, None]), None);
+        assert_eq!(preferred_sim(&[], &[Some(9), None]), None);
+    }
+
+    #[test]
+    fn reply_sim_is_conversation_then_newest_message_then_remembered() {
+        let sims = two_sims();
+        assert_eq!(reply_sim(&sims, Some(9), Some(5), Some(5)), Some(9));
+        // The daemon reports the phone's default (no SIM): the messages decide.
+        assert_eq!(reply_sim(&sims, None, Some(5), Some(9)), Some(5));
+        // The conversation's SIM left the phone.
+        assert_eq!(reply_sim(&sims, Some(3), Some(5), Some(9)), Some(5));
+        assert_eq!(reply_sim(&sims, Some(3), None, Some(9)), Some(9));
+        assert_eq!(reply_sim(&sims, None, None, None), None);
+        // A negative id from any source never names a SIM.
+        assert_eq!(reply_sim(&sims, Some(-1), Some(-1), Some(-1)), None);
+    }
+
+    #[test]
+    fn zero_is_a_real_sim_and_only_negative_ids_mean_default() {
+        let mut sims = two_sims();
+        sims[0].sub_id = 0;
+        assert_eq!(preferred_sim(&sims, &[Some(0), Some(9)]), Some(0));
+        assert_eq!(sim_short_label(&sims, 0), "SIM 1");
+        assert_eq!(usable_sub_id(&sims, 0), 0);
+        assert_eq!(usable_sub_id(&sims, 9), 9);
+        assert_eq!(usable_sub_id(&sims, -1), DEFAULT_SIM);
+        assert_eq!(usable_sub_id(&sims, -7), DEFAULT_SIM);
+        // A SIM that left the phone: the phone decides.
+        assert_eq!(usable_sub_id(&sims, 4), DEFAULT_SIM);
+        // No SIM list (older phone app): the id is passed on.
+        assert_eq!(usable_sub_id(&[], 4), 4);
+        let msg = crate::backend::Message {
+            sub_id: 0,
+            date_ms: 1,
+            ..Default::default()
+        };
+        assert_eq!(sim_for_thread(&[msg], &sims), Some(0));
+    }
+
+    #[test]
+    fn dial_sim_errors_are_recognised_in_both_forms() {
+        // `CallCommandFailed.error`.
+        assert_eq!(dial_sim_error("choose_sim"), Some(DialSimError::ChooseSim));
+        assert_eq!(
+            dial_sim_error("unknown_sim"),
+            Some(DialSimError::UnknownSim)
+        );
+        // The D-Bus error of `Dial`, as the backend reports it.
+        assert_eq!(
+            dial_sim_error("org.tether.Error.ChooseSim"),
+            Some(DialSimError::ChooseSim)
+        );
+        assert_eq!(
+            dial_sim_error("org.tether.Error.UnknownSim"),
+            Some(DialSimError::UnknownSim)
+        );
+        assert_eq!(
+            dial_sim_error("The phone could not place the call (no service)"),
+            None
+        );
+        assert_eq!(dial_sim_error("org.tether.Error.Failed"), None);
+        assert_eq!(dial_sim_error(""), None);
     }
 }

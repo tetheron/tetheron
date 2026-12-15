@@ -29,6 +29,7 @@ use crate::backend::enhance::{
     enhanced_status, grant_text, merge_grants, missing_grants, normalize_pairing_code, AdbQrPayload,
 };
 use crate::backend::{AdbPairingStage, AdbState, EnhancedCaps, EnhancedState, GrantItem};
+use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::models::DeviceObject;
 use crate::widgets::QrPaintable;
 
@@ -212,7 +213,7 @@ fn pill(label: &str, suggested: bool) -> gtk::Button {
 impl EnhancedWizard {
     pub fn new(device: &DeviceObject, start: WizardStart) -> Self {
         let dialog: Self = glib::Object::builder()
-            .property("title", "Phone screen")
+            .property("title", gettext("Phone screen"))
             .property("content-width", 520)
             .property("content-height", 680)
             .build();
@@ -270,39 +271,49 @@ impl EnhancedWizard {
         icon.set_pixel_size(64);
         icon.add_css_class("enhanced-wizard-icon");
         col.append(&icon);
-        col.append(&heading("See and control your phone from here"));
-        col.append(&body(
+        col.append(&heading(&gettext("See and control your phone from here")));
+        col.append(&body(&gettext(
             "Tether can show your phone's screen in a window on this computer and let you use \
              it with the mouse and keyboard. It can also turn on the permissions the Tether app \
              needs, without tapping through Android's settings.",
-        ));
+        )));
 
         let grants = adw::PreferencesGroup::builder()
-            .title("What you are allowing")
+            .title(gettext("What you are allowing"))
             .build();
         grants.add(&info_row(
             "utilities-terminal-symbolic",
-            "A developer connection to the phone",
-            "This uses Android's debugging tool, adb. It gives this computer a command line \
+            &gettext("A developer connection to the phone"),
+            &gettext(
+                "This uses Android's debugging tool, adb. It gives this computer a command line \
              (a “shell”) on the phone. Tether uses it to start a small helper that captures \
              the screen and passes on your clicks and typing.",
+            ),
         ));
         grants.add(&info_row(
             "dialog-warning-symbolic",
-            "This is a lot of access",
-            "Through that connection a computer can see the screen, type, install apps and \
+            &gettext("This is a lot of access"),
+            &gettext(
+                "Through that connection a computer can see the screen, type, install apps and \
              change settings on the phone. Only set this up on a computer you trust and keep \
              to yourself.",
+            ),
         ));
         grants.add(&info_row(
             "edit-undo-symbolic",
-            "You can take it back",
-            "On the phone, open Settings → Developer options and turn off Wireless debugging \
+            &gettext("You can take it back"),
+            // Translators: the settings named here ("Developer options", "Wireless
+            // debugging", "USB debugging", menu paths, quoted items) are Android's;
+            // use Android's wording in your language.
+            &gettext(
+                "On the phone, open Settings → Developer options and turn off Wireless debugging \
              and USB debugging, or choose “Revoke USB debugging authorisations”.",
+            ),
         ));
         col.append(&grants);
 
-        imp.adb_banner.set_button_label(Some("Check again"));
+        imp.adb_banner
+            .set_button_label(Some(&gettext("Check again")));
         let weak = self.downgrade();
         imp.adb_banner.connect_button_clicked(move |_| {
             if let Some(d) = weak.upgrade() {
@@ -311,7 +322,7 @@ impl EnhancedWizard {
         });
         col.append(&imp.adb_banner);
 
-        imp.intro_continue.set_label("Continue");
+        imp.intro_continue.set_label(&gettext("Continue"));
         imp.intro_continue.add_css_class("pill");
         imp.intro_continue.add_css_class("suggested-action");
         imp.intro_continue.set_halign(gtk::Align::Center);
@@ -322,7 +333,7 @@ impl EnhancedWizard {
             }
         });
         col.append(&imp.intro_continue);
-        page("intro", "Phone screen", &col)
+        page("intro", &gettext("Phone screen"), &col)
     }
 
     /// Reflect `AdbState` on the intro page.
@@ -337,7 +348,12 @@ impl EnhancedWizard {
         if !ready {
             let mut text = info.adb_state.summary(&info.adb_version);
             if matches!(info.adb_state, AdbState::Missing | AdbState::TooOld) {
-                text.push_str(". Install the “adb” package, then check again.");
+                // Translators: {status} says what is wrong with the adb tool, for
+                // example "adb is not installed"; "adb" is a package name.
+                text = gettext_f(
+                    "{status}. Install the “adb” package, then check again.",
+                    &[("status", &text)],
+                );
             }
             imp.adb_banner.set_title(&text);
         }
@@ -364,49 +380,81 @@ impl EnhancedWizard {
 
     fn build_phone(&self) -> adw::NavigationPage {
         let col = column();
-        col.append(&heading("Get the phone ready"));
+        col.append(&heading(&gettext("Get the phone ready")));
         let steps = adw::PreferencesGroup::builder()
-            .description(
+            .description(gettext(
                 "These steps are for Samsung phones; other phones name them slightly differently.",
-            )
+            ))
             .build();
         steps.add(&step_row(
             1,
-            "Turn on Developer options",
-            "Settings → About phone → Software information, then tap “Build number” seven \
+            // Translators: the settings named here ("Developer options", "Wireless
+            // debugging", "USB debugging", menu paths, quoted items) are Android's;
+            // use Android's wording in your language.
+            &gettext("Turn on Developer options"),
+            // Translators: the settings named here ("Developer options", "Wireless
+            // debugging", "USB debugging", menu paths, quoted items) are Android's;
+            // use Android's wording in your language.
+            &gettext(
+                "Settings → About phone → Software information, then tap “Build number” seven \
              times and enter your PIN.",
+            ),
         ));
         steps.add(&step_row(
             2,
-            "Turn on Wireless debugging",
-            "Settings → Developer options → Wireless debugging. The phone must be on the same \
+            // Translators: the settings named here ("Developer options", "Wireless
+            // debugging", "USB debugging", menu paths, quoted items) are Android's;
+            // use Android's wording in your language.
+            &gettext("Turn on Wireless debugging"),
+            // Translators: the settings named here ("Developer options", "Wireless
+            // debugging", "USB debugging", menu paths, quoted items) are Android's;
+            // use Android's wording in your language.
+            &gettext(
+                "Settings → Developer options → Wireless debugging. The phone must be on the same \
              Wi-Fi network as this computer. Choose “Always allow on this network” if asked.",
+            ),
         ));
         steps.add(&step_row(
             3,
-            "Keep that screen open",
-            "The next step pairs the phone from the Wireless debugging screen.",
+            &gettext("Keep that screen open"),
+            // Translators: the settings named here ("Developer options", "Wireless
+            // debugging", "USB debugging", menu paths, quoted items) are Android's;
+            // use Android's wording in your language.
+            &gettext("The next step pairs the phone from the Wireless debugging screen."),
         ));
         col.append(&steps);
 
         let notes = adw::PreferencesGroup::new();
         notes.add(&info_row(
             "security-high-symbolic",
-            "Auto Blocker",
-            "Samsung's Auto Blocker can stop debugging, above all over USB. If debugging \
+            // Translators: the settings named here ("Developer options", "Wireless
+            // debugging", "USB debugging", menu paths, quoted items) are Android's;
+            // use Android's wording in your language.
+            &gettext("Auto Blocker"),
+            // Translators: the settings named here ("Developer options", "Wireless
+            // debugging", "USB debugging", menu paths, quoted items) are Android's;
+            // use Android's wording in your language.
+            &gettext(
+                "Samsung's Auto Blocker can stop debugging, above all over USB. If debugging \
              cannot be switched on or set-up is refused, turn off Settings → Security and \
              privacy → Auto Blocker and try again.",
+            ),
         ));
         notes.add(&info_row(
             "view-refresh-symbolic",
-            "After a restart",
-            "Samsung phones switch Wireless debugging off when they restart. Tether tells you \
+            &gettext("After a restart"),
+            // Translators: the settings named here ("Developer options", "Wireless
+            // debugging", "USB debugging", menu paths, quoted items) are Android's;
+            // use Android's wording in your language.
+            &gettext(
+                "Samsung phones switch Wireless debugging off when they restart. Tether tells you \
              when that happens and, once you allow it in the last step, turns it back on by \
              itself.",
+            ),
         ));
         col.append(&notes);
 
-        let wifi = pill("Pair over Wi-Fi", true);
+        let wifi = pill(&gettext("Pair over Wi-Fi"), true);
         let weak = self.downgrade();
         wifi.connect_clicked(move |_| {
             if let Some(d) = weak.upgrade() {
@@ -416,11 +464,13 @@ impl EnhancedWizard {
         });
         col.append(&wifi);
 
-        let usb = pill("The phone is connected by USB", false);
-        usb.set_tooltip_text(Some(
+        let usb = pill(&gettext("The phone is connected by USB"), false);
+        // Translators: "USB debugging" is the name of an Android setting; use
+        // Android's wording in your language.
+        usb.set_tooltip_text(Some(&gettext(
             "Use this when USB debugging is on, the cable is plugged in and you allowed this \
              computer on the phone",
-        ));
+        )));
         let weak = self.downgrade();
         usb.connect_clicked(move |_| {
             if let Some(d) = weak.upgrade() {
@@ -429,7 +479,7 @@ impl EnhancedWizard {
             }
         });
         col.append(&usb);
-        page("phone", "On the phone", &col)
+        page("phone", &gettext("On the phone"), &col)
     }
 
     // ---------------------------------------------------------------------
@@ -439,11 +489,13 @@ impl EnhancedWizard {
     fn build_pair(&self) -> adw::NavigationPage {
         let imp = self.imp();
         let col = column();
-        col.append(&heading("Scan this code with the phone"));
-        let hint = body(
+        col.append(&heading(&gettext("Scan this code with the phone")));
+        // Translators: "Wireless debugging" and "Pair device with QR code" are
+        // names in Android's settings; use Android's wording in your language.
+        let hint = body(&gettext(
             "On the Wireless debugging screen, tap “Pair device with QR code” and point the \
              camera at this code.",
-        );
+        ));
         hint.set_justify(gtk::Justification::Center);
         hint.set_xalign(0.5);
         col.append(&hint);
@@ -471,7 +523,7 @@ impl EnhancedWizard {
         status.append(&imp.pair_status);
         col.append(&status);
 
-        imp.pair_retry.set_label("Try again");
+        imp.pair_retry.set_label(&gettext("Try again"));
         imp.pair_retry.add_css_class("pill");
         imp.pair_retry.add_css_class("suggested-action");
         imp.pair_retry.set_halign(gtk::Align::Center);
@@ -484,7 +536,8 @@ impl EnhancedWizard {
         });
         col.append(&imp.pair_retry);
 
-        imp.code_toggle.set_label("Use a pairing code instead");
+        imp.code_toggle
+            .set_label(&gettext("Use a pairing code instead"));
         imp.code_toggle.add_css_class("flat");
         imp.code_toggle.set_halign(gtk::Align::Center);
         let weak = self.downgrade();
@@ -498,11 +551,13 @@ impl EnhancedWizard {
         col.append(&imp.code_toggle);
 
         imp.code_group.set_visible(false);
-        imp.code_group.set_description(Some(
+        // Translators: "Pair device with pairing code" is a name in Android's
+        // settings; use Android's wording in your language.
+        imp.code_group.set_description(Some(&gettext(
             "On the phone, tap “Pair device with pairing code” instead and type the six \
              digits it shows.",
-        ));
-        imp.code_row.set_title("Pairing code");
+        )));
+        imp.code_row.set_title(&gettext("Pairing code"));
         imp.code_row.set_input_purpose(gtk::InputPurpose::Digits);
         imp.code_row.set_show_apply_button(true);
         let weak = self.downgrade();
@@ -519,7 +574,8 @@ impl EnhancedWizard {
         });
         imp.code_group.add(&imp.code_row);
         col.append(&imp.code_group);
-        page("pair", "Pair", &col)
+        // Translators: title of the wizard page where the phone is paired (verb).
+        page("pair", &gettext("Pair"), &col)
     }
 
     fn set_pair_status(&self, text: &str, busy: bool, failed: bool) {
@@ -547,7 +603,7 @@ impl EnhancedWizard {
         imp.qr_spinner.set_visible(true);
         imp.qr_spinner.set_spinning(true);
         imp.code_row.set_sensitive(true);
-        self.set_pair_status("Preparing…", false, false);
+        self.set_pair_status(&gettext("Preparing…"), false, false);
 
         let backend = TetherApplication::default().backend();
         let dialog = self.clone();
@@ -567,7 +623,9 @@ impl EnhancedWizard {
                     match paintable {
                         Some(p) => {
                             imp.qr_picture.set_paintable(Some(&p));
-                            if imp.pairing.get() && imp.pair_status.text() == "Preparing…" {
+                            if imp.pairing.get()
+                                && imp.pair_status.text().as_str() == gettext("Preparing…").as_str()
+                            {
                                 dialog.set_pair_status(
                                     &AdbPairingStage::Waiting.status(""),
                                     true,
@@ -580,7 +638,9 @@ impl EnhancedWizard {
                             imp.code_toggle.set_visible(false);
                             imp.code_group.set_visible(true);
                             dialog.set_pair_status(
-                                "The QR code could not be made. Use the pairing code below.",
+                                &gettext(
+                                    "The QR code could not be made. Use the pairing code below.",
+                                ),
                                 false,
                                 false,
                             );
@@ -589,7 +649,11 @@ impl EnhancedWizard {
                 }
                 Err(e) => {
                     imp.pairing.set(false);
-                    dialog.set_pair_status(&format!("Pairing could not start: {e}"), false, true);
+                    dialog.set_pair_status(
+                        &gettext_f("Pairing could not start: {error}", &[("error", &e)]),
+                        false,
+                        true,
+                    );
                 }
             }
         });
@@ -600,12 +664,12 @@ impl EnhancedWizard {
         let imp = self.imp();
         let Some(code) = normalize_pairing_code(&imp.code_row.text()) else {
             imp.code_row.add_css_class("error");
-            self.set_pair_status("The pairing code has six digits.", false, false);
+            self.set_pair_status(&gettext("The pairing code has six digits."), false, false);
             return;
         };
         imp.code_row.remove_css_class("error");
         imp.code_row.set_sensitive(false);
-        self.set_pair_status("Pairing with the code…", true, false);
+        self.set_pair_status(&gettext("Pairing with the code…"), true, false);
         let backend = TetherApplication::default().backend();
         let dialog = self.clone();
         let generation = imp.pair_generation.get();
@@ -618,7 +682,11 @@ impl EnhancedWizard {
             imp.code_row.set_sensitive(true);
             if let Err(e) = result {
                 // The QR stays valid; only the code attempt failed.
-                dialog.set_pair_status(&format!("That did not work: {e}"), false, false);
+                dialog.set_pair_status(
+                    &gettext_f("That did not work: {error}", &[("error", &e)]),
+                    false,
+                    false,
+                );
                 imp.code_row.add_css_class("error");
             }
         });
@@ -656,16 +724,21 @@ impl EnhancedWizard {
                 imp.pairing.set(false);
                 let other = TetherApplication::default()
                     .device_by_id(detail.trim())
-                    .map(|d| d.name())
-                    .unwrap_or_else(|| "another phone".to_owned());
-                self.set_pair_status(
-                    &format!(
-                        "That paired {other}, not {}. Scan the code with the right phone.",
-                        self.device().name()
+                    .map(|d| d.name());
+                let wanted = self.device().name();
+                let text = match other {
+                    // Translators: {other} and {device} are names of phones.
+                    Some(other) => gettext_f(
+                        "That paired {other}, not {device}. Scan the code with the right phone.",
+                        &[("other", &other), ("device", &wanted)],
                     ),
-                    false,
-                    true,
-                );
+                    // Translators: {device} is the name of a phone.
+                    None => gettext_f(
+                        "That paired another phone, not {device}. Scan the code with the right phone.",
+                        &[("device", &wanted)],
+                    ),
+                };
+                self.set_pair_status(&text, false, true);
             }
             AdbPairingStage::Done => {
                 imp.pairing.set(false);
@@ -699,7 +772,7 @@ impl EnhancedWizard {
         imp.progress_spinner.set_size_request(32, 32);
         imp.progress_spinner.set_halign(gtk::Align::Center);
         col.append(&imp.progress_spinner);
-        imp.progress_retry.set_label("Try again");
+        imp.progress_retry.set_label(&gettext("Try again"));
         imp.progress_retry.add_css_class("pill");
         imp.progress_retry.add_css_class("suggested-action");
         imp.progress_retry.set_halign(gtk::Align::Center);
@@ -710,7 +783,7 @@ impl EnhancedWizard {
             }
         });
         col.append(&imp.progress_retry);
-        page("progress", "Connecting", &col)
+        page("progress", &gettext("Connecting"), &col)
     }
 
     fn set_progress(&self, title: &str, text: &str, busy: bool, retry: bool) {
@@ -732,9 +805,13 @@ impl EnhancedWizard {
         imp.wait_generation.set(generation);
         imp.waiting.set(true);
         self.set_progress(
-            "Connecting to the phone…",
-            "Keep the phone unlocked. If it asks whether to allow debugging from this computer, \
-             choose “Always allow”.",
+            &gettext("Connecting to the phone…"),
+            // Translators: "Always allow" is the answer in Android's debugging
+            // prompt; use Android's wording in your language.
+            &gettext(
+                "Keep the phone unlocked. If it asks whether to allow debugging from this computer, \
+                 choose “Always allow”.",
+            ),
             true,
             false,
         );
@@ -761,7 +838,7 @@ impl EnhancedWizard {
                 // The state may have moved on by itself meanwhile.
                 if dialog.device().snapshot().enhanced_state != EnhancedState::Ready {
                     dialog.set_progress(
-                        "The phone could not be connected",
+                        &gettext("The phone could not be connected"),
                         &e.to_string(),
                         false,
                         true,
@@ -778,9 +855,11 @@ impl EnhancedWizard {
                 && imp.progress_spinner.is_spinning()
             {
                 dialog.set_progress(
-                    "This is taking longer than expected",
-                    "Check that the phone is unlocked, on the same network (or plugged in) and \
-                     that debugging is still switched on.",
+                    &gettext("This is taking longer than expected"),
+                    &gettext(
+                        "Check that the phone is unlocked, on the same network (or plugged in) and \
+                         that debugging is still switched on.",
+                    ),
                     false,
                     true,
                 );
@@ -810,8 +889,8 @@ impl EnhancedWizard {
                 }
             }
             EnhancedState::Starting => self.set_progress(
-                "Starting the helper on the phone…",
-                "This takes a few seconds.",
+                &gettext("Starting the helper on the phone…"),
+                &gettext("This takes a few seconds."),
                 true,
                 false,
             ),
@@ -820,7 +899,7 @@ impl EnhancedWizard {
             state => {
                 let status = enhanced_status(&d, info.adb_state, &info.adb_version);
                 debug!(state = state.as_str(), "set-up stopped");
-                self.set_progress(status.title, &status.description, false, true);
+                self.set_progress(&status.title, &status.description, false, true);
             }
         }
     }
@@ -832,12 +911,12 @@ impl EnhancedWizard {
     fn build_grants(&self) -> adw::NavigationPage {
         let imp = self.imp();
         let col = column();
-        col.append(&heading("Permissions for the Tether app"));
-        col.append(&body(
+        col.append(&heading(&gettext("Permissions for the Tether app")));
+        col.append(&body(&gettext(
             "The phone is connected. Tether can now switch on the permissions its phone app \
              needs, so you do not have to find each one in Android's settings. Turn on the \
              ones you want; each can be taken back in the phone's settings.",
-        ));
+        )));
 
         let bar = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         imp.grants_status.set_xalign(0.0);
@@ -846,7 +925,7 @@ impl EnhancedWizard {
         imp.grants_status.add_css_class("dim-label");
         bar.append(&imp.grants_status);
         bar.append(&imp.grants_spinner);
-        imp.grants_retry.set_label("Try again");
+        imp.grants_retry.set_label(&gettext("Try again"));
         imp.grants_retry.set_visible(false);
         let weak = self.downgrade();
         imp.grants_retry.connect_clicked(move |_| {
@@ -855,7 +934,8 @@ impl EnhancedWizard {
             }
         });
         bar.append(&imp.grants_retry);
-        imp.grants_all.set_label("Allow all");
+        // Translators: button: allow all permissions.
+        imp.grants_all.set_label(&gettext("Allow all"));
         imp.grants_all.add_css_class("suggested-action");
         let weak = self.downgrade();
         imp.grants_all.connect_clicked(move |_| {
@@ -867,7 +947,7 @@ impl EnhancedWizard {
         col.append(&bar);
         col.append(&imp.grants_group);
 
-        let next = pill("Continue", false);
+        let next = pill(&gettext("Continue"), false);
         let weak = self.downgrade();
         next.connect_clicked(move |_| {
             if let Some(d) = weak.upgrade() {
@@ -875,7 +955,7 @@ impl EnhancedWizard {
             }
         });
         col.append(&next);
-        page("grants", "Permissions", &col)
+        page("grants", &gettext("Permissions"), &col)
     }
 
     fn set_grants_busy(&self, busy: bool) {
@@ -893,7 +973,7 @@ impl EnhancedWizard {
         let imp = self.imp();
         imp.grants_retry.set_visible(false);
         imp.grants_status
-            .set_text("Reading the phone's permissions…");
+            .set_text(&gettext("Reading the phone's permissions…"));
         self.set_grants_busy(true);
         let backend = TetherApplication::default().backend();
         let dialog = self.clone();
@@ -906,8 +986,10 @@ impl EnhancedWizard {
                     dialog.rebuild_grants();
                 }
                 Err(e) => {
-                    imp.grants_status
-                        .set_text(&format!("Could not read the permissions: {e}"));
+                    imp.grants_status.set_text(&gettext_f(
+                        "Could not read the permissions: {error}",
+                        &[("error", &e)],
+                    ));
                     imp.grants_retry.set_visible(true);
                 }
             }
@@ -921,7 +1003,8 @@ impl EnhancedWizard {
         if imp.grants_busy.get() {
             return;
         }
-        imp.grants_status.set_text("Changing the phone's settings…");
+        imp.grants_status
+            .set_text(&gettext("Changing the phone's settings…"));
         self.set_grants_busy(true);
         let backend = TetherApplication::default().backend();
         let dialog = self.clone();
@@ -931,8 +1014,10 @@ impl EnhancedWizard {
             match result {
                 Ok(update) => merge_grants(&mut imp.grants.borrow_mut(), update),
                 Err(e) => {
-                    TetherApplication::default()
-                        .toast(&format!("Could not change the permissions: {e}"));
+                    TetherApplication::default().toast(&gettext_f(
+                        "Could not change the permissions: {error}",
+                        &[("error", &e)],
+                    ));
                 }
             }
             dialog.rebuild_grants();
@@ -948,10 +1033,17 @@ impl EnhancedWizard {
         let grants = imp.grants.borrow().clone();
         let missing = missing_grants(&grants).len();
         imp.grants_status.set_text(&match (grants.len(), missing) {
-            (0, _) => "The phone reported no permissions.".to_owned(),
-            (_, 0) => "Everything is allowed.".to_owned(),
-            (_, 1) => "1 permission is not allowed yet.".to_owned(),
-            (_, n) => format!("{n} permissions are not allowed yet."),
+            (0, _) => gettext("The phone reported no permissions."),
+            (_, 0) => gettext("Everything is allowed."),
+            (_, n) => {
+                let n = n as u64;
+                ngettext_f(
+                    "{n} permission is not allowed yet.",
+                    "{n} permissions are not allowed yet.",
+                    n,
+                    &[("n", &n)],
+                )
+            }
         });
         for g in grants {
             let (title, description) = grant_text(&g.name);
@@ -960,7 +1052,12 @@ impl EnhancedWizard {
                 if !subtitle.is_empty() {
                     subtitle.push('\n');
                 }
-                subtitle.push_str(&format!("Could not be allowed: {}", g.detail.trim()));
+                // Translators: {reason} is the phone's reason why a permission
+                // could not be switched on.
+                subtitle.push_str(&gettext_f(
+                    "Could not be allowed: {reason}",
+                    &[("reason", &g.detail.trim())],
+                ));
             }
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&title))
@@ -974,7 +1071,9 @@ impl EnhancedWizard {
             // Android's settings.
             switch.set_sensitive(!g.granted);
             if g.granted {
-                switch.set_tooltip_text(Some("Allowed. Take it back in the phone's settings."));
+                switch.set_tooltip_text(Some(&gettext(
+                    "Allowed. Take it back in the phone's settings.",
+                )));
             }
             let weak = self.downgrade();
             let name = g.name.clone();
@@ -1002,15 +1101,15 @@ impl EnhancedWizard {
         col.set_valign(gtk::Align::Center);
         let status = adw::StatusPage::builder()
             .icon_name("emblem-ok-symbolic")
-            .title("The phone screen is ready")
-            .description(
+            .title(gettext("The phone screen is ready"))
+            .description(gettext(
                 "Open it any time from the phone's page in Tether. Left click taps, right \
                  click goes back, the middle button goes home, and what you type goes to the \
                  phone.",
-            )
+            ))
             .build();
         col.append(&status);
-        imp.open_mirror.set_label("Open phone screen");
+        imp.open_mirror.set_label(&gettext("Open phone screen"));
         imp.open_mirror.add_css_class("pill");
         imp.open_mirror.add_css_class("suggested-action");
         imp.open_mirror.set_halign(gtk::Align::Center);
@@ -1022,7 +1121,7 @@ impl EnhancedWizard {
             }
         });
         col.append(&imp.open_mirror);
-        let close = pill("Close", false);
+        let close = pill(&gettext("Close"), false);
         let weak = self.downgrade();
         close.connect_clicked(move |_| {
             if let Some(d) = weak.upgrade() {
@@ -1030,7 +1129,8 @@ impl EnhancedWizard {
             }
         });
         col.append(&close);
-        page("done", "Done", &col)
+        // Translators: title of the last wizard page: the set-up is finished.
+        page("done", &gettext("Done"), &col)
     }
 
     fn show_done(&self) {

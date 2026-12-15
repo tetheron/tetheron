@@ -129,11 +129,39 @@ Then:
   application.
 - Right-click a photo and choose **Save as…** or **Copy**. **Copy** puts the
   image on the desktop clipboard.
-- For several photos, click the selection button (tooltip **Select photos**),
-  click the photos you want, then use the buttons in the bar that appears.
-  **Select all** is in the right-click menu.
 - Drag a photo onto a file manager window or into an application that accepts
   files. The original is downloaded when you drop it.
+
+### Download many photos
+
+1. Select the photos. Any of these works:
+   - Hold Ctrl and click photos one by one.
+   - Click one photo with Ctrl held, then hold Shift and click another to
+     select everything in between.
+   - Move the pointer over a photo and click the round check mark in its
+     corner.
+   - Click the selection button (tooltip **Select photos**), then click the
+     photos you want. On a touchscreen, press and hold a photo.
+   - Press Ctrl+A to select all photos that are loaded. If the phone has
+     more in this view, a bar offers **Select everything**, which loads the
+     rest of the current filter and album and selects it.
+2. Click **Download** in the bar at the bottom. The originals go to the
+   folder for received files (see "Change the download directory"
+   above). To use another folder, open the menu next to the button and
+   choose **Download to…**.
+3. A line above the bar shows the progress, for example "Downloading 12 of
+   240". **Cancel** stops the download; files that are already downloaded
+   stay.
+4. When the download ends, the line says how many items were downloaded.
+   **Show in folder** opens the folder. If some items failed, **Details**
+   lists them, and **Try again** downloads only those.
+
+A download never replaces a file. If the folder already has a file of the
+same name, the new one is saved as `name (2).jpg`, then `name (3).jpg`.
+
+Press Escape to clear the selection. To move several photos by hand, select
+them and drag one of them onto a file manager window. For more than a few
+dozen, **Download** is faster and shows progress.
 
 From the command line:
 

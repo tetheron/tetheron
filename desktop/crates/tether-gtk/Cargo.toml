@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 [package]
+publish = false
 name = "tether-gtk"
 description = "Tetheron desktop app: GTK4/libadwaita front-end for the tetherd daemon"
 version.workspace = true
@@ -46,6 +47,7 @@ async-channel.workspace = true
 ksni = { workspace = true, optional = true }
 tether-proto.workspace = true
 tether-distro.workspace = true
+tether-i18n.workspace = true
 prost.workspace = true
 gst = { package = "gstreamer", version = "0.23", optional = true }
 gst-app = { package = "gstreamer-app", version = "0.23", optional = true, features = ["v1_20"] }

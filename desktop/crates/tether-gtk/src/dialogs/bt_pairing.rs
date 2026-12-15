@@ -13,6 +13,7 @@ use gtk::glib;
 
 use crate::application::TetherApplication;
 use crate::backend::BtPairingStage;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 
 /// Number of dots in the step indicator (powering … connecting).
@@ -70,7 +71,7 @@ glib::wrapper! {
 impl BtPairingDialog {
     pub fn new(device: &DeviceObject) -> Self {
         let dialog: Self = glib::Object::builder()
-            .property("title", "Set up call audio")
+            .property("title", gettext("Set up call audio"))
             .property("content-width", 420)
             .build();
         let imp = dialog.imp();
@@ -152,7 +153,7 @@ impl BtPairingDialog {
         let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 12);
         buttons.set_halign(gtk::Align::Center);
         buttons.set_margin_top(12);
-        imp.retry.set_label("Try again");
+        imp.retry.set_label(&gettext("Try again"));
         imp.retry.add_css_class("pill");
         imp.retry.set_visible(false);
         let d = self.clone();
@@ -181,18 +182,21 @@ impl BtPairingDialog {
         imp.stage.set(None);
         let name = self.device().name();
         imp.icon.set_icon_name(Some("bluetooth-symbolic"));
-        imp.title.set_text("Talk through this PC");
-        imp.body.set_text(&format!(
-            "Tether pairs {name} with this computer over Bluetooth once. Afterwards, calls you \
+        imp.title.set_text(&gettext("Talk through this PC"));
+        // Translators: {device} is the name of a phone.
+        imp.body.set_text(&gettext_f(
+            "Tether pairs {device} with this computer over Bluetooth once. Afterwards, calls you \
              answer here play through the PC's speakers and microphone.\n\nKeep Bluetooth on and \
-             the phone unlocked and nearby."
+             the phone unlocked and nearby.",
+            &[("device", &name)],
         ));
         imp.passkey.set_visible(false);
         imp.spinner.set_visible(false);
         imp.spinner.set_spinning(false);
         imp.dots.set_visible(false);
         imp.retry.set_visible(false);
-        imp.primary.set_label("Start");
+        // Translators: button that starts the Bluetooth pairing.
+        imp.primary.set_label(&gettext("Start"));
         imp.primary.add_css_class("suggested-action");
     }
 
@@ -219,13 +223,17 @@ impl BtPairingDialog {
     pub fn set_stage(&self, stage: BtPairingStage, detail: &str) {
         let imp = self.imp();
         imp.stage.set(Some(stage));
-        imp.title.set_text(stage.title());
+        imp.title.set_text(&stage.title());
         let body = match stage {
             BtPairingStage::Failed if !detail.is_empty() => {
                 format!("{detail}\n\n{}", stage.description())
             }
             BtPairingStage::Pairing if !detail.is_empty() => {
-                format!("Pairing with {detail}. Watch for a prompt on the phone.")
+                // Translators: {device} is the Bluetooth name of the phone.
+                gettext_f(
+                    "Pairing with {device}. Watch for a prompt on the phone.",
+                    &[("device", &detail)],
+                )
             }
             _ => stage.description().to_owned(),
         };
@@ -269,20 +277,23 @@ impl BtPairingDialog {
         }
         imp.retry.set_visible(stage == BtPairingStage::Failed);
         imp.primary.remove_css_class("suggested-action");
-        imp.primary.set_label(match stage {
-            BtPairingStage::Done => "Done",
-            BtPairingStage::Failed => "Close",
-            _ => "Hide",
+        imp.primary.set_label(&match stage {
+            BtPairingStage::Done => gettext("Done"),
+            BtPairingStage::Failed => gettext("Close"),
+            // Translators: button that closes the dialog while pairing goes on.
+            _ => gettext("Hide"),
         });
         if stage == BtPairingStage::Done {
             imp.primary.add_css_class("suggested-action");
         }
-        imp.primary
-            .set_tooltip_text(if running || stage == BtPairingStage::Confirm {
-                Some("Pairing continues in the background")
+        imp.primary.set_tooltip_text(
+            if running || stage == BtPairingStage::Confirm {
+                Some(gettext("Pairing continues in the background"))
             } else {
                 None
-            });
+            }
+            .as_deref(),
+        );
     }
 }
 

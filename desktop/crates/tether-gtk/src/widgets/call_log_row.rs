@@ -10,6 +10,7 @@ use gtk::glib;
 
 use crate::backend::calls::format_call_duration;
 use crate::backend::{CallLogEntry, SimInfo};
+use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::models::CallLogObject;
 use crate::util;
 use crate::widgets::avatar;
@@ -112,9 +113,9 @@ impl CallLogRow {
         line.append(&imp.type_icon);
         // The number is in the row tooltip (and is the title for unknown callers).
         let mut parts: Vec<String> = vec![e.kind.label().to_owned()];
-        let sim = crate::backend::calls::sim_label(sims, e.sub_id);
+        let sim = crate::backend::calls::sim_short_label(sims, e.sub_id);
         if !sim.is_empty() {
-            parts.push(sim.split(" · ").next().unwrap_or_default().to_owned());
+            parts.push(sim);
         }
         let dur = format_call_duration(e.duration_s);
         if !dur.is_empty() {
@@ -140,7 +141,8 @@ impl CallLogRow {
         imp.message.add_css_class("flat");
         imp.message.add_css_class("circular");
         imp.message.set_valign(gtk::Align::Center);
-        imp.message.set_tooltip_text(Some("Send a message"));
+        imp.message
+            .set_tooltip_text(Some(&gettext("Send a message")));
         imp.message.set_visible(can_message && !e.number.is_empty());
         outer.append(&imp.message);
 
@@ -149,8 +151,10 @@ impl CallLogRow {
         imp.call.add_css_class("circular");
         imp.call.add_css_class("call-back-button");
         imp.call.set_valign(gtk::Align::Center);
+        // Translators: tooltip of the call-back button in the call log; {name}
+        // is a contact name or a phone number.
         imp.call
-            .set_tooltip_text(Some(&format!("Call {}", e.title())));
+            .set_tooltip_text(Some(&gettext_f("Call {name}", &[("name", &e.title())])));
         imp.call.set_visible(can_dial && !e.number.is_empty());
         outer.append(&imp.call);
 
@@ -169,9 +173,13 @@ impl CallLogRow {
         let date = self.entry().date_ms;
         let age = util::now_ms().saturating_sub(date);
         let text = if age < 60_000 {
-            "Just now".to_owned()
+            // Translators: time of a call that ended less than a minute ago.
+            gettext("Just now")
         } else if age < 3_600_000 {
-            format!("{} min ago", age / 60_000)
+            let n = age / 60_000;
+            // Translators: time of a call in the call log, {n} minutes ago
+            // (1 to 59); keep it short.
+            ngettext_f("{n} min ago", "{n} min ago", n, &[("n", &n)])
         } else {
             util::clock_time(date)
         };

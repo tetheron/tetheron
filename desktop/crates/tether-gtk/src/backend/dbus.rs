@@ -41,6 +41,7 @@ use super::{
     TransferFile, TransferState, Volume, WebcamConfig, WebcamInfo, WebcamSettings, WebcamSetup,
     WebcamSetupAction, WebcamSetupState, WebcamState,
 };
+use crate::i18n::gettext;
 
 pub const BUS_NAME: &str = "org.tether.Daemon";
 pub const DAEMON_PATH: &str = "/org/tether/Daemon";
@@ -272,6 +273,9 @@ pub trait Device1 {
     fn request_thumbnail(&self, id: &str, max_px: u32) -> zbus::Result<String>;
     fn fetch_media(&self, id: &str) -> zbus::Result<String>;
     fn delete_media(&self, ids: &[String]) -> zbus::Result<String>;
+    fn save_media(&self, ids: &[String], directory: &str) -> zbus::Result<String>;
+    fn cancel_media_save(&self, job: &str) -> zbus::Result<()>;
+    fn get_media_save(&self, job: &str) -> zbus::Result<HashMap<String, OwnedValue>>;
     fn get_albums(&self) -> zbus::Result<Vec<String>>;
 
     // Calls (M3). Properties are read via GetAll; only methods here.
@@ -557,6 +561,12 @@ pub fn conversation_from_dict(dict: &HashMap<String, OwnedValue>) -> Conversatio
         message_count: dict.u32("message_count"),
         archived: dict.bool("archived"),
         photo_path: dict.str("photo_path"),
+        // Negative or missing (older daemon): the phone's default SIM.
+        reply_sim: dict
+            .raw("sub_id")
+            .and_then(value_i64)
+            .and_then(|n| i32::try_from(n).ok())
+            .filter(|id| *id >= 0),
     }
 }
 
@@ -667,6 +677,84 @@ pub fn transfer_from_dict(dict: &HashMap<String, OwnedValue>) -> Transfer {
         error: dict.str("error"),
         started_ms: dict.u64("started_ms"),
     }
+}
+
+/// `SaveMedia` takes at most this many ids per call.
+const SAVE_MEDIA_MAX_IDS: usize = 10_000;
+
+/// Whether the daemon does not have the method (an older version).
+fn is_unknown_method(e: &zbus::Error) -> bool {
+    match e {
+        zbus::Error::MethodError(name, _, _) => {
+            name.as_str() == "org.freedesktop.DBus.Error.UnknownMethod"
+        }
+        zbus::Error::FDO(fdo_err) => matches!(**fdo_err, fdo::Error::UnknownMethod(_)),
+        _ => false,
+    }
+}
+
+/// `MediaSaveProgress(job, done, total, failed, bytes_done, bytes_total)`.
+/// `done` counts files written.
+pub fn save_media_progress(signal: &(String, u32, u32, u32, u64, u64)) -> super::SaveMediaProgress {
+    let (job, done, total, failed, _, _) = signal;
+    super::SaveMediaProgress {
+        job_id: job.clone(),
+        total: *total,
+        saved: *done,
+        failed: *failed,
+    }
+}
+
+/// `MediaSaveFinished(job, state, saved, failed)` plus the `GetMediaSave`
+/// dict of that job. Failed items carry no name (the daemon reports ids);
+/// the UI knows the names. Without the dict (an unknown job, or the call
+/// failed) the counts of the signal are kept and the lists hold blanks.
+pub fn save_media_result(
+    signal: &(String, String, u32, u32),
+    detail: Option<&HashMap<String, OwnedValue>>,
+) -> super::SaveMediaResult {
+    use super::save_media::{FailedMedia, SavedMedia};
+    let (job, state, saved, failed) = signal;
+    let mut result = super::SaveMediaResult {
+        job_id: job.clone(),
+        cancelled: state == "cancelled",
+        ..Default::default()
+    };
+    match detail.filter(|d| !d.is_empty()) {
+        Some(dict) => {
+            result.folder = dict.str("directory");
+            result.total = dict.u32("total");
+            result.saved = dict
+                .raw("saved")
+                .map(|v| value_str_pairs(v))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(id, path)| SavedMedia { id, path })
+                .collect();
+            result.failed = dict
+                .raw("errors")
+                .map(|v| value_str_pairs(v))
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(id, reason)| FailedMedia {
+                    id,
+                    reason,
+                    ..Default::default()
+                })
+                .collect();
+            if dict.str("state") == "cancelled" {
+                result.cancelled = true;
+            }
+        }
+        None => {
+            result.saved = vec![SavedMedia::default(); *saved as usize];
+            result.failed = vec![FailedMedia::default(); *failed as usize];
+        }
+    }
+    result.total = result
+        .total
+        .max((result.saved.len() + result.failed.len()) as u32);
+    result
 }
 
 /// Media item dict → [`MediaItem`].
@@ -945,6 +1033,11 @@ fn sims_from_value(v: &Value<'_>) -> Vec<SimInfo> {
                     .unwrap_or(0)
                     .min(4),
                 data_active: f.get(4).and_then(value_bool).unwrap_or(false),
+                display_name: f.get(5).and_then(value_str).unwrap_or_default(),
+                slot: f
+                    .get(6)
+                    .and_then(value_i64)
+                    .and_then(|n| u32::try_from(n).ok()),
             })
         })
         .collect()
@@ -1027,6 +1120,11 @@ fn apply_device_props(snap: &mut DeviceSnapshot, props: &HashMap<String, OwnedVa
     }
 }
 
+/// The `org.tether.Daemon1` property behind "Group pop-ups by app"
+/// (`group_notifications_by_app` in the daemon's `config.toml`). Read and
+/// written under this one name.
+const PROP_GROUP_NOTIFICATIONS_BY_APP: &str = "GroupNotificationsByApp";
+
 fn daemon_info_from_props(props: &HashMap<String, OwnedValue>) -> DaemonInfo {
     DaemonInfo {
         self_id: props.str("SelfId"),
@@ -1043,6 +1141,11 @@ fn daemon_info_from_props(props: &HashMap<String, OwnedValue>) -> DaemonInfo {
         clipboard_sync: ClipboardSyncMode::parse(&props.str("ClipboardSync")),
         message_notifications: props
             .raw("MessageNotifications")
+            .and_then(value_bool)
+            .unwrap_or(true),
+        // Default true per docs when the daemon predates the option.
+        group_notifications_by_app: props
+            .raw(PROP_GROUP_NOTIFICATIONS_BY_APP)
             .and_then(value_bool)
             .unwrap_or(true),
         // M3 defaults per docs when the daemon predates M3.
@@ -1105,12 +1208,23 @@ fn is_unavailable_name(name: &str) -> bool {
 /// Plain words for an `org.tether.Error.*` reply. The daemon's own message
 /// wins when it sent one that is not just the error name again.
 pub fn daemon_error_text(name: &str, message: Option<&str>) -> String {
+    // `Dial` answers about the SIM are told apart by name, whatever the
+    // message says (`backend::calls::dial_sim_error`).
+    if name == crate::backend::calls::CHOOSE_SIM_ERROR_NAME
+        || name == crate::backend::calls::UNKNOWN_SIM_ERROR_NAME
+    {
+        return name.to_owned();
+    }
     let fallback = match name {
-        "org.tether.Error.NotReady" => "The phone screen is not ready yet",
-        "org.tether.Error.NotSupported" => "This is not available with this phone or computer",
-        "org.tether.Error.InvalidArgs" => "Tether sent a request the service did not accept",
-        "org.tether.Error.Failed" => "The phone could not do that",
-        _ => "",
+        "org.tether.Error.NotReady" => gettext("The phone screen is not ready yet"),
+        "org.tether.Error.NotSupported" => {
+            gettext("This is not available with this phone or computer")
+        }
+        "org.tether.Error.InvalidArgs" => {
+            gettext("Tether sent a request the service did not accept")
+        }
+        "org.tether.Error.Failed" => gettext("The phone could not do that"),
+        _ => String::new(),
     };
     match message
         .map(str::trim)
@@ -1118,7 +1232,7 @@ pub fn daemon_error_text(name: &str, message: Option<&str>) -> String {
     {
         Some(m) => m.to_owned(),
         None if fallback.is_empty() => name.to_owned(),
-        None => fallback.to_owned(),
+        None => fallback,
     }
 }
 
@@ -1164,6 +1278,8 @@ pub struct DbusBackend {
     daemon: Daemon1Proxy<'static>,
     tx: EventSender,
     watcher: Mutex<Option<AbortHandle>>,
+    /// Runs `save_media` jobs in this process (see `save_media.rs`).
+    saver: super::save_media::ClientSaver,
 }
 
 impl std::fmt::Debug for DbusBackend {
@@ -1185,11 +1301,13 @@ impl DbusBackend {
             .build()
             .await
             .map_err(map_err)?;
+        let saver = super::save_media::ClientSaver::new(tx.clone());
         let backend = Arc::new(Self {
             conn,
             daemon,
             tx,
             watcher: Mutex::new(None),
+            saver,
         });
         let weak = Arc::downgrade(&backend);
         let handle = tokio::spawn(async move {
@@ -1331,6 +1449,14 @@ impl Backend for DbusBackend {
             .set_message_notifications(enabled)
             .await
             .map_err(map_err)
+    }
+
+    async fn set_group_notifications_by_app(&self, enabled: bool) -> Result<()> {
+        self.daemon
+            .inner()
+            .set_property(PROP_GROUP_NOTIFICATIONS_BY_APP, enabled)
+            .await
+            .map_err(|e| map_err(e.into()))
     }
 
     async fn list_devices(&self) -> Result<Vec<DeviceSnapshot>> {
@@ -1622,6 +1748,50 @@ impl Backend for DbusBackend {
         dev_call!(self, device_id, delete_media(ids))
     }
 
+    // The daemon's `SaveMedia` job writes the files itself; its signals are
+    // mapped in `watch_device`. A daemon from before that method gets the
+    // client-side job on top of `FetchMedia` (the mock's implementation).
+    async fn save_media(
+        &self,
+        device_id: &str,
+        items: &[super::SaveMediaItem],
+        folder: &str,
+    ) -> Result<String> {
+        if items.is_empty() {
+            return Err(BackendError::Daemon(gettext("Nothing was selected.")));
+        }
+        if items.len() > SAVE_MEDIA_MAX_IDS {
+            return Err(BackendError::Daemon(gettext(
+                "At most 10000 items can be downloaded at once. Select fewer items.",
+            )));
+        }
+        let proxy = self.device_proxy(device_id).await?;
+        let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
+        match proxy.save_media(&ids, folder).await {
+            Ok(job) => return Ok(job),
+            Err(e) if is_unknown_method(&e) => {
+                debug!(
+                    device = device_id,
+                    "daemon without SaveMedia: saving client-side"
+                );
+            }
+            Err(e) => return Err(map_err(e)),
+        }
+        let fetch: super::save_media::FetchStarter = Arc::new(move |id: String| {
+            let proxy = proxy.clone();
+            Box::pin(async move { proxy.fetch_media(&id).await.map_err(map_err) })
+        });
+        self.saver.start(device_id, items, folder, fetch)
+    }
+
+    async fn cancel_save_media(&self, device_id: &str, job_id: &str) -> Result<()> {
+        if self.saver.has_job(job_id) {
+            self.saver.cancel(job_id);
+            return Ok(());
+        }
+        dev_call!(self, device_id, cancel_media_save(job_id))
+    }
+
     async fn get_albums(&self, device_id: &str) -> Result<Vec<String>> {
         dev_call!(self, device_id, get_albums())
     }
@@ -1862,20 +2032,28 @@ impl Backend for DbusBackend {
 struct Watcher {
     conn: Connection,
     tx: EventSender,
+    /// Sees `MediaFetched` before it is sent on.
+    saver: super::save_media::ClientSaver,
     devices: HashMap<String, AbortHandle>,
 }
 
 impl Watcher {
     async fn run(weak: std::sync::Weak<DbusBackend>) -> Result<()> {
-        let (conn, tx, daemon) = {
+        let (conn, tx, daemon, saver) = {
             let Some(b) = weak.upgrade() else {
                 return Ok(());
             };
-            (b.conn.clone(), b.tx.clone(), b.daemon.clone())
+            (
+                b.conn.clone(),
+                b.tx.clone(),
+                b.daemon.clone(),
+                b.saver.clone(),
+            )
         };
         let mut w = Watcher {
             conn: conn.clone(),
             tx,
+            saver,
             devices: HashMap::new(),
         };
 
@@ -2078,9 +2256,10 @@ impl Watcher {
     fn spawn_device_watch(&mut self, id: &str, path: OwnedObjectPath) {
         let conn = self.conn.clone();
         let tx = self.tx.clone();
+        let saver = self.saver.clone();
         let id_owned = id.to_owned();
         let handle = tokio::spawn(async move {
-            if let Err(e) = watch_device(conn, tx, id_owned.clone(), path).await {
+            if let Err(e) = watch_device(conn, tx, saver, id_owned.clone(), path).await {
                 debug!(device = %id_owned, "device watcher ended: {e}");
             }
         });
@@ -2095,6 +2274,7 @@ type Dict = HashMap<String, OwnedValue>;
 async fn watch_device(
     conn: Connection,
     tx: EventSender,
+    saver: super::save_media::ClientSaver,
     id: String,
     path: OwnedObjectPath,
 ) -> Result<()> {
@@ -2113,6 +2293,7 @@ async fn watch_device(
 
     let send = |ev: BackendEvent| {
         let tx = tx.clone();
+        saver.observe(&ev);
         async move {
             debug!(%ev, "backend event");
             let _ = tx.send(ev).await;
@@ -2158,7 +2339,40 @@ async fn watch_device(
             continue;
         }
 
+        // The signal carries counts only; the lists come from `GetMediaSave`.
+        if member == "MediaSaveFinished" {
+            if let Ok(signal) = body.deserialize::<(String, String, u32, u32)>() {
+                let detail = match Device1Proxy::builder(&conn).path(path.clone()) {
+                    Ok(b) => match b.cache_properties(CacheProperties::No).build().await {
+                        Ok(proxy) => proxy.get_media_save(&signal.0).await.ok(),
+                        Err(_) => None,
+                    },
+                    Err(_) => None,
+                };
+                let result = save_media_result(&signal, detail.as_ref());
+                send(BackendEvent::SaveMediaFinished { device_id, result }).await;
+            }
+            continue;
+        }
+
         let event = match member {
+            "MediaSaveProgress" => body
+                .deserialize::<(String, u32, u32, u32, u64, u64)>()
+                .ok()
+                .map(|signal| BackendEvent::SaveMediaProgress {
+                    device_id,
+                    progress: save_media_progress(&signal),
+                }),
+            // Per-item results are read once, from `GetMediaSave`, at the end.
+            "MediaSaveItem" => continue,
+            "MediaFetchFailed" => body.deserialize::<(String, String, String)>().ok().map(
+                |(request_id, id, error)| BackendEvent::MediaFetchFailed {
+                    device_id,
+                    request_id,
+                    id,
+                    error,
+                },
+            ),
             "NotificationPosted" => {
                 body.deserialize::<Dict>()
                     .ok()
@@ -2455,6 +2669,33 @@ mod tests {
     }
 
     #[test]
+    fn conversation_reply_sim_and_dial_sim_error_names() {
+        use crate::backend::calls::{dial_sim_error, DialSimError};
+
+        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        dict.insert("thread_id".into(), s("7"));
+        // An older daemon sends no `sub_id`: the phone's default.
+        assert_eq!(conversation_from_dict(&dict).reply_sim, None);
+        dict.insert("sub_id".into(), ov(Value::I32(-1)));
+        assert_eq!(conversation_from_dict(&dict).reply_sim, None);
+        // 0 is a real subscription id.
+        dict.insert("sub_id".into(), ov(Value::I32(0)));
+        assert_eq!(conversation_from_dict(&dict).reply_sim, Some(0));
+        dict.insert("sub_id".into(), ov(Value::I32(2)));
+        let c = conversation_from_dict(&dict);
+        assert_eq!(c.thread_id, "7");
+        assert_eq!(c.reply_sim, Some(2));
+
+        // The error name of a `Dial` survives, with or without a message.
+        let text = daemon_error_text("org.tether.Error.ChooseSim", Some("pick a SIM first"));
+        assert_eq!(dial_sim_error(&text), Some(DialSimError::ChooseSim));
+        let text = daemon_error_text("org.tether.Error.UnknownSim", None);
+        assert_eq!(dial_sim_error(&text), Some(DialSimError::UnknownSim));
+        let text = daemon_error_text("org.tether.Error.Failed", Some("no service"));
+        assert_eq!(dial_sim_error(&text), None);
+    }
+
+    #[test]
     fn parses_message_with_attachments() {
         let mut att: HashMap<String, Value<'static>> = HashMap::new();
         att.insert("part_id".into(), Value::Str(Str::from("p1")));
@@ -2532,7 +2773,23 @@ mod tests {
         assert_eq!(info.self_name, "desk");
         assert!(info.auto_accept_files);
         assert!(info.message_notifications);
+        assert!(info.group_notifications_by_app);
         assert_eq!(info.clipboard_sync, ClipboardSyncMode::Both);
+    }
+
+    #[test]
+    fn group_notifications_by_app_is_read_from_its_property() {
+        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        props.insert(
+            PROP_GROUP_NOTIFICATIONS_BY_APP.into(),
+            OwnedValue::from(false),
+        );
+        assert!(!daemon_info_from_props(&props).group_notifications_by_app);
+        props.insert(
+            PROP_GROUP_NOTIFICATIONS_BY_APP.into(),
+            OwnedValue::from(true),
+        );
+        assert!(daemon_info_from_props(&props).group_notifications_by_app);
     }
 
     fn dict_value(entries: Vec<(&str, Value<'static>)>) -> ZDict<'static, 'static> {
@@ -2545,6 +2802,115 @@ mod tests {
                 .unwrap();
         }
         zd
+    }
+
+    fn pairs(items: &[(&str, &str)]) -> OwnedValue {
+        let first: Structure = StructureBuilder::new()
+            .add_field("")
+            .add_field("")
+            .build()
+            .unwrap();
+        let mut arr = Array::new(first.signature());
+        for (a, b) in items {
+            let st: Structure = StructureBuilder::new()
+                .add_field(a.to_string())
+                .add_field(b.to_string())
+                .build()
+                .unwrap();
+            arr.append(Value::Structure(st)).unwrap();
+        }
+        ov(Value::Array(arr))
+    }
+
+    #[test]
+    fn media_save_progress_counts_written_files_as_saved() {
+        let p = save_media_progress(&("job-7".into(), 12, 240, 2, 3_000_000, 90_000_000));
+        assert_eq!(p.job_id, "job-7");
+        assert_eq!((p.saved, p.failed, p.total), (12, 2, 240));
+        assert_eq!(p.done(), 14);
+    }
+
+    #[test]
+    fn media_save_result_comes_from_the_get_media_save_dict() {
+        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        dict.insert("job".into(), s("job-7"));
+        dict.insert("directory".into(), s("/home/u/Downloads/Tetheron"));
+        dict.insert("state".into(), s("done"));
+        dict.insert("total".into(), ov(Value::U32(4)));
+        dict.insert("done".into(), ov(Value::U32(2)));
+        dict.insert("failed".into(), ov(Value::U32(2)));
+        dict.insert("bytes_done".into(), ov(Value::U64(10)));
+        dict.insert("bytes_total".into(), ov(Value::U64(40)));
+        dict.insert("current".into(), s(""));
+        dict.insert(
+            "saved".into(),
+            pairs(&[
+                ("m1", "/home/u/Downloads/Tetheron/IMG_1.jpg"),
+                ("m2", "/home/u/Downloads/Tetheron/IMG_1 (2).jpg"),
+            ]),
+        );
+        dict.insert(
+            "errors".into(),
+            pairs(&[
+                ("m3", "the phone disconnected"),
+                ("m4", "the phone is not connected"),
+            ]),
+        );
+        let signal = ("job-7".to_owned(), "done".to_owned(), 2, 2);
+        let r = save_media_result(&signal, Some(&dict));
+        assert_eq!(r.job_id, "job-7");
+        assert_eq!(r.folder, "/home/u/Downloads/Tetheron");
+        assert_eq!(r.total, 4);
+        assert!(!r.cancelled);
+        assert_eq!(r.saved.len(), 2);
+        assert_eq!(r.saved[1].id, "m2");
+        assert_eq!(r.saved[1].path, "/home/u/Downloads/Tetheron/IMG_1 (2).jpg");
+        assert_eq!(r.failed.len(), 2);
+        assert_eq!(r.failed[0].id, "m3");
+        assert_eq!(r.failed[0].reason, "the phone disconnected");
+        assert_eq!(r.failed[0].name, "");
+        assert_eq!(r.skipped(), 0);
+    }
+
+    #[test]
+    fn cancelled_media_save_leaves_the_rest_as_skipped() {
+        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        dict.insert("job".into(), s("job-8"));
+        dict.insert("directory".into(), s("/data"));
+        dict.insert("state".into(), s("cancelled"));
+        // Any integer width is accepted.
+        dict.insert("total".into(), ov(Value::U64(300)));
+        dict.insert("saved".into(), pairs(&[("m1", "/data/a.jpg")]));
+        dict.insert("errors".into(), pairs(&[]));
+        let signal = ("job-8".to_owned(), "cancelled".to_owned(), 1, 0);
+        let r = save_media_result(&signal, Some(&dict));
+        assert!(r.cancelled);
+        assert_eq!(r.total, 300);
+        assert_eq!(r.saved.len(), 1);
+        assert!(r.failed.is_empty());
+        assert_eq!(r.skipped(), 299);
+    }
+
+    #[test]
+    fn media_save_result_without_the_dict_keeps_the_signal_counts() {
+        let signal = ("job-9".to_owned(), "done".to_owned(), 3, 1);
+        for detail in [None, Some(&HashMap::new())] {
+            let r = save_media_result(&signal, detail);
+            assert_eq!(r.job_id, "job-9");
+            assert_eq!(r.saved.len(), 3);
+            assert_eq!(r.failed.len(), 1);
+            assert_eq!(r.total, 4);
+            assert!(!r.cancelled);
+            assert!(r.saved.iter().all(|s| s.path.is_empty()));
+        }
+    }
+
+    #[test]
+    fn unknown_method_is_told_apart_from_other_errors() {
+        let unknown = zbus::Error::FDO(Box::new(fdo::Error::UnknownMethod("SaveMedia".into())));
+        assert!(is_unknown_method(&unknown));
+        let failed = zbus::Error::FDO(Box::new(fdo::Error::Failed("not connected".into())));
+        assert!(!is_unknown_method(&failed));
     }
 
     #[test]

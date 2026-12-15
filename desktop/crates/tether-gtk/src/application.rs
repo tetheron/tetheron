@@ -6,6 +6,7 @@
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,6 +18,10 @@ use tracing::{info, warn};
 
 use crate::apps::{pin, AppLaunch};
 use crate::backend::apps::{app_window_block, push_recent, AppWindowBlock};
+use crate::backend::calls::{
+    dial_sim_error, sim_choice_label, usable_sub_id, DialSimError, DEFAULT_SIM,
+};
+use crate::backend::pairing::{pairing_failure, pairing_success};
 use crate::backend::AppInfo;
 use crate::backend::{
     AudioTarget, Backend, BackendEvent, BtState, DaemonInfo, DeviceSnapshot, OfferedFile,
@@ -29,6 +34,7 @@ use crate::dialogs::{
     QrDialog, WebcamSetupDialog,
 };
 use crate::enhance::{EnhanceUi, WizardStart};
+use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::mirror::{MirrorTarget, MirrorUi};
 use crate::models::DeviceObject;
 #[cfg(feature = "tray")]
@@ -67,6 +73,9 @@ mod imp {
         /// `--mirror <id>` given at launch: `(device id, screen off)`, opened
         /// once the device is known.
         pub pending_mirror: RefCell<Option<(String, bool)>>,
+        /// `--pairing-qr` given at launch, or "Show pairing QR" asked for
+        /// before the daemon answered: the dialog opens once it can.
+        pub pending_qr: Cell<bool>,
         /// `--app <device> <package>` given at launch, likewise.
         pub pending_app: RefCell<Option<AppLaunch>>,
         /// Keeps the process alive between a `--mirror` launch and its window.
@@ -148,7 +157,7 @@ impl TetherApplication {
             glib::Char::from(b'b'),
             glib::OptionFlags::NONE,
             glib::OptionArg::None,
-            "Start without showing the window (tray only)",
+            &gettext("Start without showing the window (tray only)"),
             None,
         );
         app.add_main_option(
@@ -156,7 +165,7 @@ impl TetherApplication {
             glib::Char::from(0u8),
             glib::OptionFlags::NONE,
             glib::OptionArg::None,
-            "Run against an in-process fake daemon (needs the `mock` feature)",
+            &gettext("Run against an in-process fake daemon (needs the `mock` feature)"),
             None,
         );
         app.add_main_option(
@@ -164,20 +173,41 @@ impl TetherApplication {
             glib::Char::from(0u8),
             glib::OptionFlags::NONE,
             glib::OptionArg::String,
-            "Open the phone-screen window of a device",
-            Some("DEVICE-ID"),
+            &gettext("Open the phone-screen window of a device"),
+            // Translators: in the output of "tether --help": stands for the
+            // value of the option --mirror, the id of a device.
+            Some(&gettext("DEVICE-ID")),
         );
         app.add_main_option(
             "screen-off",
             glib::Char::from(0u8),
             glib::OptionFlags::NONE,
             glib::OptionArg::None,
-            "With --mirror: turn the phone's own screen off while it is shown",
+            &gettext("With --mirror: turn the phone's own screen off while it is shown"),
+            None,
+        );
+        app.add_main_option(
+            "pairing-qr",
+            glib::Char::from(0u8),
+            glib::OptionFlags::NONE,
+            glib::OptionArg::None,
+            &gettext("Open the window with the pairing QR code"),
             None,
         );
         app.connect_handle_local_options(|app, opts| {
             if opts.contains("background") {
                 app.imp().background.set(true);
+            }
+            if opts.contains("pairing-qr") {
+                // A running instance shows the dialog; this process is done.
+                if app.register(gio::Cancellable::NONE).is_ok() && app.is_remote() {
+                    app.activate_action("pairing-qr", None);
+                    return 0;
+                }
+                // First instance: the window opens as usual, and the dialog
+                // follows as soon as the daemon has answered.
+                app.imp().pending_qr.set(true);
+                app.imp().background.set(false);
             }
             if let Ok(Some(id)) = opts.lookup::<String>("mirror") {
                 let screen_off = opts.contains("screen-off");
@@ -563,6 +593,9 @@ impl TetherApplication {
                 self.refresh_preferences();
                 self.update_tray();
                 self.open_pending_mirror();
+                if imp.pending_qr.replace(false) {
+                    self.show_pairing_qr();
+                }
             }
             BackendEvent::DaemonUnavailable => {
                 imp.daemon_available.set(false);
@@ -693,22 +726,26 @@ impl TetherApplication {
                 success,
                 reason,
             } => {
+                // Translators: stands for the name of a device that is not
+                // known, in sentences like "Paired with {device}".
                 let name = self
                     .device_by_id(&device_id)
                     .map(|d| d.name())
-                    .unwrap_or_else(|| "device".to_owned());
-                let msg = if success {
-                    format!("Paired with {name}")
-                } else if reason.is_empty() {
-                    format!("Pairing with {name} failed")
-                } else {
-                    format!("Pairing with {name} failed: {reason}")
-                };
+                    .unwrap_or_else(|| gettext("the other device"));
                 if let Some(qr) = self.qr_dialog() {
                     qr.close();
                 }
                 let win = self.present_window();
-                win.toast(&msg);
+                if success {
+                    win.toast(&pairing_success(&name));
+                } else {
+                    let failure = pairing_failure(&name, &reason);
+                    if failure.brief {
+                        win.toast(&failure.text);
+                    } else {
+                        win.show_pairing_failure(&failure);
+                    }
+                }
                 if let Some(dev) = self.device_by_id(&device_id) {
                     win.device_changed(&dev);
                     if success {
@@ -772,9 +809,9 @@ impl TetherApplication {
                     dev.emit_send_result(&request_id, ok, &error, &message_id);
                     if !ok {
                         self.toast(&if error.is_empty() {
-                            "Message could not be sent".to_owned()
+                            gettext("Message could not be sent")
                         } else {
-                            format!("Message could not be sent: {error}")
+                            gettext_f("Message could not be sent: {error}", &[("error", &error)])
                         });
                     }
                 }
@@ -834,9 +871,16 @@ impl TetherApplication {
                     dev.emit_transfer_updated(&obj);
                     if failed {
                         self.toast(&if error.is_empty() {
-                            format!("Transfer of {title} failed")
+                            // Translators: {name} is the name of a file, or
+                            // a phrase like "3 files".
+                            gettext_f("Transfer of {name} failed", &[("name", &title)])
                         } else {
-                            format!("Transfer of {title} failed: {error}")
+                            // Translators: {name} is the name of a file, or
+                            // a phrase like "3 files".
+                            gettext_f(
+                                "Transfer of {name} failed: {error}",
+                                &[("name", &title), ("error", &error)],
+                            )
                         });
                     }
                 }
@@ -882,6 +926,29 @@ impl TetherApplication {
                     dev.emit_media_deleted(&request_id, &deleted, &failed, needs_confirmation);
                 }
             }
+            BackendEvent::MediaFetchFailed {
+                device_id,
+                id,
+                error,
+                ..
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_media_fetch_failed(&id, &error);
+                }
+            }
+            BackendEvent::SaveMediaProgress {
+                device_id,
+                progress,
+            } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_save_media_progress(progress);
+                }
+            }
+            BackendEvent::SaveMediaFinished { device_id, result } => {
+                if let Some(dev) = self.device_by_id(&device_id) {
+                    dev.emit_save_media_finished(result);
+                }
+            }
             BackendEvent::CallStateChanged { device_id, calls } => {
                 if let Some(dev) = self.device_by_id(&device_id) {
                     dev.set_calls(calls);
@@ -901,11 +968,15 @@ impl TetherApplication {
                 if let Some(dev) = self.device_by_id(&device_id) {
                     dev.emit_call_command_failed(&request_id, &error);
                 }
-                self.toast(&if error.is_empty() {
-                    "The phone could not carry out the call command".to_owned()
-                } else {
-                    format!("Call failed: {error}")
-                });
+                // A question about the SIM is answered with the chooser
+                // (see `dial`).
+                if dial_sim_error(&error).is_none() {
+                    self.toast(&if error.is_empty() {
+                        gettext("The phone could not carry out the call command")
+                    } else {
+                        gettext_f("Call failed: {error}", &[("error", &error)])
+                    });
+                }
             }
             BackendEvent::CallLogChanged { device_id } => {
                 if let Some(dev) = self.device_by_id(&device_id) {
@@ -1099,7 +1170,11 @@ impl TetherApplication {
     pub fn pick_and_send_files(&self, dev: &DeviceObject) {
         let win = self.present_window();
         let dialog = gtk::FileDialog::builder()
-            .title(format!("Send files to {}", dev.name()))
+            // Translators: title of a file chooser; {device} is the name of a phone.
+            .title(gettext_f(
+                "Send files to {device}",
+                &[("device", &dev.name())],
+            ))
             .modal(true)
             .build();
         let app = self.clone();
@@ -1132,15 +1207,25 @@ impl TetherApplication {
             .map(|p| p.to_string_lossy().into_owned())
             .collect();
         if paths.is_empty() {
-            self.toast("Nothing to send: only regular files can be transferred");
+            self.toast(&gettext(
+                "Nothing to send: only regular files can be transferred",
+            ));
             return;
         }
         if !dev.connected() {
-            self.toast(&format!("{} is not connected", dev.name()));
+            // Translators: {device} is the name of a phone.
+            self.toast(&gettext_f(
+                "{device} is not connected",
+                &[("device", &dev.name())],
+            ));
             return;
         }
         if !dev.has_capability("files") {
-            self.toast(&format!("{} does not support file transfers", dev.name()));
+            // Translators: {device} is the name of a phone.
+            self.toast(&gettext_f(
+                "{device} does not support file transfers",
+                &[("device", &dev.name())],
+            ));
             return;
         }
         let backend = self.backend();
@@ -1150,15 +1235,32 @@ impl TetherApplication {
         glib::spawn_future_local(async move {
             match backend.send_files(&dev.id(), &paths).await {
                 Ok(_) => {
-                    let what = if n == 1 {
-                        util::file_name(&paths[0])
+                    app.toast(&if n == 1 {
+                        // Translators: {name} is the name of a file,
+                        // {device} the name of a phone.
+                        gettext_f(
+                            "Sending {name} to {device}",
+                            &[
+                                ("name", &util::file_name(&paths[0])),
+                                ("device", &dev.name()),
+                            ],
+                        )
                     } else {
-                        format!("{n} files")
-                    };
-                    app.toast(&format!("Sending {what} to {}", dev.name()));
+                        // Translators: {n} is a number of files (two or
+                        // more), {device} the name of a phone.
+                        ngettext_f(
+                            "Sending {n} file to {device}",
+                            "Sending {n} files to {device}",
+                            n as u64,
+                            &[("n", &n), ("device", &dev.name())],
+                        )
+                    });
                     app.with_window(|w| w.show_files_tab(&dev));
                 }
-                Err(e) => app.toast(&format!("Could not send files: {e}")),
+                Err(e) => app.toast(&gettext_f(
+                    "Could not send files: {error}",
+                    &[("error", &e)],
+                )),
             }
         });
     }
@@ -1173,23 +1275,37 @@ impl TetherApplication {
         let visible = self.window().is_some_and(|w| w.is_visible());
         if visible {
             let toast = adw::Toast::builder()
-                .title(format!("Received {name} from {}", dev.name()))
-                .button_label("Open folder")
+                // Translators: {name} is the name of a file, {device} the
+                // name of a phone.
+                .title(gettext_f(
+                    "Received {name} from {device}",
+                    &[("name", &name), ("device", &dev.name())],
+                ))
+                .button_label(gettext("Open folder"))
                 .action_name("app.open-folder")
                 .action_target(&path.to_variant())
                 .timeout(8)
                 .build();
             self.add_toast(toast);
         } else {
-            let n = gio::Notification::new(&format!("File received from {}", dev.name()));
+            // Translators: title of a notification; {device} is the name of a phone.
+            let n = gio::Notification::new(&gettext_f(
+                "File received from {device}",
+                &[("device", &dev.name())],
+            ));
             n.set_body(Some(&name));
             n.set_icon(&gio::ThemedIcon::new("document-save-symbolic"));
             n.add_button_with_target_value(
-                "Open folder",
+                &gettext("Open folder"),
                 "app.open-folder",
                 Some(&path.to_variant()),
             );
-            n.add_button_with_target_value("Open", "app.open-file", Some(&path.to_variant()));
+            // Translators: button of a notification about a received file: open the file.
+            n.add_button_with_target_value(
+                &gettext("Open"),
+                "app.open-file",
+                Some(&path.to_variant()),
+            );
             n.set_default_action_and_target_value(
                 "app.select-device",
                 Some(&dev.id().to_variant()),
@@ -1207,7 +1323,11 @@ impl TetherApplication {
             glib::spawn_future_local(async move {
                 if let Err(e) = launcher.launch_future(win.as_ref()).await {
                     warn!(url, "cannot open shared URL: {e}");
-                    app.toast(&format!("Could not open {url}: {e}"));
+                    // Translators: {url} is a web address shared by the phone.
+                    app.toast(&gettext_f(
+                        "Could not open {url}: {error}",
+                        &[("url", &url), ("error", &e)],
+                    ));
                 }
             });
             return;
@@ -1217,19 +1337,23 @@ impl TetherApplication {
             return;
         }
         let toast = adw::Toast::builder()
-            .title(format!(
-                "{} shared: {}",
-                dev.name(),
-                crate::clipboard::preview(content)
+            // Translators: {device} is the name of a phone, {text} the start
+            // of the text or the web address it shared.
+            .title(gettext_f(
+                "{device} shared: {text}",
+                &[
+                    ("device", &dev.name()),
+                    ("text", &crate::clipboard::preview(content)),
+                ],
             ))
-            .button_label("Copy")
+            .button_label(gettext("Copy"))
             .timeout(10)
             .build();
         let content = content.to_owned();
         let app = self.clone();
         toast.connect_button_clicked(move |_| {
             if ClipboardSync::set_text(&content) {
-                app.toast("Copied to the clipboard");
+                app.toast(&gettext("Copied to the clipboard"));
             }
         });
         self.present_window();
@@ -1245,7 +1369,11 @@ impl TetherApplication {
     /// Open the thread with `number`, or a new message to it.
     pub fn message_number(&self, dev: &DeviceObject, number: &str) {
         if !dev.has_capability("messages") {
-            self.toast(&format!("{} does not support messages", dev.name()));
+            // Translators: {device} is the name of a phone.
+            self.toast(&gettext_f(
+                "{device} does not support messages",
+                &[("device", &dev.name())],
+            ));
             return;
         }
         match dev.find_conversation_by_addresses(&[number.to_owned()]) {
@@ -1273,7 +1401,11 @@ impl TetherApplication {
     }
 
     /// `Dial(number, sub_id)`; `done(ok)` runs once the daemon accepted or
-    /// refused the request (a later `CallCommandFailed` is toasted).
+    /// refused the request (a later `CallCommandFailed` is toasted). A
+    /// negative `sub_id` sends no SIM and the phone uses its default. When
+    /// the phone wants a SIM to be chosen (`choose_sim`), or no longer has
+    /// the one that was sent (`unknown_sim`), a chooser is shown and the call
+    /// is placed with the answer.
     pub fn dial(
         &self,
         dev: &DeviceObject,
@@ -1281,34 +1413,208 @@ impl TetherApplication {
         sub_id: i32,
         done: impl FnOnce(bool) + 'static,
     ) {
+        // The phone may be asked about the SIM twice: once for the SIM that
+        // was sent, once for the one chosen after that.
+        self.dial_inner(dev, number, sub_id, 2, Box::new(done));
+    }
+
+    fn dial_inner(
+        &self,
+        dev: &DeviceObject,
+        number: &str,
+        sub_id: i32,
+        sim_questions_left: u8,
+        done: Box<dyn FnOnce(bool)>,
+    ) {
         let snap = dev.snapshot();
         if !snap.connected {
-            self.toast(&format!("{} is not connected", snap.name));
+            // Translators: {device} is the name of a phone.
+            self.toast(&gettext_f(
+                "{device} is not connected",
+                &[("device", &snap.name)],
+            ));
             done(false);
             return;
         }
-        // A log entry's SIM may no longer be in the phone.
-        let sub_id = if snap.sims.is_empty() || snap.sims.iter().any(|s| s.sub_id == sub_id) {
-            sub_id
-        } else {
-            snap.sims[0].sub_id
-        };
+        // A log entry's SIM may no longer be in the phone: the phone decides.
+        let sub_id = usable_sub_id(&snap.sims, sub_id);
         let backend = self.backend();
         let app = self.clone();
         let dev = dev.clone();
         let number = number.trim().to_owned();
         glib::spawn_future_local(async move {
             match backend.dial(&dev.id(), &number, sub_id).await {
-                Ok(_request_id) => {
+                Ok(request_id) => {
                     app.call_ui().dial_started(&app, &dev);
                     done(true);
+                    app.watch_for_sim_question(&dev, &request_id, &number, sim_questions_left);
                 }
-                Err(e) => {
-                    app.toast(&format!("Could not place the call: {e}"));
-                    done(false);
-                }
+                Err(e) => match dial_sim_error(&e.to_string()) {
+                    Some(question) if sim_questions_left > 0 => {
+                        app.answer_sim_question(
+                            &dev,
+                            &number,
+                            question,
+                            sim_questions_left - 1,
+                            done,
+                        );
+                    }
+                    Some(question) => {
+                        app.toast(&sim_question_failure(question));
+                        done(false);
+                    }
+                    None => {
+                        app.toast(&gettext_f(
+                            "Could not place the call: {error}",
+                            &[("error", &e)],
+                        ));
+                        done(false);
+                    }
+                },
             }
         });
+    }
+
+    /// The phone may refuse an accepted `Dial` a moment later
+    /// (`CallCommandFailed`) because of its SIM: answer that like a refusal
+    /// of the call itself. The watch ends with the first failure of this
+    /// request, or after half a minute.
+    fn watch_for_sim_question(
+        &self,
+        dev: &DeviceObject,
+        request_id: &str,
+        number: &str,
+        sim_questions_left: u8,
+    ) {
+        let handler: Rc<RefCell<Option<glib::SignalHandlerId>>> = Rc::default();
+        let app = self.clone();
+        let (request_id, number) = (request_id.to_owned(), number.to_owned());
+        let slot = handler.clone();
+        let id = dev.connect_call_command_failed(move |dev, failed_id, error| {
+            if failed_id != request_id {
+                return;
+            }
+            if let Some(id) = slot.borrow_mut().take() {
+                dev.disconnect(id);
+            }
+            match dial_sim_error(error) {
+                Some(question) if sim_questions_left > 0 => app.answer_sim_question(
+                    dev,
+                    &number,
+                    question,
+                    sim_questions_left - 1,
+                    Box::new(|_| {}),
+                ),
+                Some(question) => app.toast(&sim_question_failure(question)),
+                None => {}
+            }
+        });
+        *handler.borrow_mut() = Some(id);
+        let dev = dev.clone();
+        glib::timeout_add_local_once(Duration::from_secs(30), move || {
+            if let Some(id) = handler.borrow_mut().take() {
+                dev.disconnect(id);
+            }
+        });
+    }
+
+    /// The phone refused a call because of its SIM. `choose_sim`: ask which
+    /// SIM. `unknown_sim`: read the SIM list again, then ask; with fewer
+    /// than two SIMs left, call again without a SIM.
+    fn answer_sim_question(
+        &self,
+        dev: &DeviceObject,
+        number: &str,
+        question: DialSimError,
+        sim_questions_left: u8,
+        done: Box<dyn FnOnce(bool)>,
+    ) {
+        let app = self.clone();
+        let dev = dev.clone();
+        let number = number.to_owned();
+        glib::spawn_future_local(async move {
+            // Our SIM list is out of date when the phone lacks a SIM we
+            // sent, or asks for a choice we cannot offer.
+            if question == DialSimError::UnknownSim || dev.snapshot().sims.len() < 2 {
+                match app.backend().list_devices().await {
+                    Ok(list) => {
+                        if let Some(snap) = list.into_iter().find(|d| d.id == dev.id()) {
+                            dev.update(snap);
+                        }
+                    }
+                    Err(e) => warn!(device = %dev.id(), "re-reading the SIM list failed: {e}"),
+                }
+            }
+            if dev.snapshot().sims.len() >= 2 {
+                app.choose_sim_and_dial(&dev, &number, question, sim_questions_left, done);
+            } else if question == DialSimError::UnknownSim {
+                app.dial_inner(&dev, &number, DEFAULT_SIM, sim_questions_left, done);
+            } else {
+                app.toast(&sim_question_failure(question));
+                done(false);
+            }
+        });
+    }
+
+    /// "Which SIM?" for a call the phone would not place.
+    fn choose_sim_and_dial(
+        &self,
+        dev: &DeviceObject,
+        number: &str,
+        question: DialSimError,
+        sim_questions_left: u8,
+        done: Box<dyn FnOnce(bool)>,
+    ) {
+        let snap = dev.snapshot();
+        let win = self.present_window();
+        let body = match question {
+            // Translators: {device} is the name of a phone, {number} the
+            // phone number that is called.
+            DialSimError::ChooseSim => gettext_f(
+                "{device} has more than one SIM and no default for calls. The call to {number} is placed with the SIM you choose.",
+                &[("device", &snap.name), ("number", &number)],
+            ),
+            // Translators: {device} is the name of a phone, {number} the
+            // phone number that is called.
+            DialSimError::UnknownSim => gettext_f(
+                "The SIM chosen for this call is no longer in {device}. The call to {number} is placed with the SIM you choose.",
+                &[("device", &snap.name), ("number", &number)],
+            ),
+        };
+        let dialog = adw::AlertDialog::builder()
+            .heading(gettext("Choose a SIM for this call"))
+            .body(body)
+            .close_response("cancel")
+            .build();
+        dialog.add_response("cancel", &gettext("Cancel"));
+        for (i, sim) in snap.sims.iter().enumerate() {
+            // An underscore in a response label marks a mnemonic.
+            dialog.add_response(
+                &sim.sub_id.to_string(),
+                &sim_choice_label(&snap.sims, i).replace('_', "__"),
+            );
+        }
+        let app = self.clone();
+        let dev = dev.clone();
+        let number = number.to_owned();
+        let done = RefCell::new(Some(done));
+        dialog.connect_response(None, move |_, response| {
+            let Some(done) = done.borrow_mut().take() else {
+                return;
+            };
+            match response.parse::<i32>() {
+                Ok(sub_id) => {
+                    // The dialer starts on this SIM from now on.
+                    let id = dev.id();
+                    app.update_config(|c| {
+                        c.call_sim.insert(id, sub_id);
+                    });
+                    app.dial_inner(&dev, &number, sub_id, sim_questions_left, done);
+                }
+                Err(_) => done(false),
+            }
+        });
+        dialog.present(Some(&win));
     }
 
     /// `AnswerCall`, then route the audio to `target` when the daemon's
@@ -1341,12 +1647,18 @@ impl TetherApplication {
                         // Give the phone a moment to make the call active.
                         glib::timeout_future(Duration::from_millis(700)).await;
                         if let Err(e) = backend.set_call_audio(&dev_id, &call_id, t).await {
-                            app.toast(&format!("Could not switch the call audio: {e}"));
+                            app.toast(&gettext_f(
+                                "Could not switch the call audio: {error}",
+                                &[("error", &e)],
+                            ));
                         }
                     }
                 }
                 Err(e) => {
-                    app.toast(&format!("Could not answer the call: {e}"));
+                    app.toast(&gettext_f(
+                        "Could not answer the call: {error}",
+                        &[("error", &e)],
+                    ));
                     done(false);
                 }
             }
@@ -1410,7 +1722,7 @@ impl TetherApplication {
         let snap = dev.snapshot();
         if let Err(block) = app_window_block(&snap) {
             let win = self.present_window();
-            win.toast(block.text());
+            win.toast(&block.text());
             if block == AppWindowBlock::NeedsSetUp {
                 self.show_enhanced_setup(dev);
             }
@@ -1430,8 +1742,15 @@ impl TetherApplication {
         let Some(dev) = self.device_by_id_prefix(device) else {
             if self.daemon_available() {
                 warn!(device, "--app: no such device");
-                let n = gio::Notification::new("Phone app");
-                n.set_body(Some(&format!("Tether does not know a device “{device}”.")));
+                // Translators: title of a notification about a phone app
+                // that could not be opened.
+                let n = gio::Notification::new(&gettext("Phone app"));
+                // Translators: {id} is the device id that was given on the
+                // command line.
+                n.set_body(Some(&gettext_f(
+                    "Tether does not know a device “{id}”.",
+                    &[("id", &device)],
+                )));
                 self.send_notification(Some("app-unknown-device"), &n);
                 self.imp().mirror_hold.borrow_mut().take();
             } else {
@@ -1473,8 +1792,17 @@ impl TetherApplication {
         let info = info.clone();
         glib::spawn_future_local(async move {
             match backend.start_app(&dev.id(), &info.package).await {
-                Ok(()) => app.toast(&format!("Opened {} on {}", info.title(), dev.name())),
-                Err(e) => app.toast(&format!("Could not open {}: {e}", info.title())),
+                // Translators: {app} is the name of a phone app, {device}
+                // the name of the phone.
+                Ok(()) => app.toast(&gettext_f(
+                    "Opened {app} on {device}",
+                    &[("app", &info.title()), ("device", &dev.name())],
+                )),
+                // Translators: {app} is the name of a phone app.
+                Err(e) => app.toast(&gettext_f(
+                    "Could not open {app}: {error}",
+                    &[("app", &info.title()), ("error", &e)],
+                )),
             }
         });
     }
@@ -1486,7 +1814,10 @@ impl TetherApplication {
         let id = dev.id();
         glib::spawn_future_local(async move {
             if let Err(e) = backend.set_phone_audio(&id, on).await {
-                app.toast(&format!("Could not switch the phone audio: {e}"));
+                app.toast(&gettext_f(
+                    "Could not switch the phone audio: {error}",
+                    &[("error", &e)],
+                ));
             }
         });
     }
@@ -1533,9 +1864,9 @@ impl TetherApplication {
         glib::spawn_future_local(async move {
             if let Err(e) = backend.set_webcam(&dev.id(), on).await {
                 app.toast(&if on {
-                    format!("Could not switch the webcam on: {e}")
+                    gettext_f("Could not switch the webcam on: {error}", &[("error", &e)])
                 } else {
-                    format!("Could not switch the webcam off: {e}")
+                    gettext_f("Could not switch the webcam off: {error}", &[("error", &e)])
                 });
                 // Put the switch back where the daemon has it.
                 dev.emit_webcam_changed();
@@ -1553,7 +1884,10 @@ impl TetherApplication {
         let dev = dev.clone();
         glib::spawn_future_local(async move {
             if let Err(e) = backend.configure_webcam(&dev.id(), config).await {
-                app.toast(&format!("Could not change the camera: {e}"));
+                app.toast(&gettext_f(
+                    "Could not change the camera: {error}",
+                    &[("error", &e)],
+                ));
                 dev.emit_webcam_changed();
             }
         });
@@ -1569,7 +1903,7 @@ impl TetherApplication {
     /// "Pin to desktop" / "Unpin".
     pub fn set_app_pinned(&self, dev: &DeviceObject, info: &AppInfo, pinned: bool) {
         let Some(data) = pin::data_dir() else {
-            self.toast("This computer has no place for launcher entries");
+            self.toast(&gettext("This computer has no place for launcher entries"));
             return;
         };
         let result = if pinned {
@@ -1578,7 +1912,7 @@ impl TetherApplication {
                 phone_name: dev.name(),
                 device_id: dev.id(),
                 package: info.package.clone(),
-                exec: pin::exec_command(std::env::current_exe().ok().as_deref(), self.is_mock()),
+                exec: pin::exec_command(pin::this_launcher_program(), self.is_mock()),
                 icon: None,
             };
             let icon = (!info.icon.is_empty()).then(|| PathBuf::from(&info.icon));
@@ -1587,12 +1921,20 @@ impl TetherApplication {
             pin::unpin(&data, &dev.id(), &info.package)
         };
         match result {
-            Ok(()) if pinned => self.toast(&format!(
-                "{} is now in this computer's app menu",
-                info.title()
+            // Translators: {app} is the name of a phone app.
+            Ok(()) if pinned => self.toast(&gettext_f(
+                "{app} is now in this computer's app menu",
+                &[("app", &info.title())],
             )),
-            Ok(()) => self.toast(&format!("{} was removed from the app menu", info.title())),
-            Err(e) => self.toast(&format!("Could not update the app menu: {e}")),
+            // Translators: {app} is the name of a phone app.
+            Ok(()) => self.toast(&gettext_f(
+                "{app} was removed from the app menu",
+                &[("app", &info.title())],
+            )),
+            Err(e) => self.toast(&gettext_f(
+                "Could not update the app menu: {error}",
+                &[("error", &e)],
+            )),
         }
         dev.emit_apps_changed();
     }
@@ -1606,8 +1948,15 @@ impl TetherApplication {
             }
             None if self.daemon_available() => {
                 warn!(device = id, "--mirror: no such device");
-                let n = gio::Notification::new("Phone screen");
-                n.set_body(Some(&format!("Tether does not know a device “{id}”.")));
+                // Translators: title of a notification about a phone-screen
+                // window that could not be opened.
+                let n = gio::Notification::new(&gettext("Phone screen"));
+                // Translators: {id} is the device id that was given on the
+                // command line.
+                n.set_body(Some(&gettext_f(
+                    "Tether does not know a device “{id}”.",
+                    &[("id", &id)],
+                )));
                 self.send_notification(Some("mirror-unknown-device"), &n);
                 self.imp().mirror_hold.borrow_mut().take();
             }
@@ -1699,6 +2048,12 @@ impl TetherApplication {
 
     pub fn show_pairing_qr(&self) {
         let win = self.present_window();
+        if self.imp().backend.get().is_none() || !self.daemon_available() {
+            // Asked for before the daemon answered (at launch, or while the
+            // service is not running): open the dialog once it can work.
+            self.imp().pending_qr.set(true);
+            return;
+        }
         if let Some(existing) = self.qr_dialog() {
             existing.present(Some(&win));
             return;
@@ -1740,7 +2095,9 @@ impl TetherApplication {
             .license_type(gtk::License::Gpl30)
             .website("https://github.com/tetheron/tetheron")
             .issue_url("https://github.com/tetheron/tetheron/issues")
-            .comments("Keep your Android phone and your Linux desktop in sync: notifications, messages, calls, photos, files, media and clipboard, over your own network.")
+            .comments(gettext("Keep your Android phone and your Linux desktop in sync: notifications, messages, calls, photos, files, media and clipboard, over your own network."))
+            // Translators: your name(s), one per line; shown in the About dialog.
+            .translator_credits(gettext("translator-credits"))
             .build();
         about.present(Some(&win));
     }
@@ -1756,7 +2113,10 @@ impl TetherApplication {
             match res {
                 Ok(_) => info!("service started"),
                 Err(e) => {
-                    app.toast(&format!("Could not start the Tether service: {e}"));
+                    app.toast(&gettext_f(
+                        "Could not start the Tether service: {error}",
+                        &[("error", &e)],
+                    ));
                 }
             }
         });
@@ -1918,5 +2278,17 @@ impl TetherApplication {
             let available = self.daemon_available();
             handle.update(available, devices);
         }
+    }
+}
+
+/// What to say when the phone still refuses a call because of its SIM.
+fn sim_question_failure(question: DialSimError) -> String {
+    match question {
+        DialSimError::ChooseSim => {
+            gettext("The phone asks which SIM to use for this call. Start the call on the phone.")
+        }
+        DialSimError::UnknownSim => gettext(
+            "The phone no longer has the SIM chosen for this call. Start the call on the phone.",
+        ),
     }
 }

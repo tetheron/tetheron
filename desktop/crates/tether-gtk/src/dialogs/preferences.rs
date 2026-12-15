@@ -14,6 +14,7 @@ use crate::application::TetherApplication;
 use crate::backend::ClipboardSyncMode;
 use crate::clipboard::ClipboardSync;
 use crate::config;
+use crate::i18n::{gettext, gettext_f};
 
 mod imp {
     use super::*;
@@ -24,6 +25,7 @@ mod imp {
         pub discoverable_row: adw::SwitchRow,
         pub desktop_notifications_row: adw::SwitchRow,
         pub message_notifications_row: adw::SwitchRow,
+        pub group_notifications_row: adw::SwitchRow,
         pub download_dir_row: adw::ActionRow,
         pub download_dir_button: gtk::Button,
         pub auto_accept_row: adw::SwitchRow,
@@ -79,7 +81,7 @@ impl Default for PreferencesDialog {
 impl PreferencesDialog {
     pub fn new() -> Self {
         let dialog: Self = glib::Object::builder()
-            .property("title", "Preferences")
+            .property("title", gettext("Preferences"))
             .property("search-enabled", false)
             .build();
         dialog.refresh();
@@ -89,15 +91,16 @@ impl PreferencesDialog {
     fn build_ui(&self) {
         let imp = self.imp();
         let page = adw::PreferencesPage::builder()
-            .title("General")
+            .title(gettext("General"))
             .icon_name("preferences-system-symbolic")
             .build();
 
         // --- This computer -------------------------------------------------
-        imp.daemon_group.set_title("This computer");
-        imp.daemon_group
-            .set_description(Some("How this desktop appears to phones on the network."));
-        imp.name_row.set_title("Device name");
+        imp.daemon_group.set_title(&gettext("This computer"));
+        imp.daemon_group.set_description(Some(&gettext(
+            "How this desktop appears to phones on the network.",
+        )));
+        imp.name_row.set_title(&gettext("Device name"));
         imp.name_row.set_show_apply_button(true);
         let dialog = self.clone();
         imp.name_row.connect_apply(move |row| {
@@ -110,9 +113,10 @@ impl PreferencesDialog {
         });
         imp.daemon_group.add(&imp.name_row);
 
-        imp.discoverable_row.set_title("Discoverable");
-        imp.discoverable_row
-            .set_subtitle("Announce this computer on the local network so phones can find it");
+        imp.discoverable_row.set_title(&gettext("Discoverable"));
+        imp.discoverable_row.set_subtitle(&gettext(
+            "Announce this computer on the local network so phones can find it",
+        ));
         let dialog = self.clone();
         imp.discoverable_row.connect_active_notify(move |row| {
             if dialog.imp().updating.get() {
@@ -123,18 +127,18 @@ impl PreferencesDialog {
         });
         imp.daemon_group.add(&imp.discoverable_row);
 
-        imp.version_row.set_title("Service version");
+        imp.version_row.set_title(&gettext("Service version"));
         imp.version_row.add_css_class("property");
         imp.daemon_group.add(&imp.version_row);
         page.add(&imp.daemon_group);
 
         // --- Notifications -------------------------------------------------
-        imp.notifications_group.set_title("Notifications");
+        imp.notifications_group.set_title(&gettext("Notifications"));
         imp.desktop_notifications_row
-            .set_title("Show phone notifications on this desktop");
-        imp.desktop_notifications_row.set_subtitle(
+            .set_title(&gettext("Show phone notifications on this desktop"));
+        imp.desktop_notifications_row.set_subtitle(&gettext(
             "Mirror them as regular desktop notifications with reply and dismiss actions",
-        );
+        ));
         let dialog = self.clone();
         imp.desktop_notifications_row
             .connect_active_notify(move |row| {
@@ -149,10 +153,10 @@ impl PreferencesDialog {
         imp.notifications_group.add(&imp.desktop_notifications_row);
 
         imp.message_notifications_row
-            .set_title("Notify about new messages");
-        imp.message_notifications_row.set_subtitle(
+            .set_title(&gettext("Notify about new messages"));
+        imp.message_notifications_row.set_subtitle(&gettext(
             "Desktop notification with a Reply action for incoming SMS/MMS (not while the thread is open)",
-        );
+        ));
         let dialog = self.clone();
         imp.message_notifications_row
             .connect_active_notify(move |row| {
@@ -163,14 +167,33 @@ impl PreferencesDialog {
                 dialog.call(move |b| Box::pin(async move { b.set_message_notifications(v).await }));
             });
         imp.notifications_group.add(&imp.message_notifications_row);
+
+        imp.group_notifications_row
+            .set_title(&gettext("Group pop-ups by app"));
+        imp.group_notifications_row.set_subtitle(&gettext(
+            "One pop-up for each phone app. Dismissing it dismisses all of that app's notifications on the phone.",
+        ));
+        let dialog = self.clone();
+        imp.group_notifications_row
+            .connect_active_notify(move |row| {
+                if dialog.imp().updating.get() {
+                    return;
+                }
+                let v = row.is_active();
+                dialog.call(move |b| {
+                    Box::pin(async move { b.set_group_notifications_by_app(v).await })
+                });
+            });
+        imp.notifications_group.add(&imp.group_notifications_row);
         page.add(&imp.notifications_group);
 
         // --- Calls -------------------------------------------------------------
-        imp.calls_group.set_title("Calls");
-        imp.call_audio_row.set_title("Answer calls on this PC");
-        imp.call_audio_row.set_subtitle(
+        imp.calls_group.set_title(&gettext("Calls"));
+        imp.call_audio_row
+            .set_title(&gettext("Answer calls on this PC"));
+        imp.call_audio_row.set_subtitle(&gettext(
             "Route call audio to the PC's speakers and microphone when you answer (needs Bluetooth call audio)",
-        );
+        ));
         let dialog = self.clone();
         imp.call_audio_row.connect_active_notify(move |row| {
             if dialog.imp().updating.get() {
@@ -181,10 +204,10 @@ impl PreferencesDialog {
         });
         imp.calls_group.add(&imp.call_audio_row);
 
-        imp.ringtone_row.set_title("Ring on this PC");
-        imp.ringtone_row.set_subtitle(
+        imp.ringtone_row.set_title(&gettext("Ring on this PC"));
+        imp.ringtone_row.set_subtitle(&gettext(
             "Play a ringtone here for incoming calls (not while the phone is silenced or Do not disturb is on)",
-        );
+        ));
         let dialog = self.clone();
         imp.ringtone_row.connect_active_notify(move |row| {
             if dialog.imp().updating.get() {
@@ -195,10 +218,11 @@ impl PreferencesDialog {
         });
         imp.calls_group.add(&imp.ringtone_row);
 
-        imp.pause_media_row.set_title("Pause media during calls");
-        imp.pause_media_row.set_subtitle(
+        imp.pause_media_row
+            .set_title(&gettext("Pause media during calls"));
+        imp.pause_media_row.set_subtitle(&gettext(
             "Pause music and videos playing on this desktop while a call rings or is active, and resume afterwards",
-        );
+        ));
         let dialog = self.clone();
         imp.pause_media_row.connect_active_notify(move |row| {
             if dialog.imp().updating.get() {
@@ -211,17 +235,17 @@ impl PreferencesDialog {
         page.add(&imp.calls_group);
 
         // --- Files -----------------------------------------------------------
-        imp.files_group.set_title("Files");
-        imp.download_dir_row.set_title("Download folder");
+        imp.files_group.set_title(&gettext("Files"));
+        imp.download_dir_row.set_title(&gettext("Download folder"));
         imp.download_dir_row
-            .set_subtitle("Files sent from the phone are saved here");
+            .set_subtitle(&gettext("Files sent from the phone are saved here"));
         imp.download_dir_row.add_css_class("property");
         imp.download_dir_button
             .set_icon_name("folder-open-symbolic");
         imp.download_dir_button.add_css_class("flat");
         imp.download_dir_button.set_valign(gtk::Align::Center);
         imp.download_dir_button
-            .set_tooltip_text(Some("Choose a folder"));
+            .set_tooltip_text(Some(&gettext("Choose a folder")));
         let dialog = self.clone();
         imp.download_dir_button
             .connect_clicked(move |_| dialog.pick_download_dir());
@@ -231,9 +255,10 @@ impl PreferencesDialog {
         imp.files_group.add(&imp.download_dir_row);
 
         imp.auto_accept_row
-            .set_title("Accept files from paired phones automatically");
-        imp.auto_accept_row
-            .set_subtitle("When off, Tether asks before each incoming transfer");
+            .set_title(&gettext("Accept files from paired phones automatically"));
+        imp.auto_accept_row.set_subtitle(&gettext(
+            "When off, Tether asks before each incoming transfer",
+        ));
         let dialog = self.clone();
         imp.auto_accept_row.connect_active_notify(move |row| {
             if dialog.imp().updating.get() {
@@ -246,14 +271,15 @@ impl PreferencesDialog {
         page.add(&imp.files_group);
 
         // --- Clipboard ---------------------------------------------------------
-        imp.clipboard_group.set_title("Clipboard");
-        imp.clipboard_group.set_description(Some(if ClipboardSync::is_wayland() {
-            "On Wayland, text copied on this desktop is sent to the phone only while the Tetheron window is focused."
+        imp.clipboard_group.set_title(&gettext("Clipboard"));
+        imp.clipboard_group.set_description(Some(&if ClipboardSync::is_wayland() {
+            gettext("On Wayland, text copied on this desktop is sent to the phone only while the Tetheron window is focused.")
         } else {
-            "Text copied on this desktop is pushed to the phone; text the phone shares via the Tether tile lands on this clipboard."
+            gettext("Text copied on this desktop is pushed to the phone; text the phone shares via the Tether tile lands on this clipboard.")
         }));
-        imp.clipboard_row.set_title("Sync clipboard");
-        let labels: Vec<&str> = ClipboardSyncMode::ALL.iter().map(|m| m.label()).collect();
+        imp.clipboard_row.set_title(&gettext("Sync clipboard"));
+        let labels: Vec<String> = ClipboardSyncMode::ALL.iter().map(|m| m.label()).collect();
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         imp.clipboard_row
             .set_model(Some(&gtk::StringList::new(&labels)));
         let dialog = self.clone();
@@ -272,12 +298,13 @@ impl PreferencesDialog {
 
         // --- Phone screen ----------------------------------------------------
         let screen_group = adw::PreferencesGroup::builder()
-            .title("Phone screen")
+            .title(gettext("Phone screen"))
             .build();
+        imp.screen_off_row.set_title(&gettext(
+            "Turn the phone's screen off while it is shown here",
+        ));
         imp.screen_off_row
-            .set_title("Turn the phone's screen off while it is shown here");
-        imp.screen_off_row
-            .set_subtitle("Applies when a phone-screen window opens; the button in that window switches it at any time");
+            .set_subtitle(&gettext("Applies when a phone-screen window opens; the button in that window switches it at any time"));
         let dialog = self.clone();
         imp.screen_off_row.connect_active_notify(move |row| {
             if dialog.imp().updating.get() {
@@ -288,15 +315,15 @@ impl PreferencesDialog {
         });
         screen_group.add(&imp.screen_off_row);
         imp.software_decoding_row
-            .set_title("Decode video without the graphics card");
-        imp.software_decoding_row.set_subtitle(
+            .set_title(&gettext("Decode video without the graphics card"));
+        imp.software_decoding_row.set_subtitle(&gettext(
             "Slower, but helps when the picture is garbled or missing. Takes effect the next time a phone-screen window opens",
-        );
+        ));
         #[cfg(not(feature = "mirror"))]
         {
             imp.software_decoding_row.set_sensitive(false);
             imp.software_decoding_row
-                .set_subtitle("This build of Tether cannot show video");
+                .set_subtitle(&gettext("This build of Tether cannot show video"));
         }
         let dialog = self.clone();
         imp.software_decoding_row.connect_active_notify(move |row| {
@@ -307,7 +334,8 @@ impl PreferencesDialog {
             TetherApplication::default().update_config(|c| c.mirror_software_decoding = on);
         });
         screen_group.add(&imp.software_decoding_row);
-        imp.adb_row.set_title("Developer connection tool (adb)");
+        imp.adb_row
+            .set_title(&gettext("Developer connection tool (adb)"));
         imp.adb_row.set_subtitle_lines(0);
         imp.adb_row.add_css_class("property");
         screen_group.add(&imp.adb_row);
@@ -315,12 +343,13 @@ impl PreferencesDialog {
 
         // --- Desktop integration -------------------------------------------
         let desktop_group = adw::PreferencesGroup::builder()
-            .title("Desktop integration")
+            .title(gettext("Desktop integration"))
             .build();
         imp.autostart_row
-            .set_title("Start Tether in background at login");
-        imp.autostart_row
-            .set_subtitle("Adds an autostart entry that launches `tether --background`");
+            .set_title(&gettext("Start Tether in background at login"));
+        imp.autostart_row.set_subtitle(&gettext(
+            "Adds an autostart entry that launches `tether --background`",
+        ));
         let dialog = self.clone();
         imp.autostart_row.connect_active_notify(move |row| {
             if dialog.imp().updating.get() {
@@ -328,21 +357,24 @@ impl PreferencesDialog {
             }
             if let Err(e) = config::set_autostart(row.is_active()) {
                 warn!("autostart: {e}");
-                TetherApplication::default()
-                    .toast(&format!("Could not update autostart entry: {e}"));
+                TetherApplication::default().toast(&gettext_f(
+                    "Could not update autostart entry: {error}",
+                    &[("error", &e)],
+                ));
                 dialog.refresh();
             }
         });
         desktop_group.add(&imp.autostart_row);
 
-        imp.tray_row.set_title("Show tray icon");
-        imp.tray_row.set_subtitle(
+        imp.tray_row.set_title(&gettext("Show tray icon"));
+        imp.tray_row.set_subtitle(&gettext(
             "Status icon with battery and quick actions; keeps Tether running when the window is closed",
-        );
+        ));
         #[cfg(not(feature = "tray"))]
         {
             imp.tray_row.set_sensitive(false);
-            imp.tray_row.set_subtitle("Not available in this build");
+            imp.tray_row
+                .set_subtitle(&gettext("Not available in this build"));
         }
         let dialog = self.clone();
         imp.tray_row.connect_active_notify(move |row| {
@@ -359,7 +391,7 @@ impl PreferencesDialog {
 
     fn pick_download_dir(&self) {
         let dialog = gtk::FileDialog::builder()
-            .title("Download folder")
+            .title(gettext("Download folder"))
             .modal(true)
             .build();
         if let Some(cur) = TetherApplication::default()
@@ -403,6 +435,8 @@ impl PreferencesDialog {
                     .set_active(info.show_desktop_notifications);
                 imp.message_notifications_row
                     .set_active(info.message_notifications);
+                imp.group_notifications_row
+                    .set_active(info.group_notifications_by_app);
                 imp.download_dir_row
                     .set_subtitle(&if info.download_dir.is_empty() {
                         "~/Downloads/Tether".to_owned()
@@ -419,18 +453,21 @@ impl PreferencesDialog {
                     .unwrap_or(3);
                 imp.clipboard_row.set_selected(idx as u32);
                 imp.version_row.set_subtitle(&if info.version.is_empty() {
-                    "unknown".to_owned()
+                    // Translators: shown in place of a version number.
+                    gettext("unknown")
                 } else {
                     info.version.clone()
                 });
-                imp.daemon_group
-                    .set_description(Some("How this desktop appears to phones on the network."));
+                imp.daemon_group.set_description(Some(&gettext(
+                    "How this desktop appears to phones on the network.",
+                )));
             }
             None => {
                 imp.version_row
-                    .set_subtitle("Tether service is not running");
-                imp.daemon_group
-                    .set_description(Some("Start the Tether service to change these settings."));
+                    .set_subtitle(&gettext("Tether service is not running"));
+                imp.daemon_group.set_description(Some(&gettext(
+                    "Start the Tether service to change these settings.",
+                )));
             }
         }
         let cfg = app.config();
@@ -459,7 +496,10 @@ impl PreferencesDialog {
         let dialog = self.clone();
         glib::spawn_future_local(async move {
             if let Err(e) = f(backend).await {
-                app.toast(&format!("Could not save setting: {e}"));
+                app.toast(&gettext_f(
+                    "Could not save setting: {error}",
+                    &[("error", &e)],
+                ));
                 dialog.refresh();
             }
         });

@@ -12,6 +12,7 @@ use gtk::glib;
 
 use crate::application::TetherApplication;
 use crate::backend::BtState;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 
 mod imp {
@@ -98,37 +99,37 @@ impl BtStatusRow {
         imp.spinner.set_valign(gtk::Align::Center);
         self.add_suffix(&imp.spinner);
 
-        imp.setup.set_label("Set Up");
+        imp.setup.set_label(&gettext("Set Up"));
         imp.setup.add_css_class("pill");
         imp.setup.add_css_class("suggested-action");
         imp.setup.add_css_class("small-pill");
         imp.setup.set_valign(gtk::Align::Center);
-        imp.setup.set_tooltip_text(Some(
+        imp.setup.set_tooltip_text(Some(&gettext(
             "Pair the phone with this PC over Bluetooth so calls can play here",
-        ));
+        )));
         let row = self.clone();
         imp.setup.connect_clicked(move |_| {
             TetherApplication::default().start_bluetooth_pairing(&row.device());
         });
         self.add_suffix(&imp.setup);
 
-        imp.connect.set_label("Connect");
+        imp.connect.set_label(&gettext("Connect"));
         imp.connect.add_css_class("pill");
         imp.connect.add_css_class("small-pill");
         imp.connect.set_valign(gtk::Align::Center);
         imp.connect
-            .set_tooltip_text(Some("Connect the hands-free link to this PC"));
+            .set_tooltip_text(Some(&gettext("Connect the hands-free link to this PC")));
         let row = self.clone();
         imp.connect.connect_clicked(move |_| row.run(true));
         self.add_suffix(&imp.connect);
 
-        imp.disconnect.set_label("Disconnect");
+        imp.disconnect.set_label(&gettext("Disconnect"));
         imp.disconnect.add_css_class("pill");
         imp.disconnect.add_css_class("small-pill");
         imp.disconnect.set_valign(gtk::Align::Center);
-        imp.disconnect.set_tooltip_text(Some(
+        imp.disconnect.set_tooltip_text(Some(&gettext(
             "Stop using this PC as the phone's hands-free device (calls stay on the phone)",
-        ));
+        )));
         let row = self.clone();
         imp.disconnect.connect_clicked(move |_| row.run(false));
         self.add_suffix(&imp.disconnect);
@@ -157,9 +158,9 @@ impl BtStatusRow {
             imp.disconnect.set_sensitive(true);
             if let Err(e) = res {
                 app.toast(&if connect {
-                    format!("Could not connect Bluetooth: {e}")
+                    gettext_f("Could not connect Bluetooth: {error}", &[("error", &e)])
                 } else {
-                    format!("Could not disconnect Bluetooth: {e}")
+                    gettext_f("Could not disconnect Bluetooth: {error}", &[("error", &e)])
                 });
             }
             row.refresh();
@@ -179,7 +180,7 @@ impl BtStatusRow {
             BtState::Off | BtState::Paired => "warning",
             _ => "dim-label",
         });
-        self.set_title(state.title());
+        self.set_title(&state.title());
         let mut subtitle = state.description().to_owned();
         if state == BtState::Connected && !d.bt_address.is_empty() {
             subtitle = format!("{subtitle} ({})", d.bt_address);
@@ -189,10 +190,10 @@ impl BtStatusRow {
         imp.setup
             .set_visible(matches!(state, BtState::Unpaired | BtState::Off));
         imp.setup.set_sensitive(online);
-        imp.setup.set_tooltip_text(Some(if state == BtState::Off {
-            "Turn on Bluetooth and pair the phone with this PC so calls can play here"
+        imp.setup.set_tooltip_text(Some(&if state == BtState::Off {
+            gettext("Turn on Bluetooth and pair the phone with this PC so calls can play here")
         } else {
-            "Pair the phone with this PC over Bluetooth so calls can play here"
+            gettext("Pair the phone with this PC over Bluetooth so calls can play here")
         }));
         imp.connect.set_visible(state == BtState::Paired);
         imp.disconnect.set_visible(state == BtState::Connected);

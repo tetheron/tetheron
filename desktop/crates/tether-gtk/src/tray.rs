@@ -11,6 +11,7 @@ use ksni::{Icon, ToolTip, Tray, TrayMethods};
 use tracing::debug;
 
 use crate::config::APP_ID;
+use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::util;
 
 /// What the GTK side wants to know about a device.
@@ -77,15 +78,33 @@ impl TetherTray {
                 }
             }
         } else if d.paired {
-            s.push_str(" — offline");
+            // Translators: tray menu entry; {device} is the name of a phone.
+            s = gettext_f("{device} — offline", &[("device", &d.name)]);
         } else {
-            s.push_str(" — not paired");
+            // Translators: tray menu entry; {device} is the name of a phone.
+            s = gettext_f("{device} — not paired", &[("device", &d.name)]);
         }
         if d.unread_messages > 0 {
-            s.push_str(&format!(" · {} unread", d.unread_messages));
+            s.push_str(" · ");
+            // Translators: {n} is a number of unread messages; shown after
+            // the name of a phone in the tray menu.
+            s.push_str(&ngettext_f(
+                "{n} unread",
+                "{n} unread",
+                d.unread_messages,
+                &[("n", &d.unread_messages)],
+            ));
         }
         if d.missed_calls > 0 {
-            s.push_str(&format!(" · {} missed", d.missed_calls));
+            s.push_str(" · ");
+            // Translators: {n} is a number of missed calls; shown after the
+            // name of a phone in the tray menu.
+            s.push_str(&ngettext_f(
+                "{n} missed",
+                "{n} missed",
+                d.missed_calls,
+                &[("n", &d.missed_calls)],
+            ));
         }
         s
     }
@@ -118,7 +137,7 @@ impl Tray for TetherTray {
 
     fn tool_tip(&self) -> ToolTip {
         let description = if !self.daemon_available {
-            "Tether service is not running".to_owned()
+            gettext("Tether service is not running")
         } else {
             let connected: Vec<String> = self
                 .devices
@@ -128,25 +147,31 @@ impl Tray for TetherTray {
                 .collect();
             let mut text = if connected.is_empty() {
                 if self.devices.iter().any(|d| d.paired) {
-                    "No phone connected".to_owned()
+                    gettext("No phone connected")
                 } else {
-                    "No phone paired yet".to_owned()
+                    gettext("No phone paired yet")
                 }
             } else {
                 connected.join("\n")
             };
             let unread = self.total_unread();
             if unread > 0 && connected.len() != 1 {
-                text.push_str(&format!(
-                    "\n{unread} unread message{}",
-                    if unread == 1 { "" } else { "s" }
+                text.push('\n');
+                text.push_str(&ngettext_f(
+                    "{n} unread message",
+                    "{n} unread messages",
+                    unread,
+                    &[("n", &unread)],
                 ));
             }
             let missed: u32 = self.devices.iter().map(|d| d.missed_calls).sum();
             if missed > 0 && connected.len() != 1 {
-                text.push_str(&format!(
-                    "\n{missed} missed call{}",
-                    if missed == 1 { "" } else { "s" }
+                text.push('\n');
+                text.push_str(&ngettext_f(
+                    "{n} missed call",
+                    "{n} missed calls",
+                    missed,
+                    &[("n", &missed)],
                 ));
             }
             // Call state first: it is what the user cares about right now.
@@ -179,7 +204,9 @@ impl Tray for TetherTray {
         for d in self.devices.iter().filter(|d| !d.call_summary.is_empty()) {
             let id = d.id.clone();
             let label = if d.in_call {
-                format!("Return to call — {}", d.call_summary)
+                // Translators: tray menu entry; {call} describes the call,
+                // like "On a call with Ada".
+                gettext_f("Return to call — {call}", &[("call", &d.call_summary)])
             } else {
                 d.call_summary.clone()
             };
@@ -200,7 +227,7 @@ impl Tray for TetherTray {
         }
         items.push(
             StandardItem {
-                label: "Open Tether".into(),
+                label: gettext("Open Tether"),
                 icon_name: "window-new-symbolic".into(),
                 activate: Box::new(|t: &mut Self| t.send(TrayCommand::Open)),
                 ..Default::default()
@@ -212,7 +239,8 @@ impl Tray for TetherTray {
             for d in &self.devices {
                 let id = d.id.clone();
                 let mut sub: Vec<MenuItem<Self>> = vec![StandardItem {
-                    label: "Show".into(),
+                    // Translators: tray menu entry that opens the page of a phone.
+                    label: gettext("Show"),
                     icon_name: "phone-symbolic".into(),
                     activate: Box::new({
                         let id = id.clone();
@@ -223,9 +251,14 @@ impl Tray for TetherTray {
                 .into()];
                 if d.has_messages && d.paired {
                     let label = if d.unread_messages > 0 {
-                        format!("Messages ({} unread)", d.unread_messages)
+                        ngettext_f(
+                            "Messages ({n} unread)",
+                            "Messages ({n} unread)",
+                            d.unread_messages,
+                            &[("n", &d.unread_messages)],
+                        )
                     } else {
-                        "Messages".to_owned()
+                        gettext("Messages")
                     };
                     sub.push(
                         StandardItem {
@@ -242,9 +275,14 @@ impl Tray for TetherTray {
                 }
                 if d.has_calls && d.paired {
                     let label = if d.missed_calls > 0 {
-                        format!("Calls ({} missed)", d.missed_calls)
+                        ngettext_f(
+                            "Calls ({n} missed)",
+                            "Calls ({n} missed)",
+                            d.missed_calls,
+                            &[("n", &d.missed_calls)],
+                        )
                     } else {
-                        "Calls".to_owned()
+                        gettext("Calls")
                     };
                     sub.push(
                         StandardItem {
@@ -262,7 +300,8 @@ impl Tray for TetherTray {
                 if d.can_send_files {
                     sub.push(
                         StandardItem {
-                            label: format!("Send files to {}…", d.name),
+                            // Translators: {device} is the name of a phone.
+                            label: gettext_f("Send files to {device}…", &[("device", &d.name)]),
                             icon_name: "document-send-symbolic".into(),
                             activate: Box::new({
                                 let id = id.clone();
@@ -276,7 +315,7 @@ impl Tray for TetherTray {
                 if d.can_send_clipboard {
                     sub.push(
                         StandardItem {
-                            label: "Send clipboard".into(),
+                            label: gettext("Send clipboard"),
                             icon_name: "edit-copy-symbolic".into(),
                             activate: Box::new({
                                 let id = id.clone();
@@ -318,7 +357,7 @@ impl Tray for TetherTray {
         items.push(MenuItem::Separator);
         items.push(
             StandardItem {
-                label: "Pairing QR…".into(),
+                label: gettext("Pairing QR…"),
                 icon_name: "qr-code-symbolic".into(),
                 enabled: self.daemon_available,
                 activate: Box::new(|t: &mut Self| t.send(TrayCommand::ShowQr)),
@@ -329,7 +368,7 @@ impl Tray for TetherTray {
         items.push(MenuItem::Separator);
         items.push(
             StandardItem {
-                label: "Quit".into(),
+                label: gettext("Quit"),
                 icon_name: "application-exit-symbolic".into(),
                 activate: Box::new(|t: &mut Self| t.send(TrayCommand::Quit)),
                 ..Default::default()

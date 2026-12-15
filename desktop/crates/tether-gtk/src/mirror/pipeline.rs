@@ -23,6 +23,7 @@ use tether_proto::v1::MirrorMeta;
 use tracing::{debug, info, warn};
 
 use super::framing::{AccessUnitAssembler, VideoPacket};
+use crate::i18n::{gettext, gettext_f};
 
 /// Hardware decoders, in order of preference.
 pub const HARDWARE_DECODERS: [&str; 3] = ["vah264dec", "nvh264dec", "v4l2slh264dec"];
@@ -35,9 +36,17 @@ pub const DECODER_ENV: &str = "TETHER_VIDEO_DECODER";
 pub fn init() -> Result<(), String> {
     static INIT: OnceLock<Result<(), String>> = OnceLock::new();
     INIT.get_or_init(|| {
-        gst::init().map_err(|e| format!("GStreamer could not start: {e}"))?;
+        gst::init()
+            .map_err(|e| gettext_f("GStreamer could not start: {error}", &[("error", &e)]))?;
         gstgtk4::plugin_register_static()
-            .map_err(|e| format!("the built-in video sink could not be registered: {e}"))?;
+            // Translators: follows "The video cannot be shown: " or stands alone
+            // in a banner.
+            .map_err(|e| {
+                gettext_f(
+                    "the built-in video sink could not be registered: {error}",
+                    &[("error", &e)],
+                )
+            })?;
         Ok(())
     })
     .clone()
@@ -97,23 +106,28 @@ fn missing_plugins_message(
 ) -> Option<String> {
     use tether_distro::Component;
     let (what, component) = if !parser {
-        ("The video parser is not installed.", Component::GstBad)
+        (
+            gettext("The video parser is not installed."),
+            Component::GstBad,
+        )
     } else if !decoder {
         // The hardware decoders come with the parser's package; what is
         // left to install is a software decoder.
         (
-            "No H.264 video decoder is installed.",
+            gettext("No H.264 video decoder is installed."),
             Component::H264Decoder,
         )
     } else if !appsrc {
         (
-            "A basic video component is not installed.",
+            gettext("A basic video component is not installed."),
             Component::GstBase,
         )
     } else {
         return None;
     };
-    Some(format!("{what} {}", family.install_sentence(component)))
+    let install = family.install_sentence(component);
+    // Two whole sentences, each translated on its own.
+    Some(format!("{what} {install}"))
 }
 
 /// Sizes of the frames that came out of the decoder (tests only).
@@ -141,7 +155,14 @@ pub struct Pipeline {
 fn make(factory: &str) -> Result<gst::Element, String> {
     gst::ElementFactory::make(factory)
         .build()
-        .map_err(|_| format!("the video component “{factory}” is not installed"))
+        // Translators: follows "The video cannot be shown: "; {name} is the
+        // technical name of a GStreamer element.
+        .map_err(|_| {
+            gettext_f(
+                "the video component “{name}” is not installed",
+                &[("name", &factory)],
+            )
+        })
 }
 
 fn set_if_present(element: &gst::Element, name: &str, value: &str) {
@@ -246,15 +267,33 @@ impl Pipeline {
 
         pipeline
             .add_many(&chain)
-            .map_err(|e| format!("could not assemble the video pipeline: {e}"))?;
+            // Translators: follows "The video cannot be shown: ".
+            .map_err(|e| {
+                gettext_f(
+                    "could not assemble the video pipeline: {error}",
+                    &[("error", &e)],
+                )
+            })?;
         gst::Element::link_many(&chain)
-            .map_err(|e| format!("could not connect the video pipeline ({decoder}): {e}"))?;
+            // Translators: follows "The video cannot be shown: "; {decoder} is
+            // the technical name of a video decoder.
+            .map_err(|e| {
+                gettext_f(
+                    "could not connect the video pipeline ({decoder}): {error}",
+                    &[("decoder", &decoder), ("error", &e)],
+                )
+            })?;
 
         // A live pipeline reports NO_PREROLL; an immediate failure means the
         // decoder cannot be used here (no device, missing driver).
         if let Err(e) = pipeline.set_state(gst::State::Playing) {
             let _ = pipeline.set_state(gst::State::Null);
-            return Err(format!("the decoder “{decoder}” did not start: {e}"));
+            // Translators: follows "The video cannot be shown: "; {decoder} is
+            // the technical name of a video decoder.
+            return Err(gettext_f(
+                "the decoder “{decoder}” did not start: {error}",
+                &[("decoder", &decoder), ("error", &e)],
+            ));
         }
         Ok(Self {
             pipeline,
@@ -270,7 +309,8 @@ impl Pipeline {
         exclude: &[String],
         sink: impl Fn() -> SinkKind,
     ) -> Result<Self, String> {
-        let mut last = String::from("no video decoder is available");
+        // Translators: follows "The video cannot be shown: ".
+        let mut last = gettext("no video decoder is available");
         for name in candidates.iter().filter(|c| !exclude.contains(c)) {
             match Self::build(name, sink()) {
                 Ok(p) => {

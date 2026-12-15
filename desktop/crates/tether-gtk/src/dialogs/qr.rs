@@ -9,6 +9,7 @@ use gtk::glib;
 use tracing::warn;
 
 use crate::application::TetherApplication;
+use crate::i18n::{gettext, gettext_f};
 use crate::widgets::QrPaintable;
 
 mod imp {
@@ -72,7 +73,7 @@ impl Default for QrDialog {
 impl QrDialog {
     pub fn new() -> Self {
         let dialog: Self = glib::Object::builder()
-            .property("title", "Pair by QR")
+            .property("title", gettext("Pair by QR"))
             .property("content-width", 420)
             .build();
         dialog.generate();
@@ -110,9 +111,10 @@ impl QrDialog {
         imp.name_label.set_wrap(true);
         content.append(&imp.name_label);
 
-        let steps = gtk::Label::new(Some(
-            "Open Tether on your phone → Scan QR.\nThe phone connects and pairs without a code prompt.",
-        ));
+        // Translators: "Scan QR" is a button in the Tetheron phone app.
+        let steps = gtk::Label::new(Some(&gettext(
+            "Open Tetheron on your phone and tap Scan QR. The phone connects and pairs, with no code to compare. This is the recommended way to pair.",
+        )));
         steps.set_justify(gtk::Justification::Center);
         steps.set_wrap(true);
         content.append(&steps);
@@ -130,9 +132,21 @@ impl QrDialog {
         imp.uri_label.set_visible(false);
         content.append(&imp.uri_label);
 
-        imp.refresh_button.set_label("New code");
-        imp.refresh_button
-            .set_tooltip_text(Some("Generate a fresh QR (the previous one stops working)"));
+        // Translators: "Pair with a Code" is a button of this app.
+        let alternative = gtk::Label::new(Some(&gettext(
+            "If the phone cannot scan, select it in the sidebar and choose Pair with a Code.",
+        )));
+        alternative.add_css_class("caption");
+        alternative.add_css_class("dim-label");
+        alternative.set_justify(gtk::Justification::Center);
+        alternative.set_wrap(true);
+        content.append(&alternative);
+
+        // Translators: button that makes a new pairing QR code.
+        imp.refresh_button.set_label(&gettext("New code"));
+        imp.refresh_button.set_tooltip_text(Some(&gettext(
+            "Generate a fresh QR (the previous one stops working)",
+        )));
         imp.refresh_button.add_css_class("pill");
         imp.refresh_button.set_halign(gtk::Align::Center);
         let dialog = self.clone();
@@ -159,7 +173,8 @@ impl QrDialog {
         imp.spinner.set_visible(true);
         imp.spinner.set_spinning(true);
         imp.picture.set_paintable(gtk::gdk::Paintable::NONE);
-        imp.status_label.set_text("Generating a single-use code…");
+        imp.status_label
+            .set_text(&gettext("Generating a single-use code…"));
         imp.refresh_button.set_sensitive(false);
         imp.keep_on_close.set(false);
 
@@ -167,9 +182,10 @@ impl QrDialog {
         let backend = app.backend();
         let self_name = app.daemon_info().map(|i| i.self_name).unwrap_or_default();
         imp.name_label.set_text(&if self_name.is_empty() {
-            "This computer".to_owned()
+            gettext("This computer")
         } else {
-            format!("This computer: {self_name}")
+            // Translators: {name} is the name of this computer.
+            gettext_f("This computer: {name}", &[("name", &self_name)])
         });
 
         let dialog = self.clone();
@@ -186,20 +202,24 @@ impl QrDialog {
                 Ok(uri) => match QrPaintable::new(&uri) {
                     Some(paintable) => {
                         imp.picture.set_paintable(Some(&paintable));
-                        imp.status_label
-                            .set_text("Valid for 5 minutes. Keep this window open while scanning.");
+                        imp.status_label.set_text(&gettext(
+                            "Valid for 5 minutes. Keep this window open while scanning.",
+                        ));
                         imp.uri_label.set_text(&uri);
                         imp.uri_label.set_visible(false);
                     }
                     None => {
-                        imp.status_label.set_text("Could not render the QR code.");
+                        imp.status_label
+                            .set_text(&gettext("Could not render the QR code."));
                         imp.uri_label.set_text(&uri);
                         imp.uri_label.set_visible(true);
                     }
                 },
                 Err(e) => {
-                    imp.status_label
-                        .set_text(&format!("Could not create a pairing code: {e}"));
+                    imp.status_label.set_text(&gettext_f(
+                        "Could not create a pairing code: {error}",
+                        &[("error", &e)],
+                    ));
                 }
             }
         });
@@ -214,9 +234,10 @@ impl QrDialog {
         imp.picture.set_opacity(0.25);
         imp.refresh_button.set_sensitive(false);
         imp.status_label.set_text(&if device_name.is_empty() {
-            "Phone connected, pairing…".to_owned()
+            gettext("Phone connected, pairing…")
         } else {
-            format!("{device_name} connected, pairing…")
+            // Translators: {device} is the name of a phone.
+            gettext_f("{device} connected, pairing…", &[("device", &device_name)])
         });
     }
 }

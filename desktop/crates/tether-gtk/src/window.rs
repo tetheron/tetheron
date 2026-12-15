@@ -13,7 +13,8 @@ use gtk::{gio, glib};
 use tracing::warn;
 
 use crate::application::TetherApplication;
-use crate::backend::PairState;
+use crate::backend::pairing::{pair_view, PairView, PairingFailure};
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 use crate::widgets::{DevicePage, DeviceRow, DeviceTab};
 
@@ -88,23 +89,27 @@ impl TetherWindow {
 
         // --- Sidebar -------------------------------------------------------
         let add_menu = gio::Menu::new();
-        add_menu.append(Some("Show pairing QR…"), Some("app.pairing-qr"));
-        add_menu.append(Some("Add device by address…"), Some("app.add-address"));
+        add_menu.append(Some(&gettext("Show pairing QR…")), Some("app.pairing-qr"));
+        add_menu.append(
+            Some(&gettext("Add device by address…")),
+            Some("app.add-address"),
+        );
         imp.add_button.set_icon_name("list-add-symbolic");
-        imp.add_button.set_tooltip_text(Some("Add device"));
+        imp.add_button
+            .set_tooltip_text(Some(&gettext("Add device")));
         imp.add_button.set_menu_model(Some(&add_menu));
 
         let primary_menu = gio::Menu::new();
         let section = gio::Menu::new();
-        section.append(Some("_Preferences"), Some("app.preferences"));
-        section.append(Some("_About Tether"), Some("app.about"));
+        section.append(Some(&gettext("_Preferences")), Some("app.preferences"));
+        section.append(Some(&gettext("_About Tether")), Some("app.about"));
         primary_menu.append_section(None, &section);
         let quit_section = gio::Menu::new();
-        quit_section.append(Some("_Quit"), Some("app.quit"));
+        quit_section.append(Some(&gettext("_Quit")), Some("app.quit"));
         primary_menu.append_section(None, &quit_section);
         let primary_button = gtk::MenuButton::builder()
             .icon_name("open-menu-symbolic")
-            .tooltip_text("Main menu")
+            .tooltip_text(gettext("Main menu"))
             .menu_model(&primary_menu)
             .primary(true)
             .build();
@@ -126,12 +131,12 @@ impl TetherWindow {
         });
         let placeholder = adw::StatusPage::builder()
             .icon_name("phone-symbolic")
-            .title("No devices yet")
-            .description("Install Tether on your phone and scan the pairing QR, or wait for a phone on this network to appear here.")
+            .title(gettext("No devices yet"))
+            .description(gettext("Install Tether on your phone and scan the pairing QR, or wait for a phone on this network to appear here."))
             .build();
         placeholder.add_css_class("compact");
         let qr_button = gtk::Button::builder()
-            .label("Show pairing QR…")
+            .label(gettext("Show pairing QR…"))
             .action_name("app.pairing-qr")
             .halign(gtk::Align::Center)
             .build();
@@ -159,10 +164,10 @@ impl TetherWindow {
         let empty_header = adw::HeaderBar::new();
         let empty = adw::StatusPage::builder()
             .icon_name("org.tether.Tether-symbolic")
-            .title("Select a device")
-            .description(
+            .title(gettext("Select a device"))
+            .description(gettext(
                 "Pick a phone or tablet in the sidebar to see its messages, photos, files and notifications.",
-            )
+            ))
             .build();
         let empty_view = adw::ToolbarView::new();
         empty_view.add_top_bar(&empty_header);
@@ -185,16 +190,16 @@ impl TetherWindow {
         imp.unavailable_page
             .set_icon_name(Some("network-offline-symbolic"));
         imp.unavailable_page
-            .set_title("Tether service is not running");
-        imp.unavailable_page.set_description(Some(
+            .set_title(&gettext("Tether service is not running"));
+        imp.unavailable_page.set_description(Some(&gettext(
             "The background service (tetherd) keeps the connection to your phone. \
              Start it to see your devices.",
-        ));
+        )));
         let retry_content = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         retry_content.set_halign(gtk::Align::Center);
         imp.retry_spinner.set_visible(false);
         retry_content.append(&imp.retry_spinner);
-        retry_content.append(&gtk::Label::new(Some("Start service")));
+        retry_content.append(&gtk::Label::new(Some(&gettext("Start service"))));
         imp.retry_button.set_child(Some(&retry_content));
         imp.retry_button.set_action_name(Some("app.retry-service"));
         imp.retry_button.set_halign(gtk::Align::Center);
@@ -203,7 +208,12 @@ impl TetherWindow {
         let unavailable_box = gtk::Box::new(gtk::Orientation::Vertical, 12);
         unavailable_box.set_halign(gtk::Align::Center);
         unavailable_box.append(&imp.retry_button);
-        let hint = gtk::Label::new(Some("Runs: systemctl --user start tetherd"));
+        // Translators: below the "Start service" button; {command} is the
+        // command that the button runs.
+        let hint = gtk::Label::new(Some(&gettext_f(
+            "Runs: {command}",
+            &[("command", &"systemctl --user start tetherd")],
+        )));
         hint.add_css_class("dim-label");
         hint.add_css_class("caption");
         unavailable_box.append(&hint);
@@ -453,17 +463,26 @@ impl TetherWindow {
             // Re-show so a page bound to a stale object gets replaced.
             self.show_device(dev);
         }
-        let state = dev.pair_state_enum();
-        let sas = dev.pairing_sas();
+        // The prompt opens only once the code is known. While the phone has
+        // asked and its reveal is still on the way (ADR-0020), the Overview
+        // tab shows a waiting card and there is nothing to compare yet.
+        let view = pair_view(dev.pair_state_enum(), &dev.pairing_sas());
         let id = dev.id();
         let open = imp.pair_prompts.borrow().get(&id).map(|(s, _)| s.clone());
-        match (state, open) {
-            (PairState::RequestedByPeer, Some(shown)) if shown == sas => {}
-            (PairState::RequestedByPeer, _) if !sas.is_empty() => {
-                if let Some((_, old)) = imp.pair_prompts.borrow_mut().remove(&id) {
-                    old.close();
+        match (view, open) {
+            (
+                PairView::Compare {
+                    sas,
+                    requested_by_peer: true,
+                },
+                shown,
+            ) => {
+                if shown.as_deref() != Some(sas.as_str()) {
+                    if let Some((_, old)) = imp.pair_prompts.borrow_mut().remove(&id) {
+                        old.close();
+                    }
+                    self.show_pair_prompt(dev, &sas);
                 }
-                self.show_pair_prompt(dev, &sas);
             }
             (_, Some(_)) => {
                 if let Some((_, old)) = imp.pair_prompts.borrow_mut().remove(&id) {
@@ -484,13 +503,36 @@ impl TetherWindow {
         }
     }
 
+    /// A pairing that did not finish, with advice that is too long for a
+    /// toast, and the QR code as the way out where it helps.
+    pub fn show_pairing_failure(&self, failure: &PairingFailure) {
+        let dialog = adw::AlertDialog::builder()
+            .heading(gettext("Pairing did not finish"))
+            .body(&failure.text)
+            .close_response("close")
+            .default_response("close")
+            .build();
+        dialog.add_response("close", &gettext("Close"));
+        if failure.offer_qr {
+            dialog.add_response("qr", &gettext("Show QR Code"));
+            dialog.set_response_appearance("qr", adw::ResponseAppearance::Suggested);
+            dialog.set_default_response(Some("qr"));
+            let app = self.app();
+            dialog.connect_response(Some("qr"), move |_, _| app.show_pairing_qr());
+        }
+        dialog.present(Some(self));
+    }
+
     fn show_pair_prompt(&self, dev: &DeviceObject, sas: &str) {
         let name = dev.name();
         let dialog = adw::AlertDialog::builder()
-            .heading(format!("Pair with {name}?"))
-            .body(format!(
-                "Confirm that the code below matches the one shown on {name}. \
-                 If the codes differ, reject the request."
+            // Translators: {device} is the name of a phone.
+            .heading(gettext_f("Pair with {device}?", &[("device", &name)]))
+            // Translators: {device} is the name of a phone. "Codes match" and
+            // "Reject" are the buttons of this dialog: use their translations.
+            .body(gettext_f(
+                "Compare these six digits with the code on {device}. If they are the same, choose Codes match on both devices. If they differ, choose Reject.",
+                &[("device", &name)],
             ))
             .close_response("cancel")
             .default_response("confirm")
@@ -500,9 +542,13 @@ impl TetherWindow {
         code.set_selectable(true);
         code.set_halign(gtk::Align::Center);
         dialog.set_extra_child(Some(&code));
-        dialog.add_response("cancel", "Later");
-        dialog.add_response("reject", "Reject");
-        dialog.add_response("confirm", "Codes match");
+        // Translators: button of the "Pair with …?" dialog: decide later.
+        dialog.add_response("cancel", &gettext("Later"));
+        // Translators: button of the "Pair with …?" dialog: refuse the pairing.
+        dialog.add_response("reject", &gettext("Reject"));
+        // Translators: button of the "Pair with …?" dialog: the two devices
+        // show the same code.
+        dialog.add_response("confirm", &gettext("Codes match"));
         dialog.set_response_appearance("reject", adw::ResponseAppearance::Destructive);
         dialog.set_response_appearance("confirm", adw::ResponseAppearance::Suggested);
 
@@ -518,14 +564,20 @@ impl TetherWindow {
                 "confirm" => {
                     glib::spawn_future_local(async move {
                         if let Err(e) = backend.confirm_pair(&id).await {
-                            win.toast(&format!("Could not confirm pairing: {e}"));
+                            win.toast(&gettext_f(
+                                "Could not confirm pairing: {error}",
+                                &[("error", &e)],
+                            ));
                         }
                     });
                 }
                 "reject" => {
                     glib::spawn_future_local(async move {
                         if let Err(e) = backend.reject_pair(&id).await {
-                            win.toast(&format!("Could not reject pairing: {e}"));
+                            win.toast(&gettext_f(
+                                "Could not reject pairing: {error}",
+                                &[("error", &e)],
+                            ));
                         }
                     });
                 }

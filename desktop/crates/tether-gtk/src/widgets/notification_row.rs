@@ -11,6 +11,7 @@ use tracing::debug;
 
 use crate::application::TetherApplication;
 use crate::backend::Notification;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::NotificationObject;
 use crate::util;
 
@@ -85,6 +86,11 @@ impl NotificationRow {
             .unwrap_or_default()
     }
 
+    /// The notification this row shows.
+    pub fn notification(&self) -> Notification {
+        self.data()
+    }
+
     fn data(&self) -> Notification {
         self.imp()
             .notification
@@ -152,7 +158,7 @@ impl NotificationRow {
 
         imp.dismiss_button.set_icon_name("window-close-symbolic");
         imp.dismiss_button
-            .set_tooltip_text(Some("Dismiss on phone"));
+            .set_tooltip_text(Some(&gettext("Dismiss on phone")));
         imp.dismiss_button.set_valign(gtk::Align::Start);
         imp.dismiss_button.add_css_class("flat");
         imp.dismiss_button.add_css_class("circular");
@@ -181,7 +187,8 @@ impl NotificationRow {
         imp.reply_entry
             .set_input_hints(gtk::InputHints::SPELLCHECK | gtk::InputHints::EMOJI);
         imp.reply_button.set_icon_name("document-send-symbolic");
-        imp.reply_button.set_tooltip_text(Some("Send reply"));
+        imp.reply_button
+            .set_tooltip_text(Some(&gettext("Send reply")));
         imp.reply_button.add_css_class("suggested-action");
         imp.reply_box.append(&imp.reply_entry);
         imp.reply_box.append(&imp.reply_button);
@@ -233,7 +240,9 @@ impl NotificationRow {
         let body = match n.messages.last() {
             Some(m) if n.conversation && !m.text.is_empty() => {
                 if m.from_self {
-                    format!("You: {}", m.text)
+                    // Translators: {text} is a message the user sent, shown
+                    // in the notification of a conversation.
+                    gettext_f("You: {text}", &[("text", &m.text)])
                 } else if !m.sender.is_empty() && m.sender != n.title {
                     format!("{}: {}", m.sender, m.text)
                 } else {
@@ -263,8 +272,8 @@ impl NotificationRow {
             imp.actions_box.append(&button);
         }
         let open = gtk::Button::builder()
-            .label("Open on phone")
-            .tooltip_text("Open this notification on the phone")
+            .label(gettext("Open on phone"))
+            .tooltip_text(gettext("Open this notification on the phone"))
             .build();
         open.add_css_class("pill");
         open.add_css_class("small-pill");
@@ -348,7 +357,9 @@ impl NotificationRow {
                 .activate_notification(&device_id, &key, index, &text)
                 .await
             {
-                row.toast(&format!("Action failed: {e}"));
+                // Translators: a button of a notification was pressed and
+                // the phone could not run it; {error} is the reason.
+                row.toast(&gettext_f("Action failed: {error}", &[("error", &e)]));
             }
         });
     }
@@ -375,11 +386,11 @@ impl NotificationRow {
             match res {
                 Ok(()) => {
                     imp.reply_entry.set_text("");
-                    row.toast("Reply sent");
+                    row.toast(&gettext("Reply sent"));
                 }
                 Err(e) => {
                     imp.reply_button.set_sensitive(true);
-                    row.toast(&format!("Reply failed: {e}"));
+                    row.toast(&gettext_f("Reply failed: {error}", &[("error", &e)]));
                 }
             }
         });
@@ -394,7 +405,9 @@ impl NotificationRow {
         glib::spawn_future_local(async move {
             if let Err(e) = backend.dismiss_notification(&device_id, &key).await {
                 row.imp().dismiss_button.set_sensitive(true);
-                row.toast(&format!("Dismiss failed: {e}"));
+                // Translators: a notification could not be dismissed on
+                // the phone; {error} is the reason.
+                row.toast(&gettext_f("Dismiss failed: {error}", &[("error", &e)]));
             }
         });
     }

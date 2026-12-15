@@ -2,12 +2,12 @@
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <component type="desktop-application">
   <id>org.tether.Tether</id>
-  <name>Tetheron</name>
+  <name translate="no">Tetheron</name>
   <summary>Your Android phone on your Linux desktop</summary>
   <metadata_license>CC0-1.0</metadata_license>
   <project_license>GPL-3.0-or-later</project_license>
   <developer id="org.tether">
-    <name>Tetheron contributors</name>
+    <name translate="no">Tetheron contributors</name>
   </developer>
   <description>
     <p>
@@ -56,37 +56,36 @@
     <color type="primary" scheme_preference="dark">#1c71d8</color>
   </branding>
   <categories>
-    <category>Utility</category>
     <category>Network</category>
   </categories>
   <releases>
     <release version="0.5.0" date="2026-12-05">
-      <description>
+      <description translate="no">
         <p>Phone as webcam: the phone's camera as a virtual camera for call apps, over USB or Wi-Fi. The project is now called Tetheron. An install script for Fedora, Arch Linux and other distributions.</p>
       </description>
     </release>
     <release version="0.4.1" date="2026-11-16">
-      <description>
+      <description translate="no">
         <p>New app logo on the desktop and on Android.</p>
       </description>
     </release>
     <release version="0.4.0" date="2026-11-16">
-      <description>
+      <description translate="no">
         <p>Phone screen in a window with mouse and keyboard, phone apps in their own windows, pin apps to the desktop, phone audio on the computer.</p>
       </description>
     </release>
     <release version="0.3.0" date="2026-11-15">
-      <description>
+      <description translate="no">
         <p>Calls: answer, decline, dial, call log, and call audio through the computer over Bluetooth.</p>
       </description>
     </release>
     <release version="0.2.0" date="2026-11-11">
-      <description>
+      <description translate="no">
         <p>Messages, contacts, media controls, photos, file transfer and clipboard sync.</p>
       </description>
     </release>
     <release version="0.1.0" date="2026-11-08">
-      <description>
+      <description translate="no">
         <p>Pairing by QR code or six-digit code, notifications with replies, battery.</p>
       </description>
     </release>

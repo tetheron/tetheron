@@ -22,6 +22,7 @@ use crate::backend::webcam::{
     install_command, is_cancelled, set_up_action, setup_view, BootChoice, CAMERA_LABEL,
 };
 use crate::backend::{WebcamSetupAction, WebcamSetupState};
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 
 mod imp {
@@ -81,7 +82,7 @@ glib::wrapper! {
 impl WebcamSetupDialog {
     pub fn new() -> Self {
         let dialog: Self = glib::Object::builder()
-            .property("title", "Virtual camera")
+            .property("title", gettext("Virtual camera"))
             // The content changes with the state; the dialog follows it.
             .property("follows-content-size", true)
             .build();
@@ -114,11 +115,11 @@ impl WebcamSetupDialog {
         root.append(&imp.icon);
 
         // What this is, in plain words.
-        let intro = gtk::Label::new(Some(
+        let intro = gtk::Label::new(Some(&gettext(
             "Video call apps only offer cameras that belong to this computer. A virtual camera \
              is a stand-in camera that Tether adds to the computer and fills with the phone's \
              picture, so every app can choose it like an ordinary webcam.",
-        ));
+        )));
         intro.set_wrap(true);
         intro.set_justify(gtk::Justification::Center);
         intro.set_max_width_chars(46);
@@ -153,7 +154,8 @@ impl WebcamSetupDialog {
         command.set_hexpand(true);
         imp.command_box.append(&command);
         imp.copy.set_icon_name("edit-copy-symbolic");
-        imp.copy.set_tooltip_text(Some("Copy the command"));
+        imp.copy
+            .set_tooltip_text(Some(&gettext("Copy the command")));
         imp.copy.set_valign(gtk::Align::Center);
         imp.copy.add_css_class("flat");
         let d = self.clone();
@@ -161,12 +163,13 @@ impl WebcamSetupDialog {
             d.clipboard().set_text(install_command);
             // Say so on the button: a toast would sit behind this dialog.
             button.set_icon_name("object-select-symbolic");
-            button.set_tooltip_text(Some("Copied"));
+            // Translators: tooltip of the copy button after the command was copied.
+            button.set_tooltip_text(Some(&gettext("Copied")));
             let weak = button.downgrade();
             glib::timeout_add_local_once(Duration::from_millis(1_800), move || {
                 if let Some(b) = weak.upgrade() {
                     b.set_icon_name("edit-copy-symbolic");
-                    b.set_tooltip_text(Some("Copy the command"));
+                    b.set_tooltip_text(Some(&gettext("Copy the command")));
                 }
             });
         });
@@ -195,9 +198,12 @@ impl WebcamSetupDialog {
         imp.error_label.add_css_class("error");
         root.append(&imp.error_label);
 
-        imp.choice_row.set_title("Create it at every start");
+        // Translators: "it" is the virtual camera; "start" is the start of the computer.
         imp.choice_row
-            .set_subtitle("Otherwise the virtual camera is gone when this computer restarts.");
+            .set_title(&gettext("Create it at every start"));
+        imp.choice_row.set_subtitle(&gettext(
+            "Otherwise the virtual camera is gone when this computer restarts.",
+        ));
         imp.choice_row.set_subtitle_lines(0);
         // On unless the user says otherwise: without it the webcam is gone
         // after every restart.
@@ -229,19 +235,21 @@ impl WebcamSetupDialog {
         buttons.set_margin_top(12);
         imp.spinner.set_visible(false);
         buttons.append(&imp.spinner);
-        imp.check.set_label("Check again");
+        imp.check.set_label(&gettext("Check again"));
         imp.check.add_css_class("pill");
-        imp.check.set_tooltip_text(Some(
+        imp.check.set_tooltip_text(Some(&gettext(
             "Look at this computer again, for example after installing the package",
-        ));
+        )));
         let d = self.clone();
         imp.check.connect_clicked(move |_| d.check_again());
         buttons.append(&imp.check);
-        imp.set_up.set_label("Set up");
+        // Translators: button (verb): set up the virtual camera.
+        imp.set_up.set_label(&gettext("Set up"));
         imp.set_up.add_css_class("pill");
         imp.set_up.add_css_class("suggested-action");
-        imp.set_up
-            .set_tooltip_text(Some("Add the virtual camera (asks for your password)"));
+        imp.set_up.set_tooltip_text(Some(&gettext(
+            "Add the virtual camera (asks for your password)",
+        )));
         let d = self.clone();
         imp.set_up.connect_clicked(move |_| {
             let setup = TetherApplication::default()
@@ -285,7 +293,9 @@ impl WebcamSetupDialog {
             let pending = imp.pending.borrow_mut().take();
             if let Some(dev) = pending {
                 app.set_webcam(&dev, true);
-                app.toast("The virtual camera is ready. Switching the webcam on…");
+                app.toast(&gettext(
+                    "The virtual camera is ready. Switching the webcam on…",
+                ));
                 self.close();
                 return;
             }
@@ -298,9 +308,9 @@ impl WebcamSetupDialog {
         } else {
             imp.icon.remove_css_class("success");
         }
-        imp.title.set_text(view.title);
+        imp.title.set_text(&view.title);
         imp.description.set_text(&if running {
-            "Waiting for the password prompt…".to_owned()
+            gettext("Waiting for the password prompt…")
         } else {
             view.description.clone()
         });
@@ -324,26 +334,32 @@ impl WebcamSetupDialog {
         imp.boot_button.set_sensitive(!running);
         match view.boot {
             BootChoice::Enable => {
-                imp.boot_row.set_title("Only until the next restart");
-                imp.boot_row.set_subtitle(
+                // Translators: state of the virtual camera: it exists only until the
+                // computer restarts.
+                imp.boot_row
+                    .set_title(&gettext("Only until the next restart"));
+                imp.boot_row.set_subtitle(&gettext(
                     "Tether can create the virtual camera at every start, so it is always \
                      there.",
-                );
-                imp.boot_button.set_label("Always create");
-                imp.boot_button.set_tooltip_text(Some(
-                    "Create the virtual camera at every start (asks for your password)",
                 ));
+                // Translators: button: create the virtual camera at every start.
+                imp.boot_button.set_label(&gettext("Always create"));
+                imp.boot_button.set_tooltip_text(Some(&gettext(
+                    "Create the virtual camera at every start (asks for your password)",
+                )));
             }
             BootChoice::Disable => {
-                imp.boot_row.set_title("Created at every start");
-                imp.boot_row.set_subtitle(
+                // Translators: state of the virtual camera.
+                imp.boot_row.set_title(&gettext("Created at every start"));
+                imp.boot_row.set_subtitle(&gettext(
                     "Stopping this removes what Tether added to the system. The camera that \
                      exists now stays until the next restart.",
-                );
-                imp.boot_button.set_label("Stop");
-                imp.boot_button.set_tooltip_text(Some(
-                    "No longer create the virtual camera at start (asks for your password)",
                 ));
+                // Translators: button: stop creating the virtual camera at every start.
+                imp.boot_button.set_label(&gettext("Stop"));
+                imp.boot_button.set_tooltip_text(Some(&gettext(
+                    "No longer create the virtual camera at start (asks for your password)",
+                )));
             }
             BootChoice::Choose | BootChoice::Hidden => {}
         }
@@ -360,15 +376,21 @@ impl WebcamSetupDialog {
             imp.check.add_css_class("suggested-action");
         }
 
-        let mut note = format!(
-            "Call apps list “{CAMERA_LABEL}” only while a phone's webcam switch is on. Switch \
-             it on before you open the camera list in the app."
+        // Translators: {camera} is the name of the virtual camera as apps list it.
+        let mut note = gettext_f(
+            "Call apps list “{camera}” only while a phone's webcam switch is on. Switch \
+             it on before you open the camera list in the app.",
+            &[("camera", &CAMERA_LABEL)],
         );
         if let Some(dev) = imp.pending.borrow().as_ref() {
             if !ready {
-                note = format!(
-                    "The webcam of {} switches on when this is done. {note}",
-                    dev.name()
+                // Translators: {device} is the name of a phone, {camera} the name
+                // of the virtual camera as apps list it.
+                note = gettext_f(
+                    "The webcam of {device} switches on when this is done. Call apps list \
+                     “{camera}” only while a phone's webcam switch is on. Switch it on before \
+                     you open the camera list in the app.",
+                    &[("device", &dev.name()), ("camera", &CAMERA_LABEL)],
                 );
             }
         }
@@ -396,8 +418,10 @@ impl WebcamSetupDialog {
                 Err(e) if is_cancelled(&e) => {}
                 Err(e) => {
                     *imp.error.borrow_mut() = match action {
-                        WebcamSetupAction::Remove => format!("That did not work: {e}"),
-                        _ => format!("The set-up did not finish: {e}"),
+                        WebcamSetupAction::Remove => {
+                            gettext_f("That did not work: {error}", &[("error", &e)])
+                        }
+                        _ => gettext_f("The set-up did not finish: {error}", &[("error", &e)]),
                     };
                 }
             }
@@ -427,7 +451,8 @@ impl WebcamSetupDialog {
         let dialog = self.clone();
         glib::spawn_future_local(async move {
             if let Err(e) = backend.refresh_webcam_setup().await {
-                *dialog.imp().error.borrow_mut() = format!("Could not check: {e}");
+                *dialog.imp().error.borrow_mut() =
+                    gettext_f("Could not check: {error}", &[("error", &e)]);
             }
             dialog.refresh();
         });

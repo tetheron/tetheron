@@ -16,8 +16,10 @@ use gtk::glib::subclass::Signal;
 use tracing::{debug, warn};
 
 use crate::application::TetherApplication;
+use crate::backend::calls::{reply_sim, sim_for_thread};
 use crate::backend::{Attachment, Contact, Message, MessageType};
 use crate::dialogs::{image_viewer, ImageViewer};
+use crate::i18n::{gettext, gettext_f, ngettext_f};
 use crate::models::{ConversationObject, DeviceObject};
 use crate::util;
 use crate::widgets::message_bubble::{day_start, sort_key};
@@ -71,6 +73,8 @@ mod imp {
         pub scroll_fix: Cell<Option<(f64, f64)>>,
         pub contacts: RefCell<Option<Vec<Contact>>>,
         pub contacts_loading: Cell<bool>,
+        /// SIM of the open thread's newest message, once known.
+        pub thread_sim: Cell<Option<i32>>,
     }
 
     #[glib::object_subclass]
@@ -159,7 +163,8 @@ impl ConversationView {
         imp.recipient_bar.set_margin_end(12);
         imp.recipient_bar.set_margin_top(6);
         imp.recipient_bar.set_margin_bottom(6);
-        let to = gtk::Label::new(Some("To:"));
+        // Translators: label before the recipients of a new message.
+        let to = gtk::Label::new(Some(&gettext("To:")));
         to.add_css_class("dim-label");
         to.set_valign(gtk::Align::Center);
         imp.recipient_bar.append(&to);
@@ -176,8 +181,9 @@ impl ConversationView {
             .build();
         imp.recipient_bar.append(&chips_scroller);
         imp.recipient_entry.set_hexpand(true);
-        imp.recipient_entry
-            .set_placeholder_text(Some("Name or number — add several for a group MMS"));
+        imp.recipient_entry.set_placeholder_text(Some(&gettext(
+            "Name or number — add several for a group MMS",
+        )));
         imp.recipient_entry.add_css_class("flat");
         imp.recipient_entry
             .set_input_purpose(gtk::InputPurpose::FreeForm);
@@ -277,8 +283,10 @@ impl ConversationView {
 
         let empty = adw::StatusPage::builder()
             .icon_name("chat-message-new-symbolic")
-            .title("New message")
-            .description("Add one or more recipients above, then write your message below.")
+            .title(gettext("New message"))
+            .description(gettext(
+                "Add one or more recipients above, then write your message below.",
+            ))
             .build();
         empty.add_css_class("compact");
         imp.content_stack.add_named(&imp.scroller, Some("messages"));
@@ -289,13 +297,13 @@ impl ConversationView {
         // --- Footnote + composer --------------------------------------------
         let bottom = gtk::Box::new(gtk::Orientation::Vertical, 0);
         imp.footnote
-            .set_text("Read status is not synced to the phone");
+            .set_text(&gettext("Read status is not synced to the phone"));
         imp.footnote.add_css_class("caption");
         imp.footnote.add_css_class("dim-label");
         imp.footnote.set_margin_top(4);
-        imp.footnote.set_tooltip_text(Some(
+        imp.footnote.set_tooltip_text(Some(&gettext(
             "Tether is not the default SMS app on the phone, so marking threads as read here does not change the phone (ADR-0011).",
-        ));
+        )));
         bottom.append(&imp.footnote);
         bottom.append(&imp.composer);
         toolbar.add_bottom_bar(&bottom);
@@ -338,6 +346,21 @@ impl ConversationView {
         let view = self.clone();
         imp.composer
             .connect_send(move |_, body, atts, sub_id| view.send(body, atts, sub_id));
+        // The SIM the user picks is the default for new messages on this phone.
+        let weak = self.downgrade();
+        imp.composer.connect_sim_chosen(move |sub_id| {
+            if let Some(view) = weak.upgrade() {
+                let id = view.device().id();
+                TetherApplication::default().update_config(|c| {
+                    // Picking the phone's default forgets the remembered SIM.
+                    if sub_id < 0 {
+                        c.message_sim.remove(&id);
+                    } else {
+                        c.message_sim.insert(id, sub_id);
+                    }
+                });
+            }
+        });
 
         // Day labels roll over at midnight.
         let weak = self.downgrade();
@@ -396,6 +419,15 @@ impl ConversationView {
                     }
                 }
             }));
+        // A re-read thread list may name another SIM for replies.
+        let weak = self.downgrade();
+        imp.handlers
+            .borrow_mut()
+            .push(device.connect_conversations_changed(move |_| {
+                if let Some(v) = weak.upgrade() {
+                    v.apply_default_sim();
+                }
+            }));
         let weak = self.downgrade();
         imp.handlers
             .borrow_mut()
@@ -414,12 +446,13 @@ impl ConversationView {
         let connected = snap.connected;
         imp.composer.set_enabled(connected);
         imp.composer.set_sims(&snap.sims);
+        self.apply_default_sim();
         imp.composer
             .set_mms_allowed(snap.has_capability("messages.mms"));
-        imp.composer.set_placeholder(if connected {
-            "Write a message"
+        imp.composer.set_placeholder(&if connected {
+            gettext("Write a message")
         } else {
-            "The phone is not connected; messages can be sent once it is back"
+            gettext("The phone is not connected; messages can be sent once it is back")
         });
     }
 
@@ -427,8 +460,37 @@ impl ConversationView {
     // Thread handling
     // ---------------------------------------------------------------------
 
+    /// Put the SIM selector on the SIM the daemon names for a reply in this
+    /// thread, else on the SIM of the thread's newest message, else
+    /// on the one last chosen for this phone, else on the phone's default.
+    /// A SIM the user picked for the open thread stays.
+    fn apply_default_sim(&self) {
+        let imp = self.imp();
+        let snap = self.device().snapshot();
+        let remembered = TetherApplication::default()
+            .config()
+            .message_sim
+            .get(&snap.id)
+            .copied();
+        // What the daemon says a reply in this thread uses comes first.
+        let conversation = imp
+            .conversation
+            .borrow()
+            .as_ref()
+            .and_then(|c| c.conversation().reply_sim);
+        imp.composer.prefer_sim(reply_sim(
+            &snap.sims,
+            conversation,
+            imp.thread_sim.get(),
+            remembered,
+        ));
+    }
+
     fn reset_list(&self) {
         let imp = self.imp();
+        imp.thread_sim.set(None);
+        imp.composer.reset_sim_choice();
+        self.apply_default_sim();
         imp.list.remove_all();
         imp.bubbles.borrow_mut().clear();
         imp.separators.borrow_mut().clear();
@@ -455,6 +517,7 @@ impl ConversationView {
         imp.suggestions.popdown();
         imp.recipients.borrow_mut().clear();
         *imp.conversation.borrow_mut() = Some(conv.clone());
+        self.apply_default_sim();
         imp.content_stack.set_visible_child_name("messages");
         imp.footnote.set_visible(true);
         self.refresh_header();
@@ -468,6 +531,7 @@ impl ConversationView {
         self.reset_list();
         imp.compose_mode.set(true);
         *imp.conversation.borrow_mut() = None;
+        self.apply_default_sim();
         imp.recipients.borrow_mut().clear();
         self.rebuild_recipient_chips();
         imp.recipient_entry.set_text("");
@@ -483,12 +547,16 @@ impl ConversationView {
         let imp = self.imp();
         let av = imp.header_avatar.get().expect("built");
         if imp.compose_mode.get() {
-            imp.header_title.set_title("New message");
+            imp.header_title.set_title(&gettext("New message"));
             let n = imp.recipients.borrow().len();
+            // Translators: the number of people a new message goes to.
+            let count = ngettext_f("{n} recipient", "{n} recipients", n as u64, &[("n", &n)]);
             imp.header_title.set_subtitle(&match n {
                 0 => String::new(),
-                1 => "1 recipient".to_owned(),
-                n => format!("{n} recipients · group MMS"),
+                1 => count,
+                // Translators: shown after the number of recipients when a new
+                // message goes to several people ("3 recipients · group MMS").
+                _ => [count, gettext("group MMS")].join(" · "),
             });
             av.set_visible(false);
             return;
@@ -499,11 +567,19 @@ impl ConversationView {
         let c = conv.conversation();
         imp.header_title.set_title(&c.title());
         let subtitle = if c.is_group() {
-            format!(
-                "{} participants · {}",
-                c.addresses.len(),
-                c.addresses.join(", ")
-            )
+            let n = c.addresses.len();
+            [
+                // Translators: the number of people in a group conversation;
+                // their numbers follow.
+                ngettext_f(
+                    "{n} participant",
+                    "{n} participants",
+                    n as u64,
+                    &[("n", &n)],
+                ),
+                c.addresses.join(", "),
+            ]
+            .join(" · ")
         } else if c.display_name.is_empty() {
             String::new()
         } else {
@@ -542,13 +618,17 @@ impl ConversationView {
                     for m in &messages {
                         view.insert_message(m);
                     }
+                    let sims = view.device().snapshot().sims;
+                    imp.thread_sim.set(sim_for_thread(&messages, &sims));
+                    view.apply_default_sim();
                     view.scroll_to_bottom();
                     view.scroll_to_bottom_soon();
                     view.maybe_mark_read();
                 }
-                Err(e) => {
-                    TetherApplication::default().toast(&format!("Could not load messages: {e}"))
-                }
+                Err(e) => TetherApplication::default().toast(&gettext_f(
+                    "Could not load messages: {error}",
+                    &[("error", &e)],
+                )),
             }
         });
     }
@@ -644,6 +724,7 @@ impl ConversationView {
             .map(|c| c.is_group())
             .unwrap_or_else(|| m.addresses.len() > 1);
         let bubble = MessageBubble::new(m, group);
+        bubble.set_sims(self.device().snapshot().sims);
         let view = self.clone();
         bubble.connect_request_attachment(move |_, part_id| view.request_attachment(part_id));
         let view = self.clone();
@@ -722,6 +803,12 @@ impl ConversationView {
         }
         let was_bottom = imp.stick_bottom.get();
         self.insert_message(m);
+        // A reply goes out on the SIM the newest message came in on.
+        let sims = self.device().snapshot().sims;
+        if let Some(sub_id) = sim_for_thread(std::slice::from_ref(m), &sims) {
+            imp.thread_sim.set(Some(sub_id));
+            self.apply_default_sim();
+        }
         if was_bottom || m.kind.is_outgoing() {
             imp.stick_bottom.set(true);
             self.scroll_to_bottom_soon();
@@ -802,7 +889,8 @@ impl ConversationView {
 
     fn open_attachment(&self, part_id: &str, path: &str, mime: &str) {
         if path.is_empty() {
-            TetherApplication::default().toast("The attachment is still being downloaded");
+            TetherApplication::default()
+                .toast(&gettext("The attachment is still being downloaded"));
             self.request_attachment(part_id);
             return;
         }
@@ -876,13 +964,13 @@ impl ConversationView {
                 .unwrap_or_default()
         };
         if addresses.is_empty() {
-            TetherApplication::default().toast("Add at least one recipient");
+            TetherApplication::default().toast(&gettext("Add at least one recipient"));
             imp.recipient_entry.grab_focus();
             return;
         }
         let dev = self.device();
         if !dev.connected() {
-            TetherApplication::default().toast("The phone is not connected");
+            TetherApplication::default().toast(&gettext("The phone is not connected"));
             return;
         }
         let backend = TetherApplication::default().backend();
@@ -908,7 +996,9 @@ impl ConversationView {
                     );
                 }
                 Err(e) => {
-                    TetherApplication::default().toast(&format!("Could not send: {e}"));
+                    // Translators: a message could not be sent; {error} says why.
+                    TetherApplication::default()
+                        .toast(&gettext_f("Could not send: {error}", &[("error", &e)]));
                     let imp = view.imp();
                     imp.composer.set_body(&body);
                     for a in &attachments {
@@ -946,7 +1036,7 @@ impl ConversationView {
             imp.pending
                 .borrow_mut()
                 .insert(request_id.to_owned(), placeholder);
-            TetherApplication::default().toast("Sending…");
+            TetherApplication::default().toast(&gettext("Sending…"));
             return;
         }
         let m = Message {
@@ -1109,7 +1199,7 @@ impl ConversationView {
         if hits.is_empty() && (digits.len() >= 3 || query.contains('@')) {
             let row = adw::ActionRow::builder()
                 .title(glib::markup_escape_text(&imp.recipient_entry.text()))
-                .subtitle("Send to this number")
+                .subtitle(gettext("Send to this number"))
                 .activatable(true)
                 .build();
             row.add_prefix(&gtk::Image::from_icon_name("list-add-symbolic"));
@@ -1140,8 +1230,11 @@ impl ConversationView {
             return;
         }
         if r.name.is_empty() && !looks_like_address(&address) {
-            TetherApplication::default()
-                .toast(&format!("“{address}” is not a phone number or contact"));
+            // Translators: {address} is what the user typed as a recipient.
+            TetherApplication::default().toast(&gettext_f(
+                "“{address}” is not a phone number or contact",
+                &[("address", &address)],
+            ));
             return;
         }
         let norm = util::normalize_address(&address);
@@ -1199,7 +1292,7 @@ impl ConversationView {
             let remove = gtk::Button::from_icon_name("window-close-symbolic");
             remove.add_css_class("flat");
             remove.add_css_class("circular");
-            remove.set_tooltip_text(Some("Remove recipient"));
+            remove.set_tooltip_text(Some(&gettext("Remove recipient")));
             let view = self.clone();
             let addr = r.address.clone();
             remove.connect_clicked(move |_| {

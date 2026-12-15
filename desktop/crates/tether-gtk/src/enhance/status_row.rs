@@ -15,6 +15,7 @@ use crate::application::TetherApplication;
 use crate::backend::enhance::{enhanced_status, EnhancedAction};
 use crate::backend::{EnhancedCaps, EnhancedState};
 use crate::enhance::WizardStart;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 
 mod imp {
@@ -115,11 +116,13 @@ impl EnhancedStatusRow {
         self.add_suffix(&imp.action);
 
         let menu = gio::Menu::new();
-        menu.append(Some("Permissions…"), Some("enhanced.permissions"));
-        menu.append(Some("Set up again…"), Some("enhanced.setup"));
-        menu.append(Some("Restart"), Some("enhanced.restart"));
+        menu.append(Some(&gettext("Permissions…")), Some("enhanced.permissions"));
+        menu.append(Some(&gettext("Set up again…")), Some("enhanced.setup"));
+        // Translators: menu entry: restart the phone-screen helper on the phone.
+        menu.append(Some(&gettext("Restart")), Some("enhanced.restart"));
         imp.menu.set_icon_name("view-more-symbolic");
-        imp.menu.set_tooltip_text(Some("More"));
+        // Translators: tooltip of a menu button with further actions.
+        imp.menu.set_tooltip_text(Some(&gettext("More")));
         imp.menu.set_valign(gtk::Align::Center);
         imp.menu.add_css_class("flat");
         imp.menu.set_menu_model(Some(&menu));
@@ -178,10 +181,16 @@ impl EnhancedStatusRow {
             row.imp().running.set(false);
             if let Err(e) = res {
                 app.toast(&match action {
-                    EnhancedAction::Rearm => {
-                        format!("Could not turn Wireless debugging on: {e}")
-                    }
-                    _ => format!("Could not restart the phone screen: {e}"),
+                    // Translators: "Wireless debugging" is the name of an Android
+                    // setting; use Android's wording in your language.
+                    EnhancedAction::Rearm => gettext_f(
+                        "Could not turn Wireless debugging on: {error}",
+                        &[("error", &e)],
+                    ),
+                    _ => gettext_f(
+                        "Could not restart the phone screen: {error}",
+                        &[("error", &e)],
+                    ),
                 });
             }
             row.refresh();
@@ -202,7 +211,7 @@ impl EnhancedStatusRow {
             imp.icon.remove_css_class(c);
         }
         imp.icon.add_css_class(state.icon_class());
-        self.set_title(status.title);
+        self.set_title(&status.title);
         self.set_subtitle(&glib::markup_escape_text(&status.description));
 
         let busy = state.is_busy() || imp.running.get();
@@ -218,8 +227,8 @@ impl EnhancedStatusRow {
         imp.current.set(action);
         imp.action.set_visible(action.is_some() && !busy);
         if let Some(a) = action {
-            imp.action.set_label(a.label());
-            imp.action.set_tooltip_text(Some(a.tooltip()));
+            imp.action.set_label(&a.label());
+            imp.action.set_tooltip_text(Some(&a.tooltip()));
             if matches!(a, EnhancedAction::OpenMirror | EnhancedAction::SetUp) {
                 imp.action.add_css_class("suggested-action");
             } else {

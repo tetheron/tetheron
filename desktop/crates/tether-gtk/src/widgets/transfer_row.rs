@@ -11,6 +11,7 @@ use gtk::glib;
 use crate::application::TetherApplication;
 use crate::backend::{TransferDirection, TransferState};
 use crate::dialogs::image_viewer;
+use crate::i18n::{gettext, gettext_f};
 use crate::models::{DeviceObject, TransferObject};
 use crate::util;
 
@@ -116,7 +117,8 @@ impl TransferRow {
         imp.cancel.add_css_class("flat");
         imp.cancel.add_css_class("circular");
         imp.cancel.set_valign(gtk::Align::Center);
-        imp.cancel.set_tooltip_text(Some("Cancel transfer"));
+        imp.cancel
+            .set_tooltip_text(Some(&gettext("Cancel transfer")));
         let row = self.clone();
         imp.cancel.connect_clicked(move |_| row.cancel());
         outer.append(&imp.cancel);
@@ -125,7 +127,7 @@ impl TransferRow {
         imp.open.add_css_class("flat");
         imp.open.add_css_class("circular");
         imp.open.set_valign(gtk::Align::Center);
-        imp.open.set_tooltip_text(Some("Show in folder"));
+        imp.open.set_tooltip_text(Some(&gettext("Show in folder")));
         let row = self.clone();
         imp.open.connect_clicked(move |_| row.open_folder());
         outer.append(&imp.open);
@@ -144,10 +146,6 @@ impl TransferRow {
             TransferDirection::Out => "document-send-symbolic",
         }));
         imp.title.set_text(&t.title());
-        let dir = match t.direction {
-            TransferDirection::In => "Receiving",
-            TransferDirection::Out => "Sending",
-        };
         let names = if t.files.len() > 1 {
             format!(
                 " · {}",
@@ -160,38 +158,61 @@ impl TransferRow {
         } else {
             String::new()
         };
-        let subtitle = match t.state {
-            TransferState::Running | TransferState::Accepted => format!(
-                "{dir} · {} of {}{names}",
-                util::format_size(t.bytes_done),
-                util::format_size(t.bytes_total)
-            ),
-            TransferState::Offered => format!(
-                "{} · {}{names}",
-                t.state.label(),
-                util::format_size(t.bytes_total)
-            ),
-            TransferState::Done => format!(
-                "{} · {} · {}{names}",
-                if t.direction == TransferDirection::In {
-                    "Received"
-                } else {
-                    "Sent"
-                },
-                util::format_size(t.bytes_total),
-                util::relative_time(t.started_ms)
-            ),
-            TransferState::Failed => {
-                if t.error.is_empty() {
-                    format!("Failed{names}")
-                } else {
-                    format!("Failed · {}{names}", t.error)
+        let done = util::format_size(t.bytes_done);
+        let total = util::format_size(t.bytes_total);
+        let mut subtitle = match t.state {
+            TransferState::Running | TransferState::Accepted => match t.direction {
+                // Translators: a file transfer in progress; {done} and
+                // {total} are sizes such as "1.2 MB".
+                TransferDirection::In => gettext_f(
+                    "Receiving · {done} of {total}",
+                    &[("done", &done), ("total", &total)],
+                ),
+                // Translators: a file transfer in progress; {done} and
+                // {total} are sizes such as "1.2 MB".
+                TransferDirection::Out => gettext_f(
+                    "Sending · {done} of {total}",
+                    &[("done", &done), ("total", &total)],
+                ),
+            },
+            TransferState::Offered => {
+                let mut text = t.state.label();
+                text.push_str(" · ");
+                text.push_str(&total);
+                text
+            }
+            TransferState::Done => {
+                let time = util::relative_time(t.started_ms);
+                match t.direction {
+                    // Translators: a finished file transfer; {size} is a
+                    // size such as "1.2 MB", {time} a phrase such as
+                    // "5 min ago".
+                    TransferDirection::In => gettext_f(
+                        "Received · {size} · {time}",
+                        &[("size", &total), ("time", &time)],
+                    ),
+                    // Translators: a finished file transfer; {size} is a
+                    // size such as "1.2 MB", {time} a phrase such as
+                    // "5 min ago".
+                    TransferDirection::Out => gettext_f(
+                        "Sent · {size} · {time}",
+                        &[("size", &total), ("time", &time)],
+                    ),
                 }
             }
-            TransferState::Cancelled | TransferState::Rejected => {
-                format!("{}{names}", t.state.label())
+            TransferState::Failed => {
+                if t.error.is_empty() {
+                    // Translators: state of a file transfer.
+                    gettext("Failed")
+                } else {
+                    // Translators: state of a file transfer; {error} is
+                    // the reason.
+                    gettext_f("Failed · {error}", &[("error", &t.error)])
+                }
             }
+            TransferState::Cancelled | TransferState::Rejected => t.state.label(),
         };
+        subtitle.push_str(&names);
         imp.subtitle.set_text(&subtitle);
         let active = t.state.is_active();
         imp.progress.set_visible(active);
@@ -234,7 +255,10 @@ impl TransferRow {
         let row = self.clone();
         glib::spawn_future_local(async move {
             if let Err(e) = backend.cancel_transfer(&dev_id, &tid).await {
-                TetherApplication::default().toast(&format!("Could not cancel: {e}"));
+                // Translators: a file transfer could not be cancelled;
+                // {error} is the reason.
+                TetherApplication::default()
+                    .toast(&gettext_f("Could not cancel: {error}", &[("error", &e)]));
             }
             row.imp().cancel.set_sensitive(true);
         });

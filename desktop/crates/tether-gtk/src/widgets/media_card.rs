@@ -13,6 +13,7 @@ use tracing::debug;
 
 use crate::application::TetherApplication;
 use crate::backend::{MediaAction, MediaSession};
+use crate::i18n::{gettext, gettext_f};
 use crate::models::DeviceObject;
 use crate::util;
 
@@ -232,16 +233,18 @@ impl MediaCard {
         imp.prev.set_icon_name("media-skip-backward-symbolic");
         imp.prev.add_css_class("circular");
         imp.prev.add_css_class("flat");
-        imp.prev.set_tooltip_text(Some("Previous"));
+        // Translators: tooltip of the button that goes to the previous track.
+        imp.prev.set_tooltip_text(Some(&gettext("Previous")));
         imp.play.set_icon_name("media-playback-start-symbolic");
         imp.play.add_css_class("circular");
         imp.play.add_css_class("suggested-action");
         imp.play.add_css_class("media-play");
-        imp.play.set_tooltip_text(Some("Play / pause"));
+        imp.play.set_tooltip_text(Some(&gettext("Play / pause")));
         imp.next.set_icon_name("media-skip-forward-symbolic");
         imp.next.add_css_class("circular");
         imp.next.add_css_class("flat");
-        imp.next.set_tooltip_text(Some("Next"));
+        // Translators: tooltip of the button that goes to the next track.
+        imp.next.set_tooltip_text(Some(&gettext("Next")));
         let controls = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         controls.append(&imp.prev);
         controls.append(&imp.play);
@@ -267,7 +270,8 @@ impl MediaCard {
         imp.volume.set_orientation(gtk::Orientation::Horizontal);
         imp.volume.set_draw_value(false);
         imp.volume.set_size_request(100, -1);
-        imp.volume.set_tooltip_text(Some("Phone media volume"));
+        imp.volume
+            .set_tooltip_text(Some(&gettext("Phone media volume")));
         let card_ref = self.clone();
         imp.volume.connect_value_changed(move |s| {
             if card_ref.imp().updating.get() {
@@ -339,7 +343,8 @@ impl MediaCard {
             s.app_name.clone()
         });
         imp.title.set_text(&if s.title.is_empty() {
-            "Unknown title".to_owned()
+            // Translators: shown in place of the title of a track that has none.
+            gettext("Unknown title")
         } else {
             s.title.clone()
         });
@@ -438,7 +443,12 @@ impl MediaCard {
         let id = dev.id();
         glib::spawn_future_local(async move {
             if let Err(e) = backend.media_command(&id, &s.id, action, position_ms).await {
-                TetherApplication::default().toast(&format!("Media command failed: {e}"));
+                // Translators: play, pause, next, previous or seek did not
+                // reach the phone; {error} says why.
+                TetherApplication::default().toast(&gettext_f(
+                    "Media command failed: {error}",
+                    &[("error", &e)],
+                ));
             }
         });
     }
@@ -482,7 +492,10 @@ impl MediaCard {
             let id = dev.id();
             glib::spawn_future_local(async move {
                 if let Err(e) = backend.set_volume(&id, "music", level).await {
-                    TetherApplication::default().toast(&format!("Volume change failed: {e}"));
+                    TetherApplication::default().toast(&gettext_f(
+                        "Volume change failed: {error}",
+                        &[("error", &e)],
+                    ));
                 }
             });
         });

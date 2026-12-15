@@ -6,6 +6,7 @@ use adw::prelude::*;
 use gtk::gdk;
 
 use crate::application::TetherApplication;
+use crate::i18n::ngettext_f;
 use crate::models::DeviceObject;
 
 pub struct DeviceRow;
@@ -47,7 +48,12 @@ impl DeviceRow {
                     } else {
                         n.to_string()
                     });
-                    b.set_tooltip_text(Some(&format!("{n} unread messages")));
+                    b.set_tooltip_text(Some(&ngettext_f(
+                        "{n} unread message",
+                        "{n} unread messages",
+                        n,
+                        &[("n", &n)],
+                    )));
                 }
             }
         };

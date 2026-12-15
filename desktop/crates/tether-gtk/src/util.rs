@@ -4,6 +4,7 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::backend::{DeviceSnapshot, Message, PairState};
+use crate::i18n::{gettext, gettext_f};
 
 pub fn now_ms() -> u64 {
     SystemTime::now()
@@ -67,32 +68,37 @@ pub fn wifi_icon_name(level: i32) -> &'static str {
 /// Sidebar status line: "Connected · 87 % 🔋" / "Paired, offline" / "Available to pair".
 pub fn status_line(d: &DeviceSnapshot) -> String {
     match d.pair_state {
-        PairState::RequestedByPeer => return "Wants to pair".to_owned(),
-        PairState::RequestedByUs => return "Pairing…".to_owned(),
-        PairState::Confirming => return "Confirm pairing code".to_owned(),
+        PairState::RequestedByPeer => return gettext("Wants to pair"),
+        PairState::RequestedByUs => return gettext("Pairing…"),
+        PairState::Confirming => return gettext("Confirm pairing code"),
         _ => {}
     }
     if d.connected {
         let pct = battery_percent(d.battery_level);
         if pct.is_empty() {
-            "Connected".to_owned()
-        } else if d.battery_charging {
-            format!("Connected · {pct} \u{26a1}")
+            gettext("Connected")
         } else {
-            format!("Connected · {pct} \u{1f50b}")
+            let battery = if d.battery_charging {
+                format!("{pct} \u{26a1}")
+            } else {
+                format!("{pct} \u{1f50b}")
+            };
+            // Translators: status of a phone in the sidebar; {battery} is its
+            // battery level with a symbol, like "87 % 🔋".
+            gettext_f("Connected · {battery}", &[("battery", &battery)])
         }
     } else if d.paired {
         if d.held {
-            "Disconnected".to_owned()
+            gettext("Disconnected")
         } else if d.reachable {
-            "Paired, reconnecting…".to_owned()
+            gettext("Paired, reconnecting…")
         } else {
-            "Paired, offline".to_owned()
+            gettext("Paired, offline")
         }
     } else if d.reachable {
-        "Available to pair".to_owned()
+        gettext("Available to pair")
     } else {
-        "Seen earlier, offline".to_owned()
+        gettext("Seen earlier, offline")
     }
 }
 
@@ -107,10 +113,14 @@ pub fn relative_time(when_ms: u64) -> String {
         return format_clock(when_ms);
     }
     match delta_s {
-        0..=59 => "now".to_owned(),
-        60..=3599 => format!("{} min", delta_s / 60),
-        3600..=86_399 => format!("{} h", delta_s / 3600),
-        86_400..=604_799 => format!("{} d", delta_s / 86_400),
+        // Translators: how long ago something happened: less than a minute.
+        0..=59 => gettext("now"),
+        // Translators: how long ago something happened, in minutes; keep it short.
+        60..=3599 => gettext_f("{n} min", &[("n", &(delta_s / 60))]),
+        // Translators: how long ago something happened, in hours; keep it short.
+        3600..=86_399 => gettext_f("{n} h", &[("n", &(delta_s / 3600))]),
+        // Translators: how long ago something happened, in days; keep it short.
+        86_400..=604_799 => gettext_f("{n} d", &[("n", &(delta_s / 86_400))]),
         _ => format_clock(when_ms),
     }
 }
@@ -134,15 +144,18 @@ pub fn thread_time(when_ms: u64) -> String {
         return String::new();
     };
     let fmt = if same_day(&dt, &now) {
-        "%H:%M"
+        "%H:%M".to_owned()
     } else if now.difference(&dt).as_days() < 7 {
-        "%a"
+        "%a".to_owned()
     } else if dt.year() == now.year() {
-        "%-d %b"
+        // Translators: date format for a day of this year, like "3 Nov":
+        // %-d is the day of the month, %b the short month name. Change only
+        // the order and the punctuation.
+        gettext("%-d %b")
     } else {
-        "%x"
+        "%x".to_owned()
     };
-    dt.format(fmt).map(|g| g.to_string()).unwrap_or_default()
+    dt.format(&fmt).map(|g| g.to_string()).unwrap_or_default()
 }
 
 /// Wall-clock time of a message: "14:32".
@@ -162,19 +175,25 @@ pub fn day_label(when_ms: u64) -> String {
         return String::new();
     };
     if same_day(&dt, &now) {
-        return "Today".to_owned();
+        return gettext("Today");
     }
     if let Ok(yesterday) = now.add_days(-1) {
         if same_day(&dt, &yesterday) {
-            return "Yesterday".to_owned();
+            return gettext("Yesterday");
         }
     }
     let fmt = if dt.year() == now.year() {
-        "%A, %-d %B"
+        // Translators: date format for a day of this year, like "Monday,
+        // 3 November": %A is the weekday, %-d the day of the month, %B the
+        // month name. Change only the order and the punctuation.
+        gettext("%A, %-d %B")
     } else {
-        "%A, %-d %B %Y"
+        // Translators: date format with the year, like "Monday, 3 November
+        // 2025": %A is the weekday, %-d the day of the month, %B the month
+        // name, %Y the year. Change only the order and the punctuation.
+        gettext("%A, %-d %B %Y")
     };
-    dt.format(fmt).map(|g| g.to_string()).unwrap_or_default()
+    dt.format(&fmt).map(|g| g.to_string()).unwrap_or_default()
 }
 
 fn same_day(a: &gtk::glib::DateTime, b: &gtk::glib::DateTime) -> bool {
@@ -198,10 +217,11 @@ pub fn device_subtitle(d: &DeviceSnapshot) -> String {
     }
     if parts.is_empty() {
         match d.kind {
-            crate::backend::DeviceKind::Phone => "Phone".to_owned(),
-            crate::backend::DeviceKind::Tablet => "Tablet".to_owned(),
-            crate::backend::DeviceKind::Desktop => "Desktop".to_owned(),
-            crate::backend::DeviceKind::Unknown => "Device".to_owned(),
+            crate::backend::DeviceKind::Phone => gettext("Phone"),
+            crate::backend::DeviceKind::Tablet => gettext("Tablet"),
+            // Translators: a kind of device: a desktop computer.
+            crate::backend::DeviceKind::Desktop => gettext("Desktop"),
+            crate::backend::DeviceKind::Unknown => gettext("Device"),
         }
     } else {
         parts.join(" · ")
@@ -219,20 +239,32 @@ pub fn short_id(id: &str) -> String {
 
 /// "1.2 MB", "340 kB", "12 B".
 pub fn format_size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["B", "kB", "MB", "GB", "TB"];
+    const UNITS: usize = 5;
     if bytes < 1000 {
-        return format!("{bytes} B");
+        // Translators: a file size in bytes.
+        return gettext_f("{size} B", &[("size", &bytes)]);
     }
     let mut value = bytes as f64;
     let mut unit = 0;
-    while value >= 1000.0 && unit < UNITS.len() - 1 {
+    while value >= 1000.0 && unit < UNITS - 1 {
         value /= 1000.0;
         unit += 1;
     }
-    if value >= 100.0 {
-        format!("{value:.0} {}", UNITS[unit])
+    let size = if value >= 100.0 {
+        format!("{value:.0}")
     } else {
-        format!("{value:.1} {}", UNITS[unit])
+        format!("{value:.1}")
+    };
+    let size: &[(&str, &dyn std::fmt::Display)] = &[("size", &size)];
+    match unit {
+        // Translators: a file size in kilobytes (1000 bytes).
+        1 => gettext_f("{size} kB", size),
+        // Translators: a file size in megabytes.
+        2 => gettext_f("{size} MB", size),
+        // Translators: a file size in gigabytes.
+        3 => gettext_f("{size} GB", size),
+        // Translators: a file size in terabytes.
+        _ => gettext_f("{size} TB", size),
     }
 }
 
@@ -274,24 +306,34 @@ pub fn initials(name: &str) -> String {
 
 /// Thread snippet for a message: "You: …", "📷 Photo", "📎 name".
 pub fn snippet_for(m: &Message) -> String {
-    let prefix = if m.kind.is_outgoing() { "You: " } else { "" };
+    let from = |text: String| {
+        if m.kind.is_outgoing() {
+            // Translators: in the list of conversations, before the last
+            // message when the user sent it; {message} is its text.
+            gettext_f("You: {message}", &[("message", &text)])
+        } else {
+            text
+        }
+    };
     if m.body.trim().is_empty() {
         if let Some(a) = m.attachments.first() {
             if a.is_image() {
-                return format!("{prefix}📷 Photo");
+                // Translators: a message that is a photo, in the list of conversations.
+                return from(gettext("📷 Photo"));
             }
             if a.is_video() {
-                return format!("{prefix}🎬 Video");
+                // Translators: a message that is a video, in the list of conversations.
+                return from(gettext("🎬 Video"));
             }
-            return format!("{prefix}📎 {}", a.name);
+            return from(format!("📎 {}", a.name));
         }
         if !m.subject.is_empty() {
-            return format!("{prefix}{}", m.subject);
+            return from(m.subject.clone());
         }
         return String::new();
     }
     let one_line: String = m.body.split_whitespace().collect::<Vec<_>>().join(" ");
-    format!("{prefix}{one_line}")
+    from(one_line)
 }
 
 /// File name component of a path for display.

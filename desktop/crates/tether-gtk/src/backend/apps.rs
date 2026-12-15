@@ -6,6 +6,7 @@
 //! GTK-free so it can be unit tested.
 
 use super::{DeviceSnapshot, EnhancedState};
+use crate::i18n::{gettext, pgettext};
 
 /// One entry of `GetApps()`.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -129,11 +130,14 @@ impl SizePreset {
         }
     }
 
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Self::Phone => "Phone",
-            Self::Tablet => "Tablet",
-            Self::Wide => "Wide",
+            // Translators: a window size for a phone app: as narrow as a phone.
+            Self::Phone => pgettext("window size", "Phone"),
+            // Translators: a window size for a phone app: like a tablet.
+            Self::Tablet => pgettext("window size", "Tablet"),
+            // Translators: a window size for a phone app: wide, like a monitor.
+            Self::Wide => pgettext("window size", "Wide"),
         }
     }
 
@@ -189,14 +193,16 @@ pub enum AppWindowBlock {
 }
 
 impl AppWindowBlock {
-    pub fn text(self) -> &'static str {
+    pub fn text(self) -> String {
         match self {
-            Self::NeedsSetUp => "To open apps in their own windows, set up the phone screen first.",
-            Self::NotReady => "Apps open in windows once the phone screen is ready again.",
-            Self::Unsupported => {
-                "This phone cannot show apps in their own windows. They can still be opened \
-                 on the phone screen."
+            Self::NeedsSetUp => {
+                gettext("To open apps in their own windows, set up the phone screen first.")
             }
+            Self::NotReady => gettext("Apps open in windows once the phone screen is ready again."),
+            Self::Unsupported => gettext(
+                "This phone cannot show apps in their own windows. They can still be opened \
+                 on the phone screen.",
+            ),
         }
     }
 }
@@ -274,9 +280,9 @@ impl PhoneAudioState {
 /// The line under "Play phone audio on this PC".
 pub fn phone_audio_text(d: &DeviceSnapshot) -> String {
     let detail = d.phone_audio_detail.trim();
-    let with_detail = |text: &str| {
+    let with_detail = |text: String| {
         if detail.is_empty() {
-            text.to_owned()
+            text
         } else {
             format!("{text} ({detail})")
         }
@@ -288,24 +294,28 @@ pub fn phone_audio_text(d: &DeviceSnapshot) -> String {
             detail.to_owned()
         }
         PhoneAudioState::Off if d.phone_audio && d.enhanced_state != EnhancedState::Ready => {
-            "Starts when the phone screen is ready.".to_owned()
+            gettext("Starts when the phone screen is ready.")
         }
-        PhoneAudioState::Off if d.phone_audio => "Starting…".to_owned(),
-        PhoneAudioState::Off => "Music, videos and games on the phone play through this \
-                                 computer's speakers."
-            .to_owned(),
-        PhoneAudioState::Starting => "Starting…".to_owned(),
+        PhoneAudioState::Off if d.phone_audio => gettext("Starting…"),
+        PhoneAudioState::Off => gettext(
+            "Music, videos and games on the phone play through this \
+             computer's speakers.",
+        ),
+        PhoneAudioState::Starting => gettext("Starting…"),
         PhoneAudioState::Playing => match detail {
-            "playback_dup" => "Playing here and on the phone.".to_owned(),
-            "playback" => "Playing here; the phone itself is silent. A few apps do not allow \
-                           their sound to be passed on."
-                .to_owned(),
-            _ => "Playing here; the phone itself is silent.".to_owned(),
+            "playback_dup" => gettext("Playing here and on the phone."),
+            "playback" => gettext(
+                "Playing here; the phone itself is silent. A few apps do not allow \
+                 their sound to be passed on.",
+            ),
+            _ => gettext("Playing here; the phone itself is silent."),
         },
-        PhoneAudioState::Unsupported => {
-            with_detail("This phone cannot pass its sound on to a computer.")
+        PhoneAudioState::Unsupported => with_detail(gettext(
+            "This phone cannot pass its sound on to a computer.",
+        )),
+        PhoneAudioState::Error => {
+            with_detail(gettext("The phone's sound could not be played here."))
         }
-        PhoneAudioState::Error => with_detail("The phone's sound could not be played here."),
     }
 }
 
