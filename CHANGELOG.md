@@ -8,12 +8,95 @@ major feature release and may change the wire protocol additively).
 
 ## [Unreleased]
 
+Protocol v1, additive (`PairRequest.commitment`, `PairReveal`, capability
+`pair.commit`). Pairing with the six-digit code needs this version on both
+devices; QR pairing works with older versions; existing pairings carry over.
+
+### Security
+- **Pairing with the six-digit code could be defeated by someone in the
+  middle of the first connection.** Both nonces crossed the network in the
+  clear, so an attacker could search for a nonce that made both screens show
+  the same digits. The device that starts pairing now commits to its nonce
+  and reveals it only after it has the other one (ADR-0020). QR pairing was
+  not affected. Reported by an early tester.
+- The phone confirmed a pairing by itself when the desktop answered
+  `qr_accepted`, even when the phone had sent no QR proof. It now does so
+  only for a pairing it started from a QR code.
+- Devices that are not paired get limits: connections per address, frames of
+  at most 64 KiB, one pairing prompt at a time, five pairing requests per
+  minute, and a wait of 30 seconds to 10 minutes after a rejected request.
+- A frame's memory is set aside as its bytes arrive, not from the length it
+  announces.
+- A session the device dialled is closed when another, untrusted device
+  answers. Records of devices seen on the network are capped at 64 and their
+  names cleaned.
+- A pairing stored by one side only is found and removed at the next
+  connection.
+- Fixed a crash in debug builds on a peer's `seq` of 2^64-1, and removed
+  slicing of ids and hashes that could panic on malformed local files. The
+  daemon no longer builds with `unwrap` or `expect` outside tests.
+- The Bluetooth pairing code is no longer written to the log.
+- Text from the phone is escaped in desktop notifications.
+- Dependencies updated for RUSTSEC-2026-0649, -0650, -0659 (`serde_json`)
+  and -0592 (`url`).
+
+### Changed
+- Pairing screens offer the QR code first and the six-digit code as the
+  alternative. A failed pairing says why and what to do.
+- Desktop notifications name the app: "App · Title". Several notifications
+  of one app are shown as one, unless **Group pop-ups by app** is switched
+  off. The list in the app is grouped by app with **Dismiss All** (#19).
+- Notifications that were already shown do not pop up again after a
+  reconnect.
+- A call to a SIM the phone no longer has fails with `unknown_sim`; it used
+  to go out on the default SIM.
+
 ### Added
+- Photos: select with Ctrl and Shift click or by dragging a frame, then
+  **Download** or **Download to…**, with progress, Cancel and a summary.
+  Files are never overwritten (`name (2).jpg`). `tether-cli save-photos`.
+- Dual SIM: **Call with** in the dialler remembers the SIM per phone and
+  proposes the SIM last used for a number. When the phone asks every time,
+  the desktop asks. A reply to a message uses the SIM of the conversation.
+- The Android app's text is in string resources and can be translated
+  (#13); see "Translate Tetheron" in the contributor guide.
+- The desktop app and the daemon can be translated. Their text goes through
+  gettext (text domain `tether`); translators work on a `.po` file made from
+  `desktop/po/tether.pot`. No language is offered yet: a language is
+  compiled and installed once its translation is complete and it is listed
+  in `desktop/po/LINGUAS`. The `.deb`, the tarball and the AppImage install
+  the catalogues under `share/locale`. `tether-cli` stays English. See
+  "Translate Tetheron" in the documentation and ADR-0021 (#13).
 - The README and the install guide name the AUR package `tetheron-bin`, a
   repackaged tarball maintained outside this project, as the way to install
   on Arch Linux. The tarball and its install script stay as the alternative.
 
+- An AppImage, `Tetheron-<version>-x86_64.AppImage`: the daemon, the app
+  and `tether-cli` in one file that runs without `sudo`, with GTK 4 and
+  libadwaita inside. It needs glibc 2.39, GLib 2.80 and GStreamer 1.24 or
+  newer. At its first start the app sets up the daemon's service, the menu
+  entry and `tether-cli` for your user, and it follows the file when you
+  move or replace it. `--uninstall` removes the set-up.
+  `sudo <AppImage> --install-system` adds the root-owned parts for phone as
+  webcam. See "Install the AppImage" in the documentation (#15).
+- `SHA256SUMS` on the releases page lists every file of a release: the
+  `.deb`, the tarball, the AppImage, its `.zsync` file and the APK. CI
+  writes it; before, it listed only the APK until the maintainer replaced
+  it by hand (#7).
+- Release files carry a build provenance attestation
+  (`gh attestation verify <file> --repo tetheron/tetheron`).
+- CI: `cargo deny` and `cargo audit` check the desktop dependencies for
+  known vulnerabilities, yanked crates, licences and sources on every change
+  and every week. `shellcheck` lints the packaging scripts (#5). The
+  tarball, its install script and the AppImage are built and tested on
+  every change, not only on release day (#6). The desktop entry and the
+  AppStream metainfo are validated (#11). Dependabot proposes dependency
+  updates weekly.
+
 ### Fixed
+- `tether --pairing-qr` opens the window with the **Pair by QR** dialog, in
+  the running app when there is one. The launcher action "Show pairing QR"
+  runs it (#3).
 - Tarball: after `install.sh`, a session bus run by `dbus-broker` (Fedora,
   Arch Linux) answered `The name is not activatable` until the next login, so
   the daemon did not start on demand. The script now tells the bus of the

@@ -96,7 +96,7 @@ kind has its own directory and its own rules.
   `org.tether.Daemon`, `org.tether.android`, `~/.config/tether`, `TETHER_*`,
   `sudo ufw allow Tether`. Write them exactly as they are.
 - Quote user interface text as the app shows it, including labels that still
-  say Tether (**Welcome to Tether**).
+  say Tether (**Tether service is not running** in the desktop app).
 - The launcher entry, window title, tray entry and Android app label are
   **Tetheron** from 0.5.0. Where a step names one, write
   **Tetheron** and, at most once per page, add "(**Tether** in 0.4.1 and

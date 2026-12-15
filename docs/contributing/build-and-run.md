@@ -234,8 +234,9 @@ released APK on a phone, because the keys differ.
    desktop/packaging/build-deb.sh
    ```
 
-   The script runs `cargo build --release --workspace` and then
-   `cargo deb -p tetherd --no-build`. The package is one file,
+   The script runs `cargo build --release --workspace`, `po/compile.sh`
+   (the translations, the desktop entry and the metainfo, into
+   `target/share`) and then `cargo deb -p tetherd --no-build`. The package is one file,
    `desktop/target/debian/tether_<version>-1_<arch>.deb`, and contains the
    daemon, the app and `tether-cli`.
 

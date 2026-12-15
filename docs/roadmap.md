@@ -219,6 +219,70 @@ Changes against the plan above: QR pairing first with the 6-digit code as fallba
   Update 2026-11-28, checked by the user with the debug build: the "Webcam" group in the app, the camera listed and working in a call app, and the webcam over Wireless debugging with the cable unplugged (after pairing again; the pairing from 2026-11-15 had stopped working, probably through the phone's update to Android 17). Still not verified: `SetUpWebcam` through `pkexec` from the installed service, `persist`/`remove`, phone locked or screen off, the camera privacy switch, Wayland, measured latency.
   Released as 0.5.0 on 2026-12-05 (merged to `main`), with the rename to Tetheron and a tarball with an install script for Fedora and Arch (ADR-0008, second amendment). Still unverified: the polkit set-up from the installed package, `persist`, a locked phone, the camera privacy switch, Wayland, and the tarball on Fedora and Arch (GitHub issues 1 and 2).
 
+## Milestone 4.4 — Hardening and tester feedback (0.6.0)
+
+Started 2026-12-14, on branch `m5-hardening`. It comes before Milestone 5
+because the first item is a security flaw in a released version. Sources: a
+review by an early tester, GitHub issues 13, 15 and 19, and a look at how
+other projects of this kind solve the same problems.
+
+| # | Work | Stacks | Source |
+|---|---|---|---|
+| 1 | Code pairing with commit and reveal; SAS label `tether-sas-v2`; capability `pair.commit`; reason `upgrade` | core, Android, GTK, docs | review; ADR-0020 |
+| 2 | Limits for peers that are not paired: handshake and session caps, 64 KiB frames, pairing rate limit, wait after a rejected request | core, Android | review; ADR-0020 |
+| 3 | No panics on paths that parse data from the network, the phone helper or `adb`; `cargo audit` and `cargo deny` in CI | Rust, CI | review |
+| 4 | Notifications name the app they come from and are grouped by app | daemon, GTK, Android | issue 19 |
+| 5 | Photos: select several and save them to a folder in one step, with progress | daemon, GTK | tester |
+| 6 | Dual SIM: choose the SIM for a call from the desktop; show the SIM of a call and of call log entries | Android, daemon, GTK | tester |
+| 7 | AppImage beside the `.deb` and the tarball, built in CI | packaging, CI | issue 15 |
+| 8 | Translations: gettext catalogue for the desktop app, string resources for the Android app, a guide for translators | GTK, Android, docs | issue 13 |
+
+Order: the contract first (done: `pairing.proto`, `protocol.md` "Pairing" and
+"Limits before pairing", ADR-0020), then items 1 to 7 in parallel by stack,
+then item 8, which touches every screen and so goes last. Item 8 moves
+localisation forward from Milestone 6.
+
+Item 8, status 2026-12-14: the groundwork is in place and no language is
+offered yet. The desktop app and the daemon look their text up with gettext
+(text domain `tether`, template `desktop/po/tether.pot`, ADR-0021), the
+Android app has string resources, CI checks both, and
+[Translate Tetheron](contributing/translating.md) is the guide. Open: the
+first translations, and a look at each screen in a language with longer
+words.
+
+Verification: unit and integration tests for the pairing order, a wrong
+commitment, an old-style request, each limit and the waiting time; on the
+phone, code pairing and QR pairing both ways, a rejected request followed by
+a second one, and QR pairing between 0.5.0 and 0.6.0.
+
+Status 2026-12-14: items 1 to 8 are built on all stacks, on branch
+`m5-hardening`, not committed. Desktop 460 tests, Android 215, clippy on
+stable and 1.99.1, `cargo deny` and `cargo audit` pass. The AppImage was
+built once (35.5 MB, before the translation work) and started in a bare
+Ubuntu 24.04 container. Not yet verified, all by a human:
+
+- on the phone: code pairing started from each side, QR pairing, QR pairing
+  between 0.5.0 and 0.6.0, the `upgrade` message against 0.5.0, a rejected
+  request followed by a second one within 30 s, a paired desktop opening
+  four streams at once;
+- notifications: "App · Title" on Cinnamon and GNOME, a group of three,
+  dismissing a group, a chat with inline reply, no old pop-ups after a
+  reconnect;
+- photos: a few hundred through **Download**, Cancel, Wi-Fi lost half-way,
+  dragging several to Nemo;
+- dual SIM: a call on each SIM, the phone set to ask every time, a reply on
+  the conversation's SIM;
+- AppImage: start at login through systemd and D-Bus, `--install-system`
+  with `sudo`, a move of the file, another distribution, Wayland; an
+  AppImage rebuilt with the translation changes;
+- CI: none of the changed or new workflows has run;
+- translations: every screen in a language with long words; the Android
+  language setting.
+
+Left open: a total count for "Select all" in Photos, the phone's default SIM
+by name, daemon error texts that are still English, two lint errors in the
+shell helper (`AudioCapture.kt`, `Hidden.kt`).
+
 ## Milestone 5 — Files, phone-side controls, resume, relay, Flatpak, iOS spike
 
 - **Files in file manager**: `FileOps` protocol (`ListDir, Stat, Read{off,len}, Write, Mkdir, Rename, Delete, Trash`), phone side over `java.io.File` with `MANAGE_EXTERNAL_STORAGE` (SAF fallback if denied), desktop FUSE filesystem via `fuser` mounted at `~/Tether/<phone>` with Nemo/Nautilus sidebar bookmark, 30-day trash folder semantics like Phone Link, thumbnails via `ThumbnailRequest`.

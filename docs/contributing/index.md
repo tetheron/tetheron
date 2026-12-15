@@ -21,9 +21,9 @@ and the protobuf schemas both sides share (`proto/`).
   working on it.
 - Improve the documentation. See [Write documentation](writing-documentation.md).
 
-Translations are not possible yet. The text of both apps is in English in the
-source code and neither app has a translation catalogue. Adding one is a code
-contribution to discuss in an issue first.
+- Translate. The Android app and the desktop app each keep their text in
+  one file per language. See [Translate Tetheron](translating.md). You need
+  a text editor or a `.po` editor, not a build environment.
 
 ## Where to start
 

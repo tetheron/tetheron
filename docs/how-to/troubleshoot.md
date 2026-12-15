@@ -154,7 +154,7 @@ On the phone, open the app's **Settings**, tap **Full-screen alerts** under
 | What you see | Cause | Fix |
 |---|---|---|
 | Desktop: **Disconnected — press Connect to resume**. Phone: **Disconnected by you** or **Disconnected by the PC** | Someone chose **Disconnect**. Both devices hold until asked ([Disconnect without unpairing](pair-devices.md#disconnect-without-unpairing)) | Click **Connect** on either device |
-| Phone: **The PC's Tether was closed – reconnects when it is back** | The daemon on the desktop stopped | Start the daemon. The phone reconnects |
+| Phone: **The PC's Tetheron was closed – reconnects when it is back** | The daemon on the desktop stopped | Start the daemon. The phone reconnects |
 | Phone home screen: **The background service is stopped.** | The phone app's service was stopped | Tap **Start** |
 | Desktop: **Paired · offline** | The phone is off, out of range or on another network | Bring it back to the network. See also the next two sections |
 
