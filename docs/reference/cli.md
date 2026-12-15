@@ -227,6 +227,7 @@ after a change. The change takes effect at once and is written to
 | `group-notifications-by-app` | Switch | `true` |
 | `download-dir` | Absolute path, a path starting with `~/`, or empty for the default | `~/Downloads/Tether` |
 | `auto-accept-files` | Switch | `true` |
+| `file-manager-entries` | Switch | `true` |
 | `clipboard-sync` | `off`, `to_phone`, `from_phone`, `both` | `both` |
 | `call-audio-on-pc` | Switch | `true` |
 | `call-ringtone` | Switch | `true` |
@@ -415,7 +416,7 @@ tether-cli clipboard <ID> get
 #### `send-file`
 
 ```text
-tether-cli send-file [--no-wait] <ID> <PATH>...
+tether-cli send-file [--no-wait | --notify] <ID> <PATH>...
 ```
 
 Offers the files to the phone, prints `offered as <transfer id>` and one
@@ -425,6 +426,7 @@ transfer that fails, is cancelled or is rejected exits with status 1.
 | Option | Effect |
 |---|---|
 | `--no-wait` | Return after offering |
+| `--notify` | For use without a terminal, as in the file manager's entries. Returns after offering. The daemon shows a desktop notification when nothing can be sent (the phone is not connected or not paired any more, only folders were given) and when the transfer ends. Folders among the paths are left out. Exits with status 1 when nothing was offered. |
 
 #### `transfers`
 
@@ -811,6 +813,7 @@ when another instance owns the bus name. Settings come from
 | `WAYLAND_DISPLAY`, `DISPLAY` | `tetherd` | Select the clipboard tool (`wl-copy` or `xclip`). The clipboard watcher of the daemon runs only on X11. |
 | `TETHER_VIDEO_DECODER` | `tetherd`, `tether` | Name of a GStreamer H.264 decoder element to try before the built-in list (`vah264dec`, `nvh264dec`, `v4l2slh264dec`, `avdec_h264`, `openh264dec`). Used by the mirror windows and, from 0.5.0, the webcam. |
 | `LANG`, `LC_ALL`, `LC_MESSAGES`, `LANGUAGE` | `tetherd`, `tether` | Language of the app and of the daemon's notifications, when Tetheron is offered in it. `tether-cli` is English only. The daemon takes them from the user's systemd manager, so a change applies at the next login. |
+| `TETHER_CLI` | `tetherd` | Absolute path of `tether-cli` that the daemon writes into the file manager's entries. The AppImage sets it to its launcher. Default: `tether-cli` next to `tetherd`, else `tether-cli` on `PATH`. |
 | `TETHER_APP` | `tether-cli` | Program that `mirror` and `app` start. Default: `tether` next to `tether-cli`, else `tether` on `PATH`. |
 
 ### Development only

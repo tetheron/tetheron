@@ -166,12 +166,14 @@ Properties
 | `ClipboardSync` | `s` | read/write | `off` / `to_phone` / `from_phone` / `both` (default `both`) |
 | `MessageNotifications` | `b` | read/write | post a desktop notification for new incoming messages (default true) |
 | `GroupNotificationsByApp` | `b` | read/write | show the notifications of one phone app as one desktop notification (default true); see "Desktop notifications of the daemon" |
+| `FileManagerEntries` | `b` | read/write | keep a "Send to *phone* using Tetheron" entry in the file manager's right-click menu for each paired phone (default true); `false` removes the entries at once. The files are listed in [Configuration and files](configuration.md#file-manager-entries) |
 
 Signals
 - `FileOffered(o device, s transfer_id, a(sts) files)` — only when `AutoAcceptFiles` is false; `files` = `(name, size, mime)`.
 
 Methods
 - `AcceptFileOffer(o device, s transfer_id, b accept)`
+- `SendFilesWithNotification(s device, as paths) -> (s transfer_id)` — `SendFiles` of the device with the id `device`, for a caller without a window (the file manager's entries, `tether-cli send-file --notify`). Folders among `paths` are left out. The daemon shows a desktop notification when the transfer ends, and one together with the error when nothing is offered: the device is not paired, it is not connected, or no file is left.
 
 ### `org.tether.Device1` — connection
 

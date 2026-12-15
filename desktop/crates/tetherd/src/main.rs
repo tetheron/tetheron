@@ -13,6 +13,7 @@ mod config;
 mod db;
 mod dbus;
 mod features;
+mod file_manager;
 mod media_pause;
 mod mpris;
 mod notify;
@@ -106,6 +107,9 @@ async fn run(locale_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
     let core = Core::start(core_cfg).await.context("starting core")?;
 
     let registry = Arc::new(Registry::default());
+    // "Send to <phone>" in the file manager's menu; the bridge writes the
+    // entries once it knows the paired phones.
+    let file_manager = Arc::new(file_manager::FileManagerEntries::from_process());
     let packages: dbus::KnownPackages = Default::default();
     let conn = zbus::connection::Builder::session()
         .context("session bus")?
@@ -149,6 +153,7 @@ async fn run(locale_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
                 config.clone(),
                 registry.clone(),
                 features.clone(),
+                file_manager.clone(),
             ),
         )
         .await
@@ -166,7 +171,8 @@ async fn run(locale_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
         packages,
         mirror,
         features.clone(),
-    );
+    )
+    .with_file_manager(file_manager);
     let bridge_task = tokio::spawn(bridge.run());
 
     let mut sigterm = signal(SignalKind::terminate()).context("SIGTERM handler")?;

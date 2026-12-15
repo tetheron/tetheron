@@ -1125,6 +1125,10 @@ fn apply_device_props(snap: &mut DeviceSnapshot, props: &HashMap<String, OwnedVa
 /// written under this one name.
 const PROP_GROUP_NOTIFICATIONS_BY_APP: &str = "GroupNotificationsByApp";
 
+/// The `org.tether.Daemon1` property behind "Send to phone from the file
+/// manager" (`file_manager_entries` in the daemon's `config.toml`).
+const PROP_FILE_MANAGER_ENTRIES: &str = "FileManagerEntries";
+
 fn daemon_info_from_props(props: &HashMap<String, OwnedValue>) -> DaemonInfo {
     DaemonInfo {
         self_id: props.str("SelfId"),
@@ -1146,6 +1150,11 @@ fn daemon_info_from_props(props: &HashMap<String, OwnedValue>) -> DaemonInfo {
         // Default true per docs when the daemon predates the option.
         group_notifications_by_app: props
             .raw(PROP_GROUP_NOTIFICATIONS_BY_APP)
+            .and_then(value_bool)
+            .unwrap_or(true),
+        // Default true per docs when the daemon predates the option.
+        file_manager_entries: props
+            .raw(PROP_FILE_MANAGER_ENTRIES)
             .and_then(value_bool)
             .unwrap_or(true),
         // M3 defaults per docs when the daemon predates M3.
@@ -1455,6 +1464,14 @@ impl Backend for DbusBackend {
         self.daemon
             .inner()
             .set_property(PROP_GROUP_NOTIFICATIONS_BY_APP, enabled)
+            .await
+            .map_err(|e| map_err(e.into()))
+    }
+
+    async fn set_file_manager_entries(&self, enabled: bool) -> Result<()> {
+        self.daemon
+            .inner()
+            .set_property(PROP_FILE_MANAGER_ENTRIES, enabled)
             .await
             .map_err(|e| map_err(e.into()))
     }
@@ -2774,6 +2791,7 @@ mod tests {
         assert!(info.auto_accept_files);
         assert!(info.message_notifications);
         assert!(info.group_notifications_by_app);
+        assert!(info.file_manager_entries);
         assert_eq!(info.clipboard_sync, ClipboardSyncMode::Both);
     }
 
@@ -2790,6 +2808,15 @@ mod tests {
             OwnedValue::from(true),
         );
         assert!(daemon_info_from_props(&props).group_notifications_by_app);
+    }
+
+    #[test]
+    fn file_manager_entries_is_read_from_its_property() {
+        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        props.insert(PROP_FILE_MANAGER_ENTRIES.into(), OwnedValue::from(false));
+        assert!(!daemon_info_from_props(&props).file_manager_entries);
+        props.insert(PROP_FILE_MANAGER_ENTRIES.into(), OwnedValue::from(true));
+        assert!(daemon_info_from_props(&props).file_manager_entries);
     }
 
     fn dict_value(entries: Vec<(&str, Value<'static>)>) -> ZDict<'static, 'static> {

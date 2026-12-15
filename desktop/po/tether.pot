@@ -135,7 +135,8 @@ msgid "Nothing to send: only regular files can be transferred"
 msgstr ""
 
 #. Translators: {device} is the name of a phone.
-#: crates/tether-gtk/src/application.rs
+#. Translators: {device} is the name of a phone; title of a notification.
+#: crates/tether-gtk/src/application.rs crates/tetherd/src/features/files.rs
 #, python-brace-format
 msgid "{device} is not connected"
 msgstr ""
@@ -1053,7 +1054,8 @@ msgid "Transfer"
 msgstr ""
 
 #. Translators: title of a file transfer of several files.
-#: crates/tether-gtk/src/backend/mod.rs
+#. Translators: body of a notification about files sent to a phone. {n} is 2 or more.
+#: crates/tether-gtk/src/backend/mod.rs crates/tetherd/src/features/files.rs
 #, python-brace-format
 msgid "{n} file"
 msgid_plural "{n} files"
@@ -1931,6 +1933,14 @@ msgstr ""
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid "When off, Tether asks before each incoming transfer"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Send to phone from the file manager"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Adds an entry for each paired phone to the right-click menu of files. Switching this off removes the entries."
 msgstr ""
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
@@ -4329,8 +4339,9 @@ msgstr ""
 #. Translators: stands in for the name of a phone when it is not known, as in "on phone".
 #. Translators: stands in for the name of a phone when it is not known, as in "File received from phone".
 #. Translators: stands in for the name of a phone when it is not known, as in "Shared from phone".
+#. Translators: stands in for the name of a phone when it is not known, as in "Send to phone using Tetheron".
 #: crates/tetherd/src/features/calls.rs crates/tetherd/src/features/files.rs
-#: crates/tetherd/src/features/misc.rs
+#: crates/tetherd/src/features/misc.rs crates/tetherd/src/file_manager.rs
 msgid "phone"
 msgstr ""
 
@@ -4439,6 +4450,58 @@ msgid "Paired with adb, but no paired phone confirmed the link (is the Tether ap
 msgstr ""
 
 #. Translators: {device} is the name of a phone; title of a notification.
+#: crates/tetherd/src/features/files.rs
+#, python-brace-format
+msgid "Could not send to {device}"
+msgstr ""
+
+#. Translators: {device} is the name of a phone; title of a notification. The body names the file or says how many files.
+#: crates/tetherd/src/features/files.rs
+#, python-brace-format
+msgid "Sent to {device}"
+msgstr ""
+
+#. Translators: body of a notification; the phone did not accept the files that were sent to it.
+#: crates/tetherd/src/features/files.rs
+msgid "The phone declined."
+msgstr ""
+
+#. Translators: body of a notification; files were offered to the phone and nobody accepted them there in time.
+#: crates/tetherd/src/features/files.rs
+msgid "The phone did not answer."
+msgstr ""
+
+#. Translators: body of a notification; a file transfer stopped half-way.
+#: crates/tetherd/src/features/files.rs
+msgid "The connection was lost."
+msgstr ""
+
+#. Translators: body of a notification; a file transfer was stopped on the phone.
+#: crates/tetherd/src/features/files.rs
+msgid "Cancelled on the phone."
+msgstr ""
+
+#. Translators: title of a notification; "Send to <phone>" was chosen in the file manager.
+#: crates/tetherd/src/features/files.rs
+msgid "Files not sent"
+msgstr ""
+
+#. Translators: body of a notification; the phone was unpaired after its entry was added to the file manager's menu.
+#: crates/tetherd/src/features/files.rs
+msgid "That phone is not paired with this computer any more."
+msgstr ""
+
+#. Translators: body of a notification; files could not be sent because the phone is not connected.
+#: crates/tetherd/src/features/files.rs
+msgid "Nothing was sent. Connect the phone and send the files again."
+msgstr ""
+
+#. Translators: body of a notification; "Send to <phone>" was chosen in the file manager for folders, or for files that are on another computer.
+#: crates/tetherd/src/features/files.rs
+msgid "Select files that are on this computer. Folders cannot be sent."
+msgstr ""
+
+#. Translators: {device} is the name of a phone; title of a notification.
 #: crates/tetherd/src/features/misc.rs
 #, python-brace-format
 msgid "Shared from {device}"
@@ -4514,6 +4577,12 @@ msgstr ""
 
 #: crates/tetherd/src/features/webcam.rs
 msgid "The phone closed the camera stream"
+msgstr ""
+
+#. Translators: an entry of the file manager's right-click menu for the selected files. {device} is the name of a phone.
+#: crates/tetherd/src/file_manager.rs
+#, python-brace-format
+msgid "Send to {device} using Tetheron"
 msgstr ""
 
 #: crates/tetherd/src/notify.rs crates/tetherd/src/notify_group.rs

@@ -26,6 +26,7 @@ mod imp {
         pub desktop_notifications_row: adw::SwitchRow,
         pub message_notifications_row: adw::SwitchRow,
         pub group_notifications_row: adw::SwitchRow,
+        pub file_manager_row: adw::SwitchRow,
         pub download_dir_row: adw::ActionRow,
         pub download_dir_button: gtk::Button,
         pub auto_accept_row: adw::SwitchRow,
@@ -268,6 +269,21 @@ impl PreferencesDialog {
             dialog.call(move |b| Box::pin(async move { b.set_auto_accept_files(v).await }));
         });
         imp.files_group.add(&imp.auto_accept_row);
+
+        imp.file_manager_row
+            .set_title(&gettext("Send to phone from the file manager"));
+        imp.file_manager_row.set_subtitle(&gettext(
+            "Adds an entry for each paired phone to the right-click menu of files. Switching this off removes the entries.",
+        ));
+        let dialog = self.clone();
+        imp.file_manager_row.connect_active_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let v = row.is_active();
+            dialog.call(move |b| Box::pin(async move { b.set_file_manager_entries(v).await }));
+        });
+        imp.files_group.add(&imp.file_manager_row);
         page.add(&imp.files_group);
 
         // --- Clipboard ---------------------------------------------------------
@@ -437,6 +453,7 @@ impl PreferencesDialog {
                     .set_active(info.message_notifications);
                 imp.group_notifications_row
                     .set_active(info.group_notifications_by_app);
+                imp.file_manager_row.set_active(info.file_manager_entries);
                 imp.download_dir_row
                     .set_subtitle(&if info.download_dir.is_empty() {
                         "~/Downloads/Tether".to_owned()

@@ -18,6 +18,7 @@ use zbus::Connection;
 use crate::battery::LowBatteryWatcher;
 use crate::config::ConfigStore;
 use crate::features::Features;
+use crate::file_manager::{FileManagerEntries, Phone};
 use crate::notify::NotificationMirror;
 use daemon::{DaemonIface, DaemonIfaceSignals};
 use device::{DeviceIface, DeviceIfaceSignals};
@@ -109,6 +110,18 @@ impl Registry {
     }
 }
 
+/// The paired phones, for the entries in the file manager's menu.
+pub fn paired_phones(core: &Core) -> Vec<Phone> {
+    core.devices()
+        .into_iter()
+        .filter(|d| d.paired)
+        .map(|d| Phone {
+            id: d.id,
+            name: d.name,
+        })
+        .collect()
+}
+
 /// Packages seen per device (for `GetAppNotificationSettings`).
 pub type KnownPackages = Arc<Mutex<HashMap<String, BTreeSet<String>>>>;
 
@@ -121,6 +134,7 @@ pub struct Bridge {
     packages: KnownPackages,
     mirror: Option<Arc<NotificationMirror>>,
     features: Arc<Features>,
+    file_manager: Option<Arc<FileManagerEntries>>,
     battery: LowBatteryWatcher,
     snapshots: HashMap<String, Device>,
 }
@@ -144,9 +158,17 @@ impl Bridge {
             packages,
             mirror,
             features,
+            file_manager: None,
             battery: LowBatteryWatcher::default(),
             snapshots: HashMap::new(),
         }
+    }
+
+    /// Keep these entries of the file manager's menu in line with the
+    /// paired phones.
+    pub fn with_file_manager(mut self, entries: Arc<FileManagerEntries>) -> Self {
+        self.file_manager = Some(entries);
+        self
     }
 
     /// Whether a mirrored phone notification from `package` should be skipped
@@ -161,18 +183,43 @@ impl Bridge {
             && self.core.peer_has_capability(device_id, "messages")
     }
 
+    /// Bring the entries in the file manager's menu in line with the paired
+    /// phones and the `file_manager_entries` option. Cheap while nothing
+    /// changed.
+    fn sync_file_manager(&self) {
+        if let Some(entries) = &self.file_manager {
+            entries.sync(
+                self.config.get().file_manager_entries,
+                &paired_phones(&self.core),
+                false,
+            );
+        }
+    }
+
     /// Register existing devices, then forward events until the core stops.
     pub async fn run(mut self) {
         let mut rx = self.core.subscribe();
         for d in self.core.devices() {
             self.add_device(&d.id).await;
         }
+        self.sync_file_manager();
         loop {
             match rx.recv().await {
                 Ok(ev) => {
                     let what = short_debug(&ev);
                     let started = std::time::Instant::now();
+                    // Paired, unpaired, renamed.
+                    let about_devices = matches!(
+                        ev,
+                        Event::DeviceAdded(_)
+                            | Event::DeviceRemoved(_)
+                            | Event::DeviceChanged(_)
+                            | Event::PairingFinished { .. }
+                    );
                     self.handle(ev).await;
+                    if about_devices {
+                        self.sync_file_manager();
+                    }
                     let took = started.elapsed();
                     if took > std::time::Duration::from_secs(2) {
                         warn!("event handler took {} ms: {what}", took.as_millis());
@@ -187,6 +234,7 @@ impl Bridge {
                             self.device_changed(&d.id).await;
                         }
                     }
+                    self.sync_file_manager();
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
             }

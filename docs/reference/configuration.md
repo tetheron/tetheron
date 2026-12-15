@@ -32,6 +32,7 @@ file only, or through the place named in the description.
 | `port` | | integer | `7360` | TCP port of the listener and UDP port of the beacon. |
 | `download_dir` | `download-dir` | string | `""` | Directory for received files. Empty means `~/Downloads/Tether`, or `$XDG_DOWNLOAD_DIR/Tether` when that variable is set. A leading `~/` is expanded. |
 | `auto_accept_files` | `auto-accept-files` | boolean | `true` | Accept files offered by paired devices without asking. |
+| `file_manager_entries` | `file-manager-entries` | boolean | `true` | Keep an entry **Send to** *phone* **using Tetheron** in the file manager's right-click menu for each paired phone. See "File manager entries" below. `false` removes the entries. |
 | `clipboard_sync` | `clipboard-sync` | string | `"both"` | Direction of clipboard sync: `off`, `to_phone`, `from_phone` or `both`. |
 | `call_audio_on_pc` | `call-audio-on-pc` | boolean | `true` | Move call audio to the desktop when a call connects and the Bluetooth hands-free link is up. |
 | `call_echo_cancel` | | boolean | `true` | Run PipeWire's echo canceller while call audio uses the desktop's default speakers and microphone. |
@@ -161,6 +162,40 @@ The level is set with `RUST_LOG`
 | `/usr/libexec/tether/tether-webcam-setup` (0.5.0) | Script that creates the virtual camera; run as root through `pkexec` |
 | `/usr/share/polkit-1/actions/org.tether.webcam-setup.policy` (0.5.0) | polkit action `org.tether.webcam-setup` for that script; asks for an administrator password every time |
 
+### File manager entries
+
+While `file_manager_entries` is on, the daemon keeps one file for each
+paired phone in the directories of the file managers it finds. A file
+manager counts as found when its program is on `PATH` or the directory in
+the last column exists. The daemon writes the files when it starts and when
+a phone is paired, unpaired or renamed.
+
+| File manager | Path | Found by |
+|---|---|---|
+| Nemo | `$XDG_DATA_HOME/nemo/actions/tetheron-send-<device16>.nemo_action` | `nemo`, or `$XDG_DATA_HOME/nemo/actions/` |
+| Files (GNOME) | `$XDG_DATA_HOME/nautilus/scripts/Send to <phone> using Tetheron` | `nautilus`, or `$XDG_DATA_HOME/nautilus/` |
+| Dolphin | `$XDG_DATA_HOME/kio/servicemenus/tetheron-send-<device16>.desktop` | `dolphin`, or `$XDG_DATA_HOME/kio/servicemenus/` |
+
+`<device16>` is the first 16 characters of the device id. The name of a
+script for Files is the text of the entry, in the language of the daemon.
+
+- Each entry runs `tether-cli send-file --notify <device id>` with the
+  selected files. The path of `tether-cli` is absolute: the AppImage's
+  launcher, or the program beside `tetherd`.
+- Each file carries the line `# Written by Tetheron; changes are
+  overwritten`. The daemon changes and removes only files with that line
+  and of the form it writes. A file of yours with one of these names is left
+  alone, and that entry is then missing.
+- The files are removed when the phone is unpaired, when
+  `file_manager_entries` is switched off, and by the AppImage's
+  `--uninstall`. Removing the Debian package or the tarball leaves them,
+  because a package does not change home directories. Switch the setting
+  off or unpair the phones before you remove the package, or delete the
+  files.
+- Thunar is not covered. Its actions are in `~/.config/Thunar/uca.xml`,
+  which Thunar rewrites. See
+  [Transfer files and photos](../how-to/transfer-files-and-photos.md#send-from-the-file-manager).
+
 ### Files written by the AppImage
 
 The AppImage (after 0.5.0) writes these files for the user who starts it,
@@ -177,6 +212,8 @@ them. `XDG_DATA_HOME` and `XDG_CONFIG_HOME` are honoured.
 | `~/.local/share/applications/org.tether.Tether.desktop` | Launcher entry |
 | `~/.local/share/icons/hicolor/scalable/apps/org.tether.Tether.svg` | App icon |
 | `~/.local/bin/tether`, `~/.local/bin/tether-cli` | Links to the launcher. A file of that name that is not from the AppImage is left alone. |
+
+`--uninstall` also removes the daemon's [file manager entries](#file-manager-entries).
 
 `sudo <AppImage> --install-system` copies `tether-webcam-setup`, its polkit
 action and, where `/etc/ufw/applications.d` exists, the `ufw` profile to

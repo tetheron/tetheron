@@ -53,6 +53,45 @@ tether-cli transfers 5b7a
 tether-cli cancel-transfer 5b7a <transfer-id>
 ```
 
+### Send from the file manager
+
+The daemon adds an entry for each paired phone to the right-click menu of
+your file manager. It follows the phone: the entry is renamed with it and
+goes when you unpair it.
+
+1. Select one or more files in the file manager. Folders cannot be sent.
+2. Right-click and choose **Send to** *phone's name* **using Tetheron**.
+
+| File manager | Where the entry is |
+|---|---|
+| Nemo (Linux Mint, Cinnamon) | In the right-click menu |
+| Dolphin (KDE Plasma) | In the right-click menu |
+| Files (GNOME) | Under **Scripts** in the right-click menu |
+
+A desktop notification tells you when the files have arrived, and when they
+could not be sent, for example because the phone is not connected. The
+transfer also appears on the **Files** tab.
+
+An entry that is new can take a moment to show. Files (GNOME) shows
+**Scripts** only after it was restarted: run `nautilus -q`, then open it
+again.
+
+To remove the entries, open **Preferences** and switch off **Send to phone
+from the file manager** under **Files**, or run:
+
+```sh
+tether-cli config file-manager-entries false
+```
+
+Thunar (Xfce) keeps its actions in a file that Tetheron does not change. Add
+the entry yourself: choose **Edit → Configure custom actions…**, add an
+action with the command below, and tick **Other Files** and the other file
+types on its **Appearance Conditions** tab.
+
+```sh
+tether-cli send-file --notify 5b7a %F
+```
+
 ## Send files from the phone to the desktop
 
 1. On the phone, select the files in any app and tap **Share**.
@@ -208,6 +247,6 @@ The grant survives app updates but not an uninstall.
 - [Command-line tools](../reference/cli.md) lists every option of the commands
   used here.
 - [Configuration and files](../reference/configuration.md) describes
-  `download_dir`, `auto_accept_files` and where the daemon caches photos.
+  `download_dir`, `auto_accept_files`, `file_manager_entries` and where the daemon caches photos.
 - [Android permissions and grants](../reference/android-permissions.md) lists
   every grant.

@@ -95,6 +95,9 @@ pub struct Config {
     /// Show the notifications of one phone app as one desktop notification
     /// while several of them are there.
     pub group_notifications_by_app: bool,
+    /// Keep a "Send to <phone> using Tetheron" entry in the file manager's
+    /// right-click menu for each paired phone.
+    pub file_manager_entries: bool,
     /// Route call audio to the PC automatically when a call connects and
     /// the phone's Bluetooth hands-free link is up.
     pub call_audio_on_pc: bool,
@@ -136,6 +139,7 @@ impl Default for Config {
             clipboard_sync: "both".into(),
             message_notifications: true,
             group_notifications_by_app: true,
+            file_manager_entries: true,
             call_audio_on_pc: true,
             call_echo_cancel: true,
             call_ringtone: true,
@@ -324,6 +328,7 @@ mod tests {
         assert_eq!(cfg.clipboard_sync, "both");
         assert!(cfg.device("abc").sync_messages);
         assert!(cfg.group_notifications_by_app);
+        assert!(cfg.file_manager_entries);
         assert!(cfg.download_dir().ends_with("Downloads/Tether"));
         // Milestone 3 keys default on.
         assert!(cfg.call_audio_on_pc && cfg.call_ringtone && cfg.pause_media_on_call);

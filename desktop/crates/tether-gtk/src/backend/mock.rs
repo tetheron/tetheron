@@ -649,6 +649,7 @@ impl MockBackend {
                 clipboard_sync: ClipboardSyncMode::Both,
                 message_notifications: true,
                 group_notifications_by_app: true,
+                file_manager_entries: true,
                 call_audio_on_pc: true,
                 call_ringtone: true,
                 pause_media_on_call: true,
@@ -1512,6 +1513,12 @@ impl Backend for MockBackend {
 
     async fn set_group_notifications_by_app(&self, enabled: bool) -> Result<()> {
         self.state.lock().await.info.group_notifications_by_app = enabled;
+        self.emit_daemon().await;
+        Ok(())
+    }
+
+    async fn set_file_manager_entries(&self, enabled: bool) -> Result<()> {
+        self.state.lock().await.info.file_manager_entries = enabled;
         self.emit_daemon().await;
         Ok(())
     }

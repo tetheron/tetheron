@@ -590,6 +590,12 @@ impl NotificationMirror {
         }
     }
 
+    /// [`NotificationMirror::simple`] with a body that is plain text (file
+    /// names, messages of errors), not markup.
+    pub async fn simple_text(&self, icon: &str, summary: &str, body: &str) {
+        self.simple(icon, summary, &self.body_text(body)).await;
+    }
+
     async fn signal_loop(self: std::sync::Arc<Self>) {
         let (mut invoked, mut closed, mut replied) = match tokio::try_join!(
             self.proxy.receive_action_invoked(),

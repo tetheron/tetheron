@@ -450,6 +450,9 @@ pub struct DaemonInfo {
     /// `GroupNotificationsByApp`: the daemon's desktop pop-ups of one phone
     /// app replace each other instead of piling up (default true).
     pub group_notifications_by_app: bool,
+    /// `FileManagerEntries`: the daemon keeps a "Send to <phone> using
+    /// Tetheron" entry in the file manager's menu (default true).
+    pub file_manager_entries: bool,
     /// Route call audio to the PC automatically on answer.
     pub call_audio_on_pc: bool,
     /// Play a ringtone on the PC for incoming calls.
@@ -1295,6 +1298,7 @@ pub trait Backend: Send + Sync {
     async fn set_clipboard_sync(&self, mode: ClipboardSyncMode) -> Result<()>;
     async fn set_message_notifications(&self, enabled: bool) -> Result<()>;
     async fn set_group_notifications_by_app(&self, enabled: bool) -> Result<()>;
+    async fn set_file_manager_entries(&self, enabled: bool) -> Result<()>;
     async fn list_devices(&self) -> Result<Vec<DeviceSnapshot>>;
     async fn start_discovery(&self) -> Result<()>;
     async fn add_manual_address(&self, address: &str) -> Result<()>;

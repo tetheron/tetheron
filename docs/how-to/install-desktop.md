@@ -305,7 +305,10 @@ Pairings and settings are kept. Update the
    [Pair and unpair devices](pair-devices.md#unpair).
 
 2. If you switched on **Start Tether in background at login**, switch it off
-   in **Preferences**. This removes the autostart entry.
+   in **Preferences**. This removes the autostart entry. If a phone stays
+   paired, also switch off **Send to phone from the file manager**. This
+   removes the entries from the file manager's menu, which the package
+   cannot do.
 
 3. Remove the programs. With the Debian package:
 

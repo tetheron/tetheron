@@ -52,6 +52,13 @@ devices; QR pairing works with older versions; existing pairings carry over.
   to go out on the default SIM.
 
 ### Added
+- **Send to** *phone* **using Tetheron** in the file manager's right-click
+  menu (Nemo, Dolphin, and under **Scripts** in GNOME Files), one entry for
+  each paired phone. A desktop notification says when the files arrived or
+  why they were not sent. Switch it off with **Send to phone from the file
+  manager** in Preferences or `tether-cli config file-manager-entries
+  false`. `tether-cli send-file --notify`, `FileManagerEntries` and
+  `SendFilesWithNotification` on D-Bus.
 - Photos: select with Ctrl and Shift click or by dragging a frame, then
   **Download** or **Download to…**, with progress, Cancel and a summary.
   Files are never overwritten (`name (2).jpg`). `tether-cli save-photos`.

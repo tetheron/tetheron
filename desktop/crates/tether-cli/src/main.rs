@@ -127,7 +127,7 @@ enum Cmd {
     /// Show the daemon's own identity and settings.
     #[command(name = "self")]
     SelfInfo,
-    /// Read or change a daemon setting (download-dir, auto-accept-files, clipboard-sync, message-notifications, group-notifications-by-app, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call).
+    /// Read or change a daemon setting (download-dir, auto-accept-files, clipboard-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call).
     Config {
         /// Setting name.
         key: String,
@@ -263,6 +263,12 @@ enum Cmd {
         /// Return right after offering.
         #[arg(long)]
         no_wait: bool,
+        /// For use without a terminal (the file manager's "Send to" entry):
+        /// the daemon shows a desktop notification when nothing can be sent
+        /// and when the transfer ends. Returns right after offering; folders
+        /// are left out.
+        #[arg(long)]
+        notify: bool,
     },
     /// List transfers (active and recent).
     Transfers {
@@ -644,8 +650,17 @@ async fn main() -> anyhow::Result<()> {
             clipboard(&conn, &daemon, &id, &action, text.join(" ")).await
         }
         Cmd::Status { id } => status(&conn, &daemon, &id).await,
-        Cmd::SendFile { id, paths, no_wait } => {
-            send_file(&conn, &daemon, &id, paths, !no_wait).await
+        Cmd::SendFile {
+            id,
+            paths,
+            no_wait,
+            notify,
+        } => {
+            if notify {
+                send_file_notified(&conn, &daemon, &id, paths).await
+            } else {
+                send_file(&conn, &daemon, &id, paths, !no_wait).await
+            }
         }
         Cmd::Transfers { id } => {
             let d = device(&conn, &daemon, &id).await?;
@@ -940,6 +955,10 @@ async fn self_info(daemon: &DaemonProxy<'_>) -> anyhow::Result<()> {
         daemon.group_notifications_by_app().await?
     );
     out!(
+        "file manager entries:       {}",
+        daemon.file_manager_entries().await?
+    );
+    out!(
         "call audio on pc:           {}",
         daemon.call_audio_on_pc().await?
     );
@@ -985,6 +1004,11 @@ async fn config(daemon: &DaemonProxy<'_>, key: &str, value: Option<&str>) -> any
             .set_group_notifications_by_app(parse_bool(v)?)
             .await
             .map_err(into_anyhow)?,
+        ("file-manager-entries", None) => out!("{}", daemon.file_manager_entries().await?),
+        ("file-manager-entries", Some(v)) => daemon
+            .set_file_manager_entries(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
         ("name", None) => out!("{}", daemon.self_name().await?),
         ("name", Some(v)) => daemon.set_self_name(v).await.map_err(into_anyhow)?,
         ("discoverable", None) => out!("{}", daemon.discoverable().await?),
@@ -1013,7 +1037,7 @@ async fn config(daemon: &DaemonProxy<'_>, key: &str, value: Option<&str>) -> any
             .await
             .map_err(into_anyhow)?,
         _ => bail!(
-            "unknown setting {key:?}; one of download-dir, auto-accept-files, clipboard-sync, message-notifications, group-notifications-by-app, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call"
+            "unknown setting {key:?}; one of download-dir, auto-accept-files, clipboard-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call"
         ),
     }
     Ok(())
@@ -1850,6 +1874,113 @@ async fn send_file(
             Ok(None) => bail!("daemon went away"),
             Err(_) => bail!("timed out"),
         }
+    }
+}
+
+/// `send-file --notify`: the daemon offers the files and says in desktop
+/// notifications what happens. Only when the daemon cannot be asked does
+/// this program show one itself.
+async fn send_file_notified(
+    conn: &Connection,
+    daemon: &DaemonProxy<'_>,
+    id: &str,
+    paths: Vec<String>,
+) -> anyhow::Result<()> {
+    let mut id = id.trim().to_ascii_lowercase();
+    let full = id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit());
+    if !full {
+        // A prefix, as other commands take it. The file manager's entries
+        // hold the whole id, which the daemon checks itself.
+        match device(conn, daemon, &id).await {
+            Ok(d) => id = d.id().await?,
+            Err(e) => {
+                desktop_notification(conn, "Files not sent", &format!("{e:#}")).await;
+                return Err(e);
+            }
+        }
+    }
+    // The daemon looks at the paths from its own working directory.
+    let paths: Vec<String> = paths.iter().map(|p| absolute_path(p)).collect();
+    let refs: Vec<&str> = paths.iter().map(String::as_str).collect();
+    match daemon.send_files_with_notification(&id, &refs).await {
+        Ok(tid) => {
+            out!("offered as {tid}");
+            Ok(())
+        }
+        Err(e) => {
+            if !is_daemon_answer(&e) {
+                desktop_notification(
+                    conn,
+                    "Files not sent",
+                    "Tetheron's daemon is not running or is an older version.",
+                )
+                .await;
+            }
+            Err(into_anyhow(e))
+        }
+    }
+}
+
+/// `path` as the daemon has to see it: without symbolic links when the file
+/// exists, else made absolute as it is.
+fn absolute_path(path: &str) -> String {
+    std::fs::canonicalize(path)
+        .or_else(|_| std::path::absolute(path))
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| path.to_owned())
+}
+
+/// Whether `e` is the daemon's answer to a call it knows, in which case it
+/// has told the user itself; anything else means it was not reached or does
+/// not have the method.
+fn is_daemon_answer(e: &zbus::Error) -> bool {
+    match e {
+        zbus::Error::MethodError(name, _, _) => {
+            !matches!(
+                name.as_str(),
+                "org.freedesktop.DBus.Error.ServiceUnknown"
+                    | "org.freedesktop.DBus.Error.NameHasNoOwner"
+                    | "org.freedesktop.DBus.Error.UnknownMethod"
+                    | "org.freedesktop.DBus.Error.UnknownObject"
+                    | "org.freedesktop.DBus.Error.UnknownInterface"
+                    | "org.freedesktop.DBus.Error.NoReply"
+                    | "org.freedesktop.DBus.Error.Timeout"
+                    | "org.freedesktop.DBus.Error.Disconnected"
+            ) && !name
+                .as_str()
+                .starts_with("org.freedesktop.DBus.Error.Spawn")
+        }
+        _ => false,
+    }
+}
+
+/// A plain desktop notification from this program.
+async fn desktop_notification(conn: &Connection, summary: &str, body: &str) {
+    let hints: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::from([(
+        "desktop-entry",
+        zbus::zvariant::Value::from("org.tether.Tether"),
+    )]);
+    let actions: [&str; 0] = [];
+    let sent = conn
+        .call_method(
+            Some("org.freedesktop.Notifications"),
+            "/org/freedesktop/Notifications",
+            Some("org.freedesktop.Notifications"),
+            "Notify",
+            &(
+                "Tetheron",
+                0u32,
+                "org.tether.Tether",
+                summary,
+                body,
+                &actions[..],
+                hints,
+                -1i32,
+            ),
+        )
+        .await;
+    if let Err(e) = sent {
+        eprintln!("tether-cli: no desktop notification: {e}");
     }
 }
 
@@ -3294,6 +3425,40 @@ async fn webcam_setup(daemon: &DaemonProxy<'_>, action: &str) -> anyhow::Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn notify_tells_the_daemons_answer_from_no_daemon() {
+        let error = |name: &str| {
+            let msg = zbus::message::Message::method_call("/", "M")
+                .unwrap()
+                .build(&())
+                .unwrap();
+            zbus::Error::MethodError(name.try_into().unwrap(), Some("text".into()), msg)
+        };
+        // The daemon said why and has shown a notification itself.
+        assert!(is_daemon_answer(&error(
+            "org.freedesktop.DBus.Error.Failed"
+        )));
+        assert!(is_daemon_answer(&error("org.tether.Error.NotReady")));
+        // No daemon, or one from before the method existed.
+        for name in [
+            "org.freedesktop.DBus.Error.ServiceUnknown",
+            "org.freedesktop.DBus.Error.NameHasNoOwner",
+            "org.freedesktop.DBus.Error.UnknownMethod",
+            "org.freedesktop.DBus.Error.Spawn.ChildExited",
+            "org.freedesktop.DBus.Error.NoReply",
+        ] {
+            assert!(!is_daemon_answer(&error(name)), "{name}");
+        }
+        assert!(!is_daemon_answer(&zbus::Error::InvalidReply));
+    }
+
+    #[test]
+    fn notify_makes_paths_absolute() {
+        assert_eq!(absolute_path("/no/such/file"), "/no/such/file");
+        let relative = absolute_path("no-such-file");
+        assert!(relative.starts_with('/') && relative.ends_with("/no-such-file"));
+    }
 
     #[test]
     fn since_takes_a_date_or_milliseconds() {

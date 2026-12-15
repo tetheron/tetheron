@@ -125,7 +125,9 @@ The decisions are in the amendment of 2026-12-14 to ADR-0008. In short:
 - The programs and bundled libraries carry a relative run path
   (`$ORIGIN/../lib`, `$ORIGIN`). `AppRun` sets no `LD_LIBRARY_PATH`. For the
   app and `tether-cli` it appends the AppDir's `usr/share` to
-  `XDG_DATA_DIRS` and sets `TETHER_APP`.
+  `XDG_DATA_DIRS` and sets `TETHER_APP`. For the daemon it sets
+  `TETHER_CLI` to the launcher's `tether-cli`, which the daemon writes into
+  its file manager entries; `--uninstall` removes those entries.
 - `AppRun --install` writes user-level files only (list at the top of
   `AppRun`). All of them start
   `~/.local/share/tetheron-appimage/launch`, the one file that holds the

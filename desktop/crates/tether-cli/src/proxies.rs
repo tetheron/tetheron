@@ -56,6 +56,10 @@ pub trait Daemon {
     #[zbus(property)]
     fn set_group_notifications_by_app(&self, on: bool) -> zbus::Result<()>;
     #[zbus(property)]
+    fn file_manager_entries(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_file_manager_entries(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
     fn call_audio_on_pc(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn set_call_audio_on_pc(&self, on: bool) -> zbus::Result<()>;
@@ -95,6 +99,7 @@ pub trait Daemon {
     fn adb_pairing_changed(&self, stage: String, detail: String) -> zbus::Result<()>;
     fn generate_pairing_qr(&self) -> zbus::Result<String>;
     fn cancel_pairing_qr(&self) -> zbus::Result<()>;
+    fn send_files_with_notification(&self, device: &str, paths: &[&str]) -> zbus::Result<String>;
     fn accept_file_offer(
         &self,
         device: &zbus::zvariant::ObjectPath<'_>,
