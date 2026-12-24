@@ -10,7 +10,7 @@ use std::io::{BufRead, IsTerminal, Read, Write};
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context};
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use futures::StreamExt;
 use zbus::zvariant::{OwnedObjectPath, Value};
 use zbus::Connection;
@@ -42,8 +42,21 @@ struct Cli {
     cmd: Cmd,
 }
 
+/// The shells `completions` writes a script for.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum CompletionShell {
+    Bash,
+    Zsh,
+    Fish,
+}
+
 #[derive(Subcommand)]
 enum Cmd {
+    /// Print the tab completion script for a shell. Needs no daemon.
+    Completions {
+        /// Shell to write the script for.
+        shell: CompletionShell,
+    },
     /// List known devices.
     Devices,
     /// Stream daemon events until interrupted.
@@ -509,11 +522,16 @@ const WAIT: Duration = Duration::from_secs(65);
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    if let Cmd::Completions { shell } = cli.cmd {
+        print_completions(shell);
+        return Ok(());
+    }
     let conn = Connection::session()
         .await
         .context("connecting to the session bus")?;
     let daemon = daemon_proxy(&conn).await?;
     match cli.cmd {
+        Cmd::Completions { .. } => unreachable!("handled before the daemon is needed"),
         Cmd::Devices => devices(&conn, &daemon).await,
         Cmd::Watch => watch(&conn, &daemon).await,
         Cmd::Pair { id, yes } => pair(&conn, &daemon, &id, yes).await,
@@ -3425,9 +3443,51 @@ async fn webcam_setup(daemon: &DaemonProxy<'_>, action: &str) -> anyhow::Result<
     Ok(())
 }
 
+fn completion_script(shell: CompletionShell) -> Vec<u8> {
+    let shell = match shell {
+        CompletionShell::Bash => clap_complete::Shell::Bash,
+        CompletionShell::Zsh => clap_complete::Shell::Zsh,
+        CompletionShell::Fish => clap_complete::Shell::Fish,
+    };
+    let mut script = Vec::new();
+    clap_complete::generate(shell, &mut Cli::command(), "tether-cli", &mut script);
+    script
+}
+
+/// Like `out!`, a closed stdout is not an error.
+fn print_completions(shell: CompletionShell) {
+    let mut so = std::io::stdout().lock();
+    let _ = so
+        .write_all(&completion_script(shell))
+        .and_then(|()| so.flush());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn completion_scripts_name_every_subcommand() {
+        for shell in CompletionShell::value_variants() {
+            let script = String::from_utf8(completion_script(*shell)).unwrap();
+            for command in Cli::command().get_subcommands() {
+                assert!(
+                    script.contains(command.get_name()),
+                    "{shell:?} does not complete {}",
+                    command.get_name()
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn completions_takes_the_shells_name() {
+        for name in ["bash", "zsh", "fish"] {
+            assert!(Cli::try_parse_from(["tether-cli", "completions", name]).is_ok());
+        }
+        assert!(Cli::try_parse_from(["tether-cli", "completions", "tcsh"]).is_err());
+        assert!(Cli::try_parse_from(["tether-cli", "completions"]).is_err());
+    }
 
     #[test]
     fn notify_tells_the_daemons_answer_from_no_daemon() {

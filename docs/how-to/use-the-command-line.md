@@ -22,6 +22,35 @@ Any prefix of the id that matches one device only is enough. If the prefix
 matches several devices, the command stops and lists them. In a script, use
 the twelve characters that `devices` prints. The examples below use `5b7a`.
 
+## Complete commands with Tab
+
+`tether-cli completions` prints a script that teaches your shell the
+subcommands and options. Save it once, then open a new terminal.
+
+Bash, with the `bash-completion` package installed:
+
+```sh
+mkdir -p ~/.local/share/bash-completion/completions
+tether-cli completions bash > ~/.local/share/bash-completion/completions/tether-cli
+```
+
+Zsh, in a directory that is in your `fpath` before `compinit` runs:
+
+```sh
+mkdir -p ~/.zfunc
+tether-cli completions zsh > ~/.zfunc/_tether-cli
+```
+
+fish:
+
+```sh
+mkdir -p ~/.config/fish/completions
+tether-cli completions fish > ~/.config/fish/completions/tether-cli.fish
+```
+
+Device ids are not completed. Run the command again after an update, so that
+the script knows the new subcommands.
+
 ## Check the result in a script
 
 A command that fails prints the reason on standard error and exits with a

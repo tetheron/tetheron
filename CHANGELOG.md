@@ -8,6 +8,10 @@ major feature release and may change the wire protocol additively).
 
 ## [Unreleased]
 
+### Added
+- `tether-cli completions <bash|zsh|fish>` prints a tab completion script for
+  the shell.
+
 ## [0.6.0] - 2026-12-15
 
 Hardening and tester feedback (Milestone 4.4).
