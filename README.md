@@ -63,6 +63,11 @@ explains the split.
 The desktop packages and the Android app are on the
 [releases page](https://github.com/tetheron/tetheron/releases).
 
+The desktop files below are for 64-bit Intel and AMD processors (`amd64`,
+`x86_64`). From the release after 0.6.0, each of them also exists for
+64-bit ARM, with `arm64` (Debian package) or `aarch64` (tarball, AppImage)
+in its name. `uname -m` prints which processor you have.
+
 ### Debian, Ubuntu, Linux Mint
 
 On Ubuntu 24.04+, Linux Mint 22+ and Debian 13+, install the `.deb`. `apt`
@@ -79,7 +84,8 @@ sudo ufw allow Tether        # only if ufw is enabled
 On Arch Linux, install
 [`tetheron-bin`](https://aur.archlinux.org/packages/tetheron-bin) from the
 AUR. It is maintained outside this project, repackages the tarball under
-`/usr` and pulls in the dependencies. With an AUR helper such as `yay`:
+`/usr` and pulls in the dependencies. It is for Intel and AMD processors.
+With an AUR helper such as `yay`:
 
 ```sh
 yay -S tetheron-bin

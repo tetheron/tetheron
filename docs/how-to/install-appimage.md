@@ -11,7 +11,10 @@ everything it needs and sets up phone as webcam and the firewall profile.
 
 ## Before you begin
 
-- You need a 64-bit Intel or AMD processor (`x86_64`).
+- You need a 64-bit processor: Intel or AMD (`x86_64`) or, from the release
+  after 0.6.0, ARM (`aarch64`). `uname -m` prints which one you have. The
+  commands below name the file for Intel and AMD. On ARM, the file's name
+  ends in `-aarch64.AppImage`.
 - You need a distribution with glibc 2.39, GLib 2.80 and GStreamer 1.24, or
   newer versions. Ubuntu 24.04, Debian 13, Fedora 40, openSUSE Leap 16 and
   Arch Linux have them, and so do newer versions of each.

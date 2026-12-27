@@ -8,6 +8,20 @@ major feature release and may change the wire protocol additively).
 
 ## [Unreleased]
 
+### Added
+- **Builds for 64-bit ARM** (`aarch64`, `arm64`), for example Linux on Apple
+  silicon. Each release also carries `tether_<version>-1_arm64.deb`,
+  `tether-<version>-linux-aarch64.tar.gz` and
+  `Tetheron-<version>-aarch64.AppImage` with its `.zsync` file. They are
+  built, unit-tested and packaged on an ARM machine in CI, with the same
+  steps as the x86-64 files. Nobody has tried them with a phone yet (#40,
+  ADR-0008, amendment of 2026-12-27).
+
+### Changed
+- The tarball's `install.sh` refuses a tarball that was built for another
+  processor and names the one to download. Before, its check passed and it
+  installed programs that could not start.
+
 ## [0.6.0] - 2026-12-15
 
 Hardening and tester feedback (Milestone 4.4).

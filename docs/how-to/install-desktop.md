@@ -11,8 +11,11 @@ see [Install the AppImage](install-appimage.md).
 
 ## Before you begin
 
-- You need a 64-bit Intel or AMD processor (`x86_64`, `amd64`) and `sudo`
-  rights.
+- You need `sudo` rights and a 64-bit processor: Intel or AMD (`x86_64`,
+  `amd64`) or, from the release after 0.6.0, ARM (`aarch64`, `arm64`).
+  `uname -m` prints which one you have. The steps below name the files for
+  Intel and AMD. On ARM, take the Debian package whose name ends in
+  `_arm64.deb` and the tarball whose name ends in `-linux-aarch64.tar.gz`.
 - For the Debian package you need Ubuntu 24.04, Linux Mint 22 or Debian 13,
   or a newer version of one of them.
 - For the tarball you need a distribution with systemd, glibc 2.39, GTK 4.14
@@ -53,7 +56,8 @@ it. [Use the phone as a webcam](use-phone-as-webcam.md) has the steps.
 On Arch Linux, and on distributions based on it, the AUR package
 [`tetheron-bin`](https://aur.archlinux.org/packages/tetheron-bin) is the
 simplest way. It is maintained outside this project. It repackages the
-tarball under `/usr`, and `pacman` installs the packages it depends on.
+tarball under `/usr`, and `pacman` installs the packages it depends on. It
+is for Intel and AMD processors. On ARM, use the tarball.
 
 1. Install it with an AUR helper such as `yay`:
 
@@ -136,7 +140,9 @@ install those first.
    The script first checks that the libraries and programs from step 1 are
    there. It stops if a program in the tarball could not start, and prints
    the install command for anything else that is missing. `./install.sh
-   --check` runs the check alone, without `sudo`.
+   --check` runs the check alone, without `sudo`. From the release after
+   0.6.0, the script also stops when the tarball is the one for the other
+   processor architecture, and names the one to download.
 
 The script enables the daemon for every user, as the Debian package does.
 `./install.sh --help` lists its options. The reference page

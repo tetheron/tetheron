@@ -28,10 +28,22 @@ defaults:
   run:
     working-directory: desktop
 
+# Both jobs run once for each architecture the desktop side is published
+# for, each on a runner of that architecture: nothing is cross-compiled, and
+# the tests and the packaging checks run on the processor the files are for
+# (docs/adr/0008-distribution.md, amendment of 2026-12-27).
 jobs:
   check:
-    name: fmt, clippy, test
-    runs-on: ubuntu-24.04
+    name: fmt, clippy, test (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
 
@@ -43,10 +55,9 @@ jobs:
             libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev \
             gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
             gstreamer1.0-libav gstreamer1.0-gl \
-            desktop-file-utils appstream gettext
+            desktop-file-utils appstream gettext shellcheck
 
-      # The runner image has shellcheck. Two of these scripts run as root on
-      # users' machines.
+      # Two of these scripts run as root on users' machines.
       - name: Lint shell scripts
         run: |
           shellcheck --version
@@ -76,6 +87,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: desktop
+          key: ${{ matrix.arch }}
 
       - name: cargo fmt
         run: cargo fmt --all --check
@@ -86,12 +98,21 @@ jobs:
       - name: cargo test
         run: cargo test --workspace
 
-  # Builds the three release files on every run, so that a change that
-  # breaks packaging is found before release day. Only a tag publishes them.
+  # Builds the three release files of each architecture on every run, so
+  # that a change that breaks packaging is found before release day. Only a
+  # tag publishes them, and only when both architectures were built.
   package:
-    name: Debian package, tarball, AppImage
+    name: Debian package, tarball, AppImage (${{ matrix.arch }})
     needs: check
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
     permissions:
       contents: read
       # For the build provenance attestation, on tags only.
@@ -116,7 +137,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: desktop
-          key: release
+          key: release-${{ matrix.arch }}
 
       - name: Install cargo-deb
         run: cargo install cargo-deb --locked
@@ -166,21 +187,24 @@ jobs:
             desktop/target/tarball/*.tar.gz
             desktop/target/appimage/Tetheron-*.AppImage
 
+      # One artefact for each kind of file and architecture. The files' own
+      # names carry the architecture, so the publish job can put them all
+      # into one directory.
       - uses: actions/upload-artifact@v4
         with:
-          name: tether-deb
+          name: tether-deb-${{ matrix.arch }}
           path: desktop/target/debian/*.deb
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tether-tarball
+          name: tether-tarball-${{ matrix.arch }}
           path: desktop/target/tarball/*.tar.gz
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
         with:
-          name: tether-appimage
+          name: tether-appimage-${{ matrix.arch }}
           path: |
             desktop/target/appimage/Tetheron-*.AppImage
             desktop/target/appimage/Tetheron-*.AppImage.zsync

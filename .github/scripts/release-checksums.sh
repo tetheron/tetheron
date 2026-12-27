@@ -53,10 +53,14 @@ cat "$work/SHA256SUMS"
 
 gh release upload "$tag" "$work/SHA256SUMS" --clobber
 
-# What a complete release has. Say what is not there yet.
+# What a complete release has: the four desktop files for each architecture
+# and the APK. Say what is not there yet.
 missing=''
-for pattern in 'tether_*_amd64.deb' 'tether-*-linux-x86_64.tar.gz' \
-    'Tetheron-*-x86_64.AppImage' 'Tetheron-*-x86_64.AppImage.zsync' 'tether-android-*.apk'; do
+for pattern in 'tether_*_amd64.deb' 'tether_*_arm64.deb' \
+    'tether-*-linux-x86_64.tar.gz' 'tether-*-linux-aarch64.tar.gz' \
+    'Tetheron-*-x86_64.AppImage' 'Tetheron-*-x86_64.AppImage.zsync' \
+    'Tetheron-*-aarch64.AppImage' 'Tetheron-*-aarch64.AppImage.zsync' \
+    'tether-android-*.apk'; do
     # shellcheck disable=SC2086
     set -- "$work/assets"/$pattern
     [ -e "$1" ] || missing="$missing $pattern"
@@ -64,5 +68,5 @@ done
 if [ -n "$missing" ]; then
     echo "::notice::SHA256SUMS of $tag does not cover yet:$missing"
 else
-    echo "::notice::SHA256SUMS of $tag covers all five release files"
+    echo "::notice::SHA256SUMS of $tag covers all nine release files"
 fi

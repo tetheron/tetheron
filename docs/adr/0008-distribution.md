@@ -1,6 +1,6 @@
 # ADR-0008: Distribution: sideload + own F-Droid repo; `.deb` first, Flatpak later
 
-- Status: accepted (amended twice on 2026-12-04 and on 2026-12-14)
+- Status: accepted (amended twice on 2026-12-04, on 2026-12-14 and on 2026-12-27)
 - Date: 2026-11-08
 - Deciders: maintainer
 - Tags: `packaging`, `android`, `linux`, `release`
@@ -271,3 +271,81 @@ Consequences and open points:
   system's side of the list.
 - The AppImage was tested on Linux Mint 22.2 and in an Ubuntu 24.04
   container, not on Fedora, Arch Linux or openSUSE.
+
+## Amendment (2026-12-27): builds for 64-bit ARM
+
+Every desktop file of a release was built for x86-64. A user with Arch
+Linux on an Apple silicon laptop asked for files to download (issue 40).
+Such computers are no longer rare: Apple silicon with Asahi Linux, laptops
+with Snapdragon processors, the larger single-board computers. Building
+from source was the only route for them.
+
+- **Linux:** each release also carries `tether_<version>-1_arm64.deb`,
+  `tether-<version>-linux-aarch64.tar.gz`,
+  `Tetheron-<version>-aarch64.AppImage` and its `.zsync` file. They hold
+  the same programs and files as the x86-64 ones.
+
+**How they are built.** On GitHub's hosted 64-bit ARM runner
+(`ubuntu-24.04-arm`), by the same jobs and the same scripts as the x86-64
+files: the `check` and the `package` job of the Desktop workflow run once on
+each architecture. The base is the same Ubuntu 24.04, so the requirements
+are the same on both: glibc 2.39, GTK 4.14 and libadwaita 1.5 for the
+package and the tarball, glibc 2.39, GLib 2.80 and GStreamer 1.24 for the
+AppImage. A tag attaches files to the release only when both architectures
+were built, so a release never has files for one of them alone.
+
+**Names.** The Debian package carries Debian's name for the architecture,
+`arm64`, which `cargo-deb` takes from the Rust target. The tarball and the
+AppImage carry the kernel's name, `aarch64`, as their x86-64 counterparts
+carry `x86_64`: it is what `uname -m` prints and what the AppImage tools
+and update information use.
+
+**AppImage tools.** `appimagetool` 1.9.1 and the runtime 20251108 are
+published for `aarch64` in the same releases. `build-appimage.sh` pins one
+SHA-256 for each architecture, chooses by `uname -m` and stops on any other
+machine. The update information names the `.zsync` file of the file's own
+architecture.
+
+**The wrong tarball.** With two tarballs, a user can unpack the one for the
+other processor. `ldd` says nothing useful about such programs, so the
+dependency check passed and the script installed programs that could not
+start. `install.sh` now reads the machine field of the daemon's ELF header,
+refuses a tarball for another processor and names the one to download.
+`--skip-checks` installs it all the same, for somebody who stages the files
+for another machine. The other two forms need nothing: `apt` refuses a
+package of a foreign architecture, and an AppImage for another processor
+does not start.
+
+Considered and not chosen:
+
+- **Cross-compiling on the x86-64 runner.** The programs link to GTK,
+  libadwaita and GStreamer, and the packaging reads the libraries of the
+  machine it runs on (`cargo-deb` for the package's dependencies, `ldd` and
+  `patchelf` for the AppImage). A cross build needs an ARM copy of all of
+  them beside the x86-64 one and a second path through every script, and it
+  can neither run the tests nor start what it built.
+- **Emulation on the x86-64 runner (QEMU).** The scripts would stay the
+  same, at many times the build time, and tests under emulation prove less
+  than tests on the processor. The hosted ARM runner costs a public
+  repository nothing.
+- **32-bit ARM.** GitHub hosts no runner for it and nobody asked.
+
+Consequences and open points:
+
+- The Desktop workflow runs each of its two build jobs twice. The runs are
+  parallel, so a change waits about as long as before.
+- The project has no ARM computer. The ARM files are built, unit-tested and
+  packaged on ARM in CI, the install script's test runs there, and the
+  three programs are started there, the AppImage also in a bare Ubuntu
+  24.04 container. Nothing more: nobody has paired a phone with them or
+  seen their windows. The supported platforms page says so until a user
+  reports.
+- The order of H.264 decoders is unchanged. On ARM boards with a stateless
+  V4L2 decoder `v4l2slh264dec` is tried, and the software decoders are the
+  fall-back, as on x86-64 without VA-API. Decoders of other kinds
+  (`v4l2h264dec` on a Raspberry Pi 4) are not in the list; adding one needs
+  somebody who can test it.
+- The AUR package `tetheron-bin`, maintained outside the project, is for
+  x86-64. Its maintainer can add `aarch64` from the new tarball.
+- If GitHub stops offering the ARM runner to public repositories, the ARM
+  files have to be built another way or dropped.

@@ -2,8 +2,10 @@
 
 This tarball holds the desktop side of Tetheron for distributions without a
 Debian package, such as Fedora and Arch Linux: the daemon `tetherd`, the app
-`tether` and the command-line tool `tether-cli`, built for x86-64. On
-Debian, Ubuntu and Linux Mint, install the `.deb` from the
+`tether` and the command-line tool `tether-cli`. The end of the tarball's
+name says which processor it is for: `x86_64` (Intel and AMD) or `aarch64`
+(64-bit ARM). The install script refuses the wrong one. On Debian, Ubuntu
+and Linux Mint, install the `.deb` from the
 [releases page](https://github.com/tetheron/tetheron/releases).
 
 1. Install what Tetheron needs.

@@ -13,7 +13,7 @@
 #
 # Options:
 #   --prefix DIR    install under DIR instead of /usr/local
-#   --skip-checks   install even when a required library is missing
+#   --skip-checks   install even when the programs would not start here
 #   -h, --help      print this text
 #
 # DESTDIR=<dir> stages the files under <dir> and leaves the running system
@@ -187,19 +187,54 @@ have_gst_plugin() {
     return 1
 }
 
-# Sets missing_required and missing_optional (counts) and prints what it finds.
+# The processor a program is built for, as `uname -m` names it, from the
+# machine field of its ELF header. Prints nothing for a file that is for
+# neither of the two processors the tarball is published for.
+program_machine() {
+    case "$(od -An -tu1 -j18 -N2 "$1" 2>/dev/null | awk '{print $1, $2}')" in
+        '62 0') echo x86_64 ;;
+        '183 0') echo aarch64 ;;
+    esac
+}
+
+# Sets missing_required and missing_optional (counts) and wrong_machine, and
+# prints what it finds.
 check_dependencies() {
     missing_required=0
     missing_optional=0
+    wrong_machine=no
+
+    # A tarball for another processor. Its programs cannot run here, and
+    # the checks below have nothing to say about them.
+    machine=$(uname -m)
+    built_for=$(program_machine "$script_dir/bin/tetherd")
+    if [ -n "$built_for" ] && [ "$built_for" != "$machine" ]; then
+        missing_required=1
+        wrong_machine=yes
+        echo "wrong tarball: its programs are built for $built_for, and this computer is $machine."
+        case "$machine" in
+            x86_64 | aarch64)
+                echo "  Download the tarball whose name ends in -linux-$machine.tar.gz:"
+                echo "  https://github.com/tetheron/tetheron/releases"
+                ;;
+            *)
+                echo "  There is no tarball for $machine. Build Tetheron from source:"
+                echo "  https://tetheron.github.io/tetheron/contributing/build-and-run.html"
+                ;;
+        esac
+        return 0
+    fi
 
     # Shared libraries the programs link to, and symbols a library that is
     # too old does not have (glibc older than the build's, GTK before 4.14,
-    # libadwaita before 1.5).
+    # libadwaita before 1.5). "not a dynamic executable" is what ldd says
+    # about a program this system has no loader for.
     if command -v ldd >/dev/null 2>&1; then
         for program in tetherd tether tether-cli; do
             [ -f "$script_dir/bin/$program" ] || continue
             problems=$(ldd -r "$script_dir/bin/$program" 2>&1 |
-                grep -E 'not found|undefined symbol' | sed 's/^[[:space:]]*//' | sort -u) || true
+                grep -E 'not found|undefined symbol|not a dynamic executable' |
+                sed 's/^[[:space:]]*//' | sort -u) || true
             if [ -n "$problems" ]; then
                 missing_required=$((missing_required + 1))
                 echo "missing: $program cannot run on this system:"
@@ -271,6 +306,9 @@ do_install() {
     fi
 
     check_dependencies
+    if [ "$wrong_machine" = yes ] && [ "$skip_checks" = no ]; then
+        die "the programs cannot run on this computer. Nothing was installed."
+    fi
     if [ "$missing_required" -gt 0 ] && [ "$skip_checks" = no ]; then
         die "the programs would not start. Install the missing libraries and run this again, or pass --skip-checks."
     fi

@@ -13,8 +13,9 @@ A release is these files, attached to one GitHub release of
 | `tether-<version>-linux-x86_64.tar.gz` | the same programs and files with `install.sh`, for distributions without a Debian package (from 0.5.0) |
 | `Tetheron-<version>-x86_64.AppImage` | the same programs with GTK 4 and libadwaita in one file (from 0.6.0) |
 | `Tetheron-<version>-x86_64.AppImage.zsync` | lets update tools fetch only the changed parts of the AppImage |
+| `tether_<version>-1_arm64.deb`, `tether-<version>-linux-aarch64.tar.gz`, `Tetheron-<version>-aarch64.AppImage`, `Tetheron-<version>-aarch64.AppImage.zsync` | the same four files for 64-bit ARM (after 0.6.0) |
 | `tether-android-<version>.apk` | `android/`, signed with the project key |
-| `SHA256SUMS` | checksums of the five files, written by CI |
+| `SHA256SUMS` | checksums of the nine files, written by CI |
 
 GitHub releases are the only distribution channel. A Flatpak is planned (see
 the [roadmap](../roadmap.md)).
@@ -66,6 +67,13 @@ You need:
    [feature table](../reference/feature-parity.md), and the milestone's
    status paragraph in the [roadmap](../roadmap.md).
 
+   Where a page marks something as coming with "the release after
+   `<previous>`", write the new version in its place:
+
+   ```sh
+   grep -rn 'after 0\.' README.md docs desktop/packaging
+   ```
+
 4. Run the checks with the toolchain CI uses. CI takes the latest stable
    Rust, so update first:
 
@@ -105,10 +113,11 @@ You need:
    sha256sum -c SHA256SUMS
    ```
 
-   The command must print `OK` for five files: the `.deb`, the tarball, the
-   AppImage, its `.zsync` file and the APK. If one is missing, its workflow
-   failed or is still running. After a re-run that changed the draft's
-   files, start "Release checksums" by hand:
+   The command must print `OK` for nine files: the `.deb`, the tarball, the
+   AppImage and its `.zsync` file for each of the two architectures, and
+   the APK. If one is missing, its workflow failed or is still running.
+   After a re-run that changed the draft's files, start "Release checksums"
+   by hand:
 
    ```sh
    gh workflow run release-checksums.yml -f tag=v<version>
@@ -119,7 +128,10 @@ You need:
    `dd87db65274499ba7aab364bce0bf70662dca61de6e2119ba4f97b56288c57cf`), the
    `.deb` installs on a clean supported system, `./install.sh --check`
    from the unpacked tarball reports no program that cannot start, and the
-   AppImage prints its version with `--version` and passes `--check`.
+   AppImage prints its version with `--version` and passes `--check`. These
+   three checks need a machine of the files' architecture. Without a 64-bit
+   ARM machine, the checks of the ARM files are the ones CI ran on its ARM
+   runner.
 
 10. Publish. Replace the placeholders with the title and a file that holds
     the release notes:
@@ -142,14 +154,17 @@ and the draft is created once.
 
 | Workflow | Job | Steps | Result |
 |---|---|---|---|
-| [`desktop.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `package`, after `check`. Runs for every change, not only for tags. | `cargo install cargo-deb --locked`, `cargo build --release --workspace`, `po/compile.sh`, `cargo deb -p tetherd --no-build`, `lintian` (informational, never fails the job), `packaging/build-tarball.sh --no-build`, `packaging/tarball/test.sh`, `packaging/build-appimage.sh --no-build`, `packaging/appimage/check-appimage.sh --container`, and on a tag a build provenance attestation | artefacts `tether-deb`, `tether-tarball` and `tether-appimage` |
-| [`desktop.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `publish`, after `package`, on a tag | downloads the artefacts and attaches them | the `.deb`, the tarball, the AppImage and its `.zsync` file on the draft release |
+| [`desktop.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `package`, after `check`, once on each architecture. Runs for every change, not only for tags. | `cargo install cargo-deb --locked`, `cargo build --release --workspace`, `po/compile.sh`, `cargo deb -p tetherd --no-build`, `lintian` (informational, never fails the job), `packaging/build-tarball.sh --no-build`, `packaging/tarball/test.sh`, `packaging/build-appimage.sh --no-build`, `packaging/appimage/check-appimage.sh --container`, and on a tag a build provenance attestation | artefacts `tether-deb-<arch>`, `tether-tarball-<arch>` and `tether-appimage-<arch>`, with `x86_64` and `aarch64` for `<arch>` |
+| [`desktop.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `publish`, after `package` succeeded on both architectures, on a tag | downloads the artefacts and attaches them | the `.deb`, the tarball, the AppImage and its `.zsync` file of both architectures on the draft release |
 | [`android.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/android.yml) | `release`, after `build`, on a tag | decodes the keystore, `./gradlew --no-daemon --stacktrace :app:assembleRelease`, copies the APK to `dist/tether-android-<version>.apk`, deletes the keystore, attests build provenance | artefact `tether-android-release` |
 | [`android.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/android.yml) | `publish`, after `release` | downloads the artefact and attaches it | the APK on the draft release |
 | [`release-checksums.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/release-checksums.yml) | `checksums`, after each run of the two workflows above for a tag, and by hand | `.github/scripts/release-checksums.sh`: downloads every file of the draft, writes `SHA256SUMS` over them and attaches it | `SHA256SUMS` on the draft release. It is complete after the later of the two workflows, in whichever order they finish. |
 
-All jobs run on Ubuntu 24.04, so the package, the tarball and the AppImage
-are built for `amd64` against the libraries of that release. The tarball's
+All jobs run on Ubuntu 24.04. The `check` and `package` jobs of the Desktop
+workflow run twice: on an x86-64 runner (`ubuntu-24.04`) and on a 64-bit
+ARM runner (`ubuntu-24.04-arm`). Each set of files is built, tested and
+packaged on its own architecture, against the libraries of that release.
+Nothing is cross-compiled. The tarball's
 programs therefore need glibc 2.39, GTK 4.14 and libadwaita 1.5 or newer
 where they run. The AppImage brings GTK and libadwaita and needs glibc 2.39,
 GLib 2.80 and GStreamer 1.24. The draft release has generated release
@@ -196,16 +211,18 @@ desktop/packaging/build-appimage.sh
 ```
 
 The script runs `cargo build --release --workspace` and writes
-`desktop/target/appimage/Tetheron-<version>-x86_64.AppImage` and its
-`.zsync` file. With `--no-build` it packs the programs that are already in
+`desktop/target/appimage/Tetheron-<version>-<arch>.AppImage` and its
+`.zsync` file. `<arch>` is the architecture of the build machine, `x86_64`
+or `aarch64`. With `--no-build` it packs the programs that are already in
 `target/release/`. It needs `patchelf`, `glib-compile-schemas`, `curl`, and
 GTK 4, libadwaita and the Adwaita icon theme on the build machine.
 
 It downloads `appimagetool` and the AppImage runtime at the versions pinned
 at the top of the script and stops when a file's SHA-256 is not the pinned
-one. To move to a newer version, change the version and the hash together.
-Take the hash from the release page of the tool and compare it with the
-downloaded file.
+one. Each tool is one file for each architecture, with its own hash. To
+move to a newer version, change the version and the hashes of both
+architectures together. Take the hashes from the release page of the tool
+and compare them with the downloaded files.
 
 Which libraries go into the file is decided by
 `desktop/packaging/appimage/host-libraries.txt`: every library the programs
@@ -215,7 +232,7 @@ check in a bare Ubuntu 24.04. It needs docker or podman:
 
 ```sh
 desktop/packaging/appimage/check-appimage.sh --container \
-  desktop/target/appimage/Tetheron-<version>-x86_64.AppImage
+  desktop/target/appimage/Tetheron-<version>-<arch>.AppImage
 ```
 
 The entry point of the AppImage is `desktop/packaging/appimage/AppRun`. It
@@ -227,7 +244,7 @@ session bus:
 
 ```sh
 HOME=/tmp/appimage-home TETHERON_APPIMAGE_TEST_ROOT=/tmp/appimage-root \
-  desktop/target/appimage/Tetheron-<version>-x86_64.AppImage --install
+  desktop/target/appimage/Tetheron-<version>-<arch>.AppImage --install
 ```
 
 When you add a file to the Debian package, add it to `build-appimage.sh`
@@ -240,7 +257,8 @@ desktop/packaging/build-tarball.sh
 ```
 
 The script runs `cargo build --release --workspace` and writes
-`desktop/target/tarball/tether-<version>-linux-<arch>.tar.gz`. With
+`desktop/target/tarball/tether-<version>-linux-<arch>.tar.gz`, with the
+architecture of the build machine for `<arch>`. With
 `--no-build` it packs the programs that are already in `target/release/`.
 It fails when `install.sh` lists a file that is not in the tarball.
 

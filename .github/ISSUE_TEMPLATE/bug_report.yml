@@ -57,7 +57,7 @@ body:
     id: desktop
     attributes:
       label: Desktop
-      description: Distribution and version, desktop environment, X11 or Wayland (`echo $XDG_SESSION_TYPE`).
+      description: Distribution and version, processor (`uname -m`), desktop environment, X11 or Wayland (`echo $XDG_SESSION_TYPE`).
       placeholder: Linux Mint 22.2, Cinnamon, X11
     validations:
       required: true

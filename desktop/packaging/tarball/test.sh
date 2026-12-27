@@ -72,4 +72,28 @@ DESTDIR="$tmp/r2" ./install.sh --uninstall --prefix /opt/tether >/dev/null || fa
 left=$(find "$tmp/r2" -type f)
 [ -z "$left" ] || fail "uninstall left files behind: $left"
 
+# The tarball for another processor is refused. The daemon of a copy of the
+# tarball becomes an ELF header, as far as install.sh reads one, with the
+# machine this computer is not.
+cp -R . "$tmp/other"
+{
+    printf '\177ELF\002\001\001\000\000\000\000\000\000\000\000\000\003\000'
+    case "$(uname -m)" in
+        aarch64) printf '\076\000' ;; # x86_64
+        *) printf '\267\000' ;;       # aarch64
+    esac
+} >"$tmp/other/bin/tetherd"
+if (cd "$tmp/other" && ./install.sh --check >"$tmp/check.out" 2>&1); then
+    fail "--check accepts programs for another processor"
+fi
+grep -q '^wrong tarball: ' "$tmp/check.out" || fail "--check does not say that the tarball is the wrong one"
+if (cd "$tmp/other" && DESTDIR="$tmp/r3" ./install.sh >/dev/null 2>&1); then
+    fail "install.sh installs programs for another processor"
+fi
+[ ! -e "$tmp/r3/usr/local/bin/tetherd" ] || fail "programs for another processor were installed"
+# Somebody who stages them for another machine can still do so.
+(cd "$tmp/other" && DESTDIR="$tmp/r3" ./install.sh --skip-checks >/dev/null) ||
+    fail "--skip-checks does not install programs for another processor"
+[ -x "$tmp/r3/usr/local/bin/tetherd" ] || fail "--skip-checks did not install the programs"
+
 echo "install.sh: ok ($(basename -- "$tarball"))"

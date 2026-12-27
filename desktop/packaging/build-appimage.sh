@@ -18,21 +18,25 @@
 # APPIMAGETOOL and APPIMAGE_RUNTIME to their paths; the hashes are checked
 # all the same.
 #
+# The AppImage is for the processor of the build machine: x86_64 or aarch64
+# (`uname -m`). Nothing is cross-compiled.
+#
 # What is bundled and what the system must provide is decided by
 # appimage/host-libraries.txt. Releases are built on Ubuntu 24.04, so the
 # AppImage needs glibc 2.39, GLib 2.80 and GStreamer 1.24 or newer where it
-# runs (docs/adr/0008-distribution.md, amendment of 2026-12-14).
+# runs (docs/adr/0008-distribution.md, amendments of 2026-12-14 and
+# 2026-12-27).
 set -eu
 
-# Pinned tools. The hashes are the ones GitHub lists for the release assets,
-# observed on 2026-12-14.
+# Pinned tools: one version, and one file with its own hash for each
+# architecture. The hashes are the ones GitHub lists for the release assets,
+# observed on 2026-12-14 (x86_64) and 2026-12-27 (aarch64).
 APPIMAGETOOL_VERSION=1.9.1
-APPIMAGETOOL_SHA256=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+APPIMAGETOOL_SHA256_x86_64=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+APPIMAGETOOL_SHA256_aarch64=f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158
 RUNTIME_VERSION=20251108
-RUNTIME_SHA256=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
-
-# Where AppImageUpdate and similar tools look for a newer file.
-UPDATE_INFORMATION='gh-releases-zsync|tetheron|tetheron|latest|Tetheron-*-x86_64.AppImage.zsync'
+RUNTIME_SHA256_x86_64=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+RUNTIME_SHA256_aarch64=00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 workspace_dir=$(CDPATH='' cd -- "$script_dir/.." && pwd)
@@ -54,8 +58,25 @@ die() {
     exit 1
 }
 
+# The names appimagetool, the runtime and our own file use for the
+# architecture are the ones `uname -m` prints.
 arch=$(uname -m)
-[ "$arch" = x86_64 ] || die "the AppImage is built for x86_64 only (the pinned tools are)"
+case "$arch" in
+    x86_64)
+        APPIMAGETOOL_SHA256=$APPIMAGETOOL_SHA256_x86_64
+        RUNTIME_SHA256=$RUNTIME_SHA256_x86_64
+        ;;
+    aarch64)
+        APPIMAGETOOL_SHA256=$APPIMAGETOOL_SHA256_aarch64
+        RUNTIME_SHA256=$RUNTIME_SHA256_aarch64
+        ;;
+    *) die "no appimagetool and runtime are pinned for $arch (x86_64 and aarch64 have them)" ;;
+esac
+
+# Where AppImageUpdate and similar tools look for a newer file: the release's
+# file for the same architecture.
+UPDATE_INFORMATION="gh-releases-zsync|tetheron|tetheron|latest|Tetheron-*-$arch.AppImage.zsync"
+
 for tool in patchelf glib-compile-schemas curl sha256sum ldd; do
     command -v "$tool" >/dev/null 2>&1 || die "$tool is not installed"
 done
@@ -102,16 +123,16 @@ if [ -n "${APPIMAGETOOL:-}" ]; then
     appimagetool=$APPIMAGETOOL
     verify "$APPIMAGETOOL_SHA256" "$appimagetool"
 else
-    appimagetool="$tools_dir/appimagetool-$APPIMAGETOOL_VERSION-x86_64.AppImage"
-    fetch "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-x86_64.AppImage" \
+    appimagetool="$tools_dir/appimagetool-$APPIMAGETOOL_VERSION-$arch.AppImage"
+    fetch "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-$arch.AppImage" \
         "$APPIMAGETOOL_SHA256" "$appimagetool"
 fi
 if [ -n "${APPIMAGE_RUNTIME:-}" ]; then
     runtime=$APPIMAGE_RUNTIME
     verify "$RUNTIME_SHA256" "$runtime"
 else
-    runtime="$tools_dir/runtime-$RUNTIME_VERSION-x86_64"
-    fetch "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-x86_64" \
+    runtime="$tools_dir/runtime-$RUNTIME_VERSION-$arch"
+    fetch "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-$arch" \
         "$RUNTIME_SHA256" "$runtime"
 fi
 chmod 755 "$appimagetool"

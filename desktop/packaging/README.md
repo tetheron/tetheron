@@ -23,7 +23,7 @@ are the non-Rust assets and maintainer scripts it references.
 | `tarball/install.sh` | tarball root, and `<prefix>/bin/tether-uninstall` | install script of the tarball: dependency check, install, update, uninstall |
 | `tarball/README.md` | tarball root | short instructions |
 | `tarball/test.sh` | - | installs a built tarball into a scratch directory with `DESTDIR`, checks the result, uninstalls and expects no file left; run by CI |
-| `build-appimage.sh` | - | builds `target/appimage/Tetheron-<version>-x86_64.AppImage` and its `.zsync` file; `--no-build` skips `cargo build` |
+| `build-appimage.sh` | - | builds `target/appimage/Tetheron-<version>-<arch>.AppImage` and its `.zsync` file; `--no-build` skips `cargo build` |
 | `appimage/AppRun` | AppImage root | entry point: chooses the program, sets Tetheron up for the user (`--install`, `--uninstall`) and installs the root-owned parts (`--install-system`) |
 | `appimage/host-libraries.txt` | - | the libraries the AppImage takes from the system; everything else the programs need is bundled |
 | `appimage/check-appimage.sh` | - | `ldd` over every bundled file, on this machine or with `--container` in a bare Ubuntu 24.04; run by the build and by CI |
@@ -77,7 +77,8 @@ sudo /usr/local/bin/tether-uninstall
 `install.sh` does by hand what `dpkg` and the maintainer scripts do for the
 `.deb`:
 
-- It checks with `ldd -r` that the three programs can start (missing
+- It checks that the programs are built for this computer's processor and
+  with `ldd -r` that they can start (missing
   libraries, glibc, GTK or libadwaita too old) and stops if not. It warns
   about missing run-time tools and GStreamer plug-ins and prints the `dnf` or
   `pacman` command. It never runs a package manager.
@@ -146,11 +147,26 @@ The decisions are in the amendment of 2026-12-14 to ADR-0008. In short:
 Keep the `put` lines of `build-appimage.sh` in step with the `assets` list
 of the `.deb`.
 
+## Architectures
+
+The three build scripts package what `cargo build` made for the machine they
+run on. Nothing is cross-compiled. The tarball and the AppImage carry the
+name `uname -m` prints (`x86_64`, `aarch64`), and `cargo-deb` gives the
+Debian package Debian's name for the Rust target (`amd64`, `arm64`).
+Releases are built on an x86-64 runner and on a 64-bit ARM runner (ADR-0008,
+amendment of 2026-12-27).
+
+- `build-appimage.sh` has a pinned `appimagetool` and runtime for `x86_64`
+  and `aarch64` and stops on any other machine.
+- `tarball/install.sh` reads the machine field of the daemon's ELF header
+  and refuses a tarball for another processor. `--skip-checks` installs it
+  all the same, for staging with `DESTDIR`.
+
 ## Distribution
 
 The `.deb`, the tarball and the AppImage are attached to GitHub releases of
-`tetheron/tetheron`; there is no apt repository (ADR-0008, amendments of
-2026-12-04). CI writes `SHA256SUMS` over all of them
+`tetheron/tetheron`, for both architectures; there is no apt repository
+(ADR-0008, amendments of 2026-12-04). CI writes `SHA256SUMS` over all of them
 (`.github/scripts/release-checksums.sh`). The release steps are in
 `docs/contributing/release-process.md`.
 

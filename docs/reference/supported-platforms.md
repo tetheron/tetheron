@@ -21,8 +21,11 @@ Everything was tested on one computer and one phone.
 
 Not tested, which does not mean known to fail:
 
-- Other distributions, Wayland sessions, other desktop environments,
-  `arm64`.
+- Other distributions, Wayland sessions, other desktop environments.
+- 64-bit ARM (`aarch64`, `arm64`) with a phone. The files for it are built
+  and unit-tested on an ARM machine by the project's automated builds,
+  which also start the three programs. Nobody has paired a phone with them
+  or looked at their windows.
 - The AppImage on any distribution other than Linux Mint 22.2, its start
   by the user service manager at login, and its webcam set-up.
 - The tarball and its install script on Fedora and Arch Linux. The script
@@ -42,12 +45,26 @@ Not tested, which does not mean known to fail:
 
 ### Distributions and architecture
 
-The desktop side is published for x86-64 (`amd64`) in three forms: a Debian
-package, `tether`, from release 0.5.0 a tarball with an install script,
-`tether-<version>-linux-x86_64.tar.gz`, and from release 0.6.0 an
-AppImage, `Tetheron-<version>-x86_64.AppImage`. All are on the
+The desktop side is published in three forms: a Debian package, `tether`,
+from release 0.5.0 a tarball with an install script, and from release 0.6.0
+an AppImage. All are on the
 [GitHub releases page](https://github.com/tetheron/tetheron/releases) and
 nowhere else.
+
+Each form exists for two processor architectures. `uname -m` prints the
+one of your computer. The files for 64-bit ARM come with the release after
+0.6.0.
+
+| Architecture | Debian package | Tarball | AppImage |
+|---|---|---|---|
+| x86-64, Intel and AMD (`x86_64`, `amd64`) | `tether_<version>-1_amd64.deb` | `tether-<version>-linux-x86_64.tar.gz` | `Tetheron-<version>-x86_64.AppImage` |
+| 64-bit ARM (`aarch64`, `arm64`), after 0.6.0 | `tether_<version>-1_arm64.deb` | `tether-<version>-linux-aarch64.tar.gz` | `Tetheron-<version>-aarch64.AppImage` |
+
+The files for both architectures hold the same programs, are built the
+same way and need the same versions of the system's libraries. The rows of
+the next table apply to both, with two exceptions: the AUR package is for
+x86-64 only, and the ARM files were not tested with a phone
+([Tested on](#tested-on)).
 
 | Distribution | Status |
 |---|---|
@@ -55,10 +72,10 @@ nowhere else.
 | Ubuntu 24.04 and newer, and derivatives | Supported, Debian package. The package is built on Ubuntu 24.04. |
 | Debian 13 and newer | Supported, Debian package |
 | Fedora 40 and newer | Tarball (0.5.0). Not tested. |
-| Arch Linux and derivatives | AUR package `tetheron-bin`, maintained outside this project, or the tarball (0.5.0). The tarball was tested by a user on Arch Linux with Hyprland. |
+| Arch Linux and derivatives | AUR package `tetheron-bin`, maintained outside this project and for x86-64 only, or the tarball (0.5.0). The tarball was tested by a user on Arch Linux with Hyprland. |
 | Other distributions with systemd, glibc 2.39, GTK 4.14 and libadwaita 1.5, or newer | Tarball (0.5.0). You find the dependencies' package names yourself. |
 | Distributions with glibc 2.39, GLib 2.80 and GStreamer 1.24, or newer | AppImage (from 0.6.0). GTK 4 and libadwaita are inside the file. Tested on Linux Mint 22.2 and in an Ubuntu 24.04 container only. |
-| Older distributions and `arm64` | Nothing published. [Build from source](../contributing/build-and-run.md). |
+| Older distributions, and architectures other than the two above (32-bit ARM, RISC-V) | Nothing published. [Build from source](../contributing/build-and-run.md). |
 
 The programs in the tarball are the ones in the Debian package. They are
 built on Ubuntu 24.04 and need at least its versions of glibc, GTK and
