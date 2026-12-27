@@ -3451,7 +3451,21 @@ fn completion_script(shell: CompletionShell) -> Vec<u8> {
     };
     let mut script = Vec::new();
     clap_complete::generate(shell, &mut Cli::command(), "tether-cli", &mut script);
+    if shell == clap_complete::Shell::Bash {
+        script = repair_bash_script(script);
+    }
     script
+}
+
+/// clap_complete gives a subcommand's handler in the bash script another
+/// name than the one its dispatch loop sets when the program's name has a
+/// hyphen (clap-rs/clap#6421), so nothing after the first word is
+/// completed. Name the handlers as the dispatch loop does.
+fn repair_bash_script(script: Vec<u8>) -> Vec<u8> {
+    String::from_utf8(script)
+        .expect("the completion script is UTF-8")
+        .replace("tether__subcmd__cli__subcmd__", "tether__cli__subcmd__")
+        .into_bytes()
 }
 
 /// Like `out!`, a closed stdout is not an error.
@@ -3477,6 +3491,25 @@ mod tests {
                     command.get_name()
                 );
             }
+        }
+    }
+
+    /// Every name the bash script's dispatch loop sets has a handler.
+    #[test]
+    fn bash_completion_handles_every_subcommand() {
+        let script = String::from_utf8(completion_script(CompletionShell::Bash)).unwrap();
+        let names: Vec<&str> = script
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("cmd=\""))
+            .filter_map(|rest| rest.strip_suffix('"'))
+            .filter(|name| !name.is_empty())
+            .collect();
+        assert!(names.len() > Cli::command().get_subcommands().count());
+        for name in names {
+            assert!(
+                script.contains(&format!("\n        {name})\n")),
+                "no handler for {name}"
+            );
         }
     }
 
