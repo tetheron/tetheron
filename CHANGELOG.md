@@ -16,6 +16,8 @@ major feature release and may change the wire protocol additively).
   built, unit-tested and packaged on an ARM machine in CI, with the same
   steps as the x86-64 files. Nobody has tried them with a phone yet (#40,
   ADR-0008, amendment of 2026-12-27).
+- `tether-cli completions <bash|zsh|fish>` prints a tab completion script for
+  the shell.
 
 ### Changed
 - The tarball's `install.sh` refuses a tarball that was built for another

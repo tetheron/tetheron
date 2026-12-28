@@ -49,6 +49,19 @@ tether-cli <COMMAND> [ARGUMENTS] [OPTIONS]
 `tether-cli mirror` and `tether-cli app` replace themselves with the GTK app.
 Their exit status is then that of `tether`.
 
+### Shell completion
+
+#### `completions`
+
+```text
+tether-cli completions <bash|zsh|fish>
+```
+
+Prints the tab completion script for the shell. It completes subcommands and
+options, not device ids. This command does not need the daemon.
+[Script Tetheron from the command line](../how-to/use-the-command-line.md#complete-commands-with-tab)
+shows where to save the script.
+
 ### Devices, pairing and connection
 
 #### `devices`
