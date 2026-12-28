@@ -46,6 +46,11 @@
 > 2026-12-28; a report came by email on 2026-12-16 instead, about the
 > phone confirming a pairing on `qr_accepted` without a QR proof in 0.5.0,
 > which 0.6.0 had already fixed. Pull requests 44 and 45 are merged.
+> Russian is the first language offered besides English (pull request 46
+> from a contributor, complete for both apps): `ru` is in
+> `locales_config.xml`, in `desktop/po/LINGUAS` and in the package's file
+> list. It stays offered only while it is complete, so English text that
+> changes needs the translator again (he is `kusaida` on GitHub).
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,

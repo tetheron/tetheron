@@ -16,8 +16,12 @@ major feature release and may change the wire protocol additively).
   built, unit-tested and packaged on an ARM machine in CI, with the same
   steps as the x86-64 files. Nobody has tried them with a phone yet (#40,
   ADR-0008, amendment of 2026-12-27).
+- **Russian**, the first translation: the Android app, the desktop app and
+  the daemon's notifications. The phone offers it under Settings, Apps,
+  Tetheron, Language; the desktop follows the session's language.
+  Translated by kusaida (#46).
 - `tether-cli completions <bash|zsh|fish>` prints a tab completion script for
-  the shell.
+  the shell. Contributed by ysfce (#44).
 
 ### Security
 - zbus 5.19.1. With earlier versions one D-Bus message with a header field
@@ -46,7 +50,8 @@ devices; QR pairing works with older versions; existing pairings carry over.
   not affected. Reported by an early tester.
 - The phone confirmed a pairing by itself when the desktop answered
   `qr_accepted`, even when the phone had sent no QR proof. It now does so
-  only for a pairing it started from a QR code.
+  only for a pairing it started from a QR code. Found and reported
+  independently by Andy Hawkins, with a patch for 0.5.0.
 - Devices that are not paired get limits: connections per address, frames of
   at most 64 KiB, one pairing prompt at a time, five pairing requests per
   minute, and a wait of 30 seconds to 10 minutes after a rejected request.

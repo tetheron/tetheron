@@ -105,6 +105,7 @@ assets = [
     # translations (ADR-0021): one line for each language in po/LINGUAS, in
     # the same order; po/check.sh compares the two lists. Example:
     # ["target/release/../share/locale/ru/LC_MESSAGES/tether.mo", "usr/share/locale/ru/LC_MESSAGES/", "644"],
+    ["target/release/../share/locale/ru/LC_MESSAGES/tether.mo", "usr/share/locale/ru/LC_MESSAGES/", "644"],
     # WirePlumber drop-ins for call audio (documented, never installed into a config dir)
     ["../../packaging/wireplumber/51-tether.lua", "usr/share/doc/tether/wireplumber/", "644"],
     ["../../packaging/wireplumber/51-tether.conf", "usr/share/doc/tether/wireplumber/", "644"],
