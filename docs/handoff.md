@@ -22,6 +22,28 @@
 > clipboard failed once without a found cause, the unverified items in the
 > changelog notes of 0.6.0, then Milestone 5.
 
+> **2026-12-27:** Builds for 64-bit ARM (issue 40) are in pull request 45,
+> branch `aarch64-builds`: the Desktop workflow's `check` and `package`
+> jobs run on `ubuntu-24.04` and on `ubuntu-24.04-arm`, and a tag also
+> publishes the `arm64` Debian package and the `aarch64` tarball and
+> AppImage (ADR-0008, amendment of 2026-12-27). Nobody has run them on an
+> ARM computer. The user guide says "the release after 0.6.0" where the
+> version belongs; write the number in when it is decided. Pull request 44
+> (shell completions, issue 10, from a contributor) was merged on
+> 2026-12-28 after its bash script was repaired (clap-rs/clap#6421);
+> issue 10 stays open for installing the scripts with the packages.
+> `cargo audit` and `cargo deny` fail from this day on, on
+> any branch, with RUSTSEC-2026-0724 (zbus before 6.9.0 can be cut off from
+> the bus by one message); the fix is the move to zbus 6 (Dependabot's
+> pull request 28 for 6.6.0 fails the job `fmt, clippy, test`).
+> The Android workflow fails on `main` since the Gradle wrapper went to
+> 9.9.4 (pull request 31, 2026-12-15), in the step "Unit tests and debug
+> build"; not looked into yet. `SECURITY.md` sends reporters to GitHub's
+> private vulnerability reporting, which is switched off for the
+> repository (2026-12-28): switch it on or change the page. A report came
+> by email on 2026-12-16 instead, about the phone confirming a pairing on
+> `qr_accepted` without a QR proof in 0.5.0; 0.6.0 already has the fix.
+
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,
 `docs/reference/dbus-api.md`, `docs/reference/feature-parity.md` and the notes under

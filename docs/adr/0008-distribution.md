@@ -345,6 +345,10 @@ Consequences and open points:
   fall-back, as on x86-64 without VA-API. Decoders of other kinds
   (`v4l2h264dec` on a Raspberry Pi 4) are not in the list; adding one needs
   somebody who can test it.
+- Linux on Apple silicon runs with pages of 16 KiB. The ARM programs, the
+  AppImage runtime and Ubuntu's ARM libraries that the AppImage bundles
+  have their segments aligned to 64 KiB, the default of the ARM toolchain,
+  so the page size is no obstacle (`readelf -l` on the files CI built).
 - The AUR package `tetheron-bin`, maintained outside the project, is for
   x86-64. Its maintainer can add `aarch64` from the new tarball.
 - If GitHub stops offering the ARM runner to public repositories, the ARM

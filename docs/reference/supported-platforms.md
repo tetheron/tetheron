@@ -64,7 +64,9 @@ The files for both architectures hold the same programs, are built the
 same way and need the same versions of the system's libraries. The rows of
 the next table apply to both, with two exceptions: the AUR package is for
 x86-64 only, and the ARM files were not tested with a phone
-([Tested on](#tested-on)).
+([Tested on](#tested-on)). The ARM programs are linked for kernels with
+pages of up to 64 KiB, which covers the 16 KiB pages of Linux on Apple
+silicon.
 
 | Distribution | Status |
 |---|---|
