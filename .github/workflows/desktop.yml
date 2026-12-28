@@ -45,7 +45,7 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install system libraries (GTK4, libadwaita, D-Bus)
         run: |
@@ -119,7 +119,7 @@ jobs:
       id-token: write
       attestations: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Install system libraries (GTK4, libadwaita, D-Bus) and packaging tools
         run: |
@@ -190,19 +190,19 @@ jobs:
       # One artefact for each kind of file and architecture. The files' own
       # names carry the architecture, so the publish job can put them all
       # into one directory.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tether-deb-${{ matrix.arch }}
           path: desktop/target/debian/*.deb
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tether-tarball-${{ matrix.arch }}
           path: desktop/target/tarball/*.tar.gz
           if-no-files-found: error
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: tether-appimage-${{ matrix.arch }}
           path: |
@@ -225,11 +225,11 @@ jobs:
       group: release-publish-${{ github.ref_name }}
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: .github/scripts
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: tether-*
           path: ${{ runner.temp }}/release
