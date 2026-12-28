@@ -19,6 +19,11 @@ major feature release and may change the wire protocol additively).
 - `tether-cli completions <bash|zsh|fish>` prints a tab completion script for
   the shell.
 
+### Security
+- zbus 5.19.1. With earlier versions one D-Bus message with a header field
+  that zbus does not know, sent by another program of the same user, could
+  stop the daemon and the app from reading the bus (RUSTSEC-2026-0724).
+
 ### Changed
 - The tarball's `install.sh` refuses a tarball that was built for another
   processor and names the one to download. Before, its check passed and it

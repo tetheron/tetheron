@@ -22,8 +22,8 @@
 > clipboard failed once without a found cause, the unverified items in the
 > changelog notes of 0.6.0, then Milestone 5.
 
-> **2026-12-27:** Builds for 64-bit ARM (issue 40) are in pull request 45,
-> branch `aarch64-builds`: the Desktop workflow's `check` and `package`
+> **2026-12-27:** Builds for 64-bit ARM (issue 40) are merged (pull request
+> 45): the Desktop workflow's `check` and `package`
 > jobs run on `ubuntu-24.04` and on `ubuntu-24.04-arm`, and a tag also
 > publishes the `arm64` Debian package and the `aarch64` tarball and
 > AppImage (ADR-0008, amendment of 2026-12-27). Nobody has run them on an
@@ -32,17 +32,20 @@
 > (shell completions, issue 10, from a contributor) was merged on
 > 2026-12-28 after its bash script was repaired (clap-rs/clap#6421);
 > issue 10 stays open for installing the scripts with the packages.
-> `cargo audit` and `cargo deny` fail from this day on, on
-> any branch, with RUSTSEC-2026-0724 (zbus before 6.9.0 can be cut off from
-> the bus by one message); the fix is the move to zbus 6 (Dependabot's
-> pull request 28 for 6.6.0 fails the job `fmt, clippy, test`).
-> The Android workflow fails on `main` since the Gradle wrapper went to
-> 9.9.4 (pull request 31, 2026-12-15), in the step "Unit tests and debug
-> build"; not looked into yet. `SECURITY.md` sends reporters to GitHub's
-> private vulnerability reporting, which is switched off for the
-> repository (2026-12-28): switch it on or change the page. A report came
-> by email on 2026-12-16 instead, about the phone confirming a pairing on
-> `qr_accepted` without a QR proof in 0.5.0; 0.6.0 already has the fix.
+> `cargo audit` and `cargo deny` failed on every branch from 2026-12-26
+> with RUSTSEC-2026-0724 (zbus before 5.19.1 can be cut off from the bus
+> by one message) and a yanked `field-offset`; the lock file now has zbus
+> 5.19.1 and `field-offset` 0.3.8. The move to zbus 6 is still open: it
+> puts `#[zbus::proxy]` behind a feature named `proxy` and deprecates
+> `zbus::zvariant::OwnedObjectPath` (Dependabot's pull request 28 fails the
+> job `fmt, clippy, test` on that). The Android workflow failed once on
+> `main` on 2026-12-15 (after pull request 31, Gradle wrapper 9.9.4); the
+> same commit passed when the job was run again on 2026-12-28, and the
+> first log was gone by then. Private vulnerability reporting, which
+> `SECURITY.md` points to, was switched off for the repository until
+> 2026-12-28; a report came by email on 2026-12-16 instead, about the
+> phone confirming a pairing on `qr_accepted` without a QR proof in 0.5.0,
+> which 0.6.0 had already fixed. Pull requests 44 and 45 are merged.
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,

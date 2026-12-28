@@ -1,0 +1,517 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<!--
+    All text the app shows. English is the source language.
+    Translators: see docs/contributing/translating.md. Keep placeholders such as %1$s and %2$d,
+    keep "Tetheron" and folder names such as Downloads/Tether as they are, and do not add
+    strings marked translatable="false".
+    Names are <screen>_<element>. "PC" always means the Linux computer the phone is paired with.
+-->
+<resources>
+
+    <!-- ===== Shared by several screens ===== -->
+    <string name="common_back">Назад</string>
+    <string name="common_cancel">Отмена</string>
+    <string name="common_continue">Продолжить</string>
+    <string name="common_connect">Подключить</string>
+    <string name="common_skip_for_now">Пока пропустить</string>
+    <!-- State of a permission. -->
+    <string name="common_granted">Разрешено</string>
+    <!-- State of a permission. -->
+    <string name="common_not_granted">Не разрешено</string>
+    <!-- Stands in for the name of a PC when the name is not known, in lists and after "to", for example "Sent to PC". -->
+    <string name="common_pc_fallback">ПК</string>
+    <!-- Stands in for the name of a PC at the start of a sentence when the name is not known. -->
+    <string name="common_your_pc_start">Ваш ПК</string>
+
+    <!-- ===== Notification channels (Android settings > Notifications) ===== -->
+    <string name="channel_status_name">Состояние подключения</string>
+    <string name="channel_status_desc">Постоянное уведомление о том, подключён ли Tetheron к вашему ПК</string>
+    <string name="channel_pairing_name">Запросы на сопряжение</string>
+    <string name="channel_pairing_desc">Появляется, когда ПК запрашивает сопряжение с этим телефоном через Tetheron или по Bluetooth</string>
+    <string name="channel_transfers_name">Передача файлов</string>
+    <string name="channel_transfers_desc">Предложения входящих файлов, ход передачи и подтверждения, запрошенные вашим ПК</string>
+    <string name="channel_ring_name">Найти телефон</string>
+    <string name="channel_ring_desc">Полноэкранное оповещение, когда ПК подаёт сигнал на этот телефон</string>
+
+    <!-- ===== Status notification of the background service ===== -->
+    <string name="status_disconnected">Нет подключения ни к одному ПК</string>
+    <string name="status_connecting">Поиск вашего ПК…</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="status_connected_one">Подключено к %1$s</string>
+    <!-- %1$d: number of PCs, always 2 or more. -->
+    <string name="status_connected_many">Подключено компьютеров: %1$d</string>
+    <string name="status_no_paired">Нажмите, чтобы выполнить сопряжение с ПК</string>
+    <!-- Button on the status notification and on the "find my phone" alert. -->
+    <string name="action_stop">Остановить</string>
+    <string name="action_send_clipboard">Отправить буфер обмена</string>
+
+    <!-- ===== Onboarding: welcome ===== -->
+    <string name="onboarding_welcome_title">Добро пожаловать в Tetheron</string>
+    <string name="onboarding_welcome_body">Tetheron связывает этот телефон с вашим ПК на Linux по локальной сети. Уведомления, уровень заряда и ответы передаются напрямую между двумя устройствами со сквозным шифрованием, без учётной записи и облака.\n\nНа следующих шагах нужно выдать разрешения, чтобы Tetheron надёжно работал в фоне.</string>
+    <string name="onboarding_welcome_start">Начать</string>
+
+    <!-- ===== Onboarding: status notification permission ===== -->
+    <string name="onboarding_notif_perm_title">Показывать уведомление о состоянии</string>
+    <string name="onboarding_notif_perm_body">Android требует небольшое беззвучное уведомление, пока Tetheron поддерживает связь с вашим ПК. Кроме запросов на сопряжение, это единственное уведомление, которое Tetheron показывает самостоятельно.</string>
+    <string name="onboarding_notif_perm_allow">Разрешить уведомления</string>
+    <!-- The permission was granted. -->
+    <string name="onboarding_notif_perm_granted">Разрешено.</string>
+
+    <!-- ===== Onboarding: notification access ===== -->
+    <string name="onboarding_notif_access_title">Доступ к уведомлениям</string>
+    <string name="onboarding_notif_access_body">Чтобы дублировать уведомления на ПК, Tetheron нужен доступ к уведомлениям. Нажмите кнопку, найдите Tetheron в списке и включите его.</string>
+    <string name="onboarding_notif_access_open">Открыть настройки доступа к уведомлениям</string>
+    <string name="onboarding_notif_access_on">Доступ к уведомлениям включён.</string>
+    <!-- Title of the help card after the user came back without turning the switch on. -->
+    <string name="onboarding_notif_access_restricted_title_attempted">Переключатель неактивен? Сначала разрешите ограниченные настройки</string>
+    <string name="onboarding_notif_access_restricted_title">Приложение установлено не из магазина?</string>
+    <!-- Steps 1 to 4 of a numbered list. Use the wording of Android's own settings where you can. -->
+    <string name="onboarding_notif_access_restricted_step1">Нажмите и удерживайте значок Tetheron и откройте сведения о приложении (или «Настройки» → «Приложения» → Tetheron).</string>
+    <string name="onboarding_notif_access_restricted_step2">Нажмите меню ⋮ в правом верхнем углу.</string>
+    <string name="onboarding_notif_access_restricted_step3">Выберите «Разрешить ограниченные настройки» и подтвердите действие.</string>
+    <string name="onboarding_notif_access_restricted_step4">Вернитесь сюда и снова откройте доступ к уведомлениям: переключатель станет активным.</string>
+    <string name="onboarding_notif_access_restricted_note">Android 13 и новее закрывает доступ к уведомлениям для приложений, установленных в обход магазина, пока вы не разрешите ограниченные настройки. Это делается один раз.</string>
+
+    <!-- ===== Onboarding: battery optimisation ===== -->
+    <string name="onboarding_battery_title">Оставаться на связи в фоне</string>
+    <string name="onboarding_battery_body">Android может приостанавливать Tetheron при выключенном экране, из-за чего уведомления перестают дублироваться. Если отключить для Tetheron оптимизацию расхода заряда, связь с ПК не прервётся. Tetheron не удерживает телефон от засыпания и просыпается, только когда приходят данные.</string>
+    <string name="onboarding_battery_allow">Разрешить расход заряда без ограничений</string>
+    <string name="onboarding_battery_off">Оптимизация расхода заряда для Tetheron отключена.</string>
+
+    <!-- ===== Onboarding: Samsung tip (shown on Samsung phones only) ===== -->
+    <string name="onboarding_samsung_title">Ещё один шаг на Samsung</string>
+    <string name="onboarding_samsung_body">One UI активно усыпляет приложения, даже если оптимизация расхода заряда отключена. Добавьте Tetheron в список «Никогда не спящие приложения», чтобы он продолжал работать:</string>
+    <!-- A path in Samsung's settings. Use the wording of Samsung's settings in your language. -->
+    <string name="onboarding_samsung_card_title">Настройки → Аккумулятор</string>
+    <!-- Steps 1 to 4 of a numbered list. Use the wording of Samsung's settings in your language. -->
+    <string name="onboarding_samsung_step1">Откройте «Настройки» → «Аккумулятор» (или «Обслуживание устройства» → «Аккумулятор»).</string>
+    <string name="onboarding_samsung_step2">Нажмите «Ограничения в фоновом режиме».</string>
+    <string name="onboarding_samsung_step3">Откройте «Никогда не спящие приложения» и нажмите +.</string>
+    <string name="onboarding_samsung_step4">Выберите Tetheron и нажмите «Добавить».</string>
+
+    <!-- ===== Onboarding: messages and contacts ===== -->
+    <string name="onboarding_messages_title">Сообщения и контакты</string>
+    <string name="onboarding_messages_body">Tetheron показывает ваши переписки SMS/MMS на ПК и позволяет отвечать оттуда. Ваше приложение для сообщений остаётся основным: Tetheron только читает переписки и отправляет ваши ответы. Контакты позволяют показывать имена вместо номеров, а состояние телефона сообщает ПК, какая SIM-карта принимает сигнал.</string>
+    <string name="onboarding_messages_allow">Разрешить сообщения и контакты</string>
+    <string name="onboarding_messages_perm_messages">Сообщения (SMS/MMS)</string>
+    <string name="onboarding_messages_perm_contacts">Контакты</string>
+    <string name="onboarding_messages_perm_phone">Состояние телефона (SIM-карты и сигнал)</string>
+    <string name="onboarding_messages_note">Отметки о прочтении не передаются обратно на телефон, и Tetheron никогда не удаляет сообщения (см. раздел сообщений на ПК).</string>
+
+    <!-- ===== Onboarding: photos and files ===== -->
+    <string name="onboarding_photos_title">Фото и файлы</string>
+    <!-- Downloads/Tether is a folder name; keep it as it is. -->
+    <string name="onboarding_photos_body">Просматривайте фото, снимки экрана и видео этого телефона на ПК, перетаскивайте их оттуда и передавайте файлы в обе стороны. Файлы с ПК попадают в Downloads/Tether. Доступ к фото только для чтения; при удалении с ПК телефон всегда просит подтверждения, если только вы не выдали в настройках доступ ко всем файлам.</string>
+    <string name="onboarding_photos_allow">Разрешить доступ к фото и видео</string>
+    <string name="onboarding_photos_perm_photos">Фото и видео</string>
+    <string name="onboarding_photos_perm_files">Передача файлов</string>
+    <string name="onboarding_photos_perm_files_detail">Разрешение не требуется</string>
+
+    <!-- ===== Onboarding: calls ===== -->
+    <string name="onboarding_calls_title">Звонки</string>
+    <string name="onboarding_calls_body">На ПК можно видеть, кто звонит, отвечать на звонки, отклонять и завершать их, набирать номера и просматривать список звонков. Звук звонка можно выводить через ПК, если выполнить сопряжение телефона с ним по Bluetooth, как с автомагнитолой. Tetheron никогда не записывает звонки.</string>
+    <string name="onboarding_calls_allow">Разрешить звонки</string>
+    <string name="onboarding_calls_perm_calls">Входящие и текущие звонки</string>
+    <string name="onboarding_calls_perm_calls_detail">Состояние телефона и ответ на звонки</string>
+    <string name="onboarding_calls_perm_log">Список звонков и номера звонящих</string>
+    <string name="onboarding_calls_perm_dial">Набор номера с ПК</string>
+    <string name="onboarding_calls_perm_bt">Bluetooth (устройства поблизости)</string>
+    <string name="onboarding_calls_perm_bt_detail">Позволяет ПК проверить, подключён ли звук звонков</string>
+    <string name="onboarding_calls_note">Чтобы слышать звонки на ПК, выполните его сопряжение с телефоном по Bluetooth, когда ПК попросит об этом; это можно сделать и позже из настроек.</string>
+
+    <!-- ===== Onboarding: done ===== -->
+    <string name="onboarding_done_title">Всё готово</string>
+    <string name="onboarding_done_body">Сопряжение выполнено, и Tetheron работает в фоне. Уведомления с этого телефона теперь появляются на ПК, где на них можно ответить или смахнуть их.\n\nВ любой момент можно добавить другие ПК, выбрать приложения для дублирования уведомлений или изменить имя устройства.</string>
+    <string name="onboarding_done_open">Открыть Tetheron</string>
+
+    <!-- ===== Find your PC / Add a PC ===== -->
+    <!-- Screen title during first setup. -->
+    <string name="find_pc_title_onboarding">Найдите свой ПК</string>
+    <!-- Screen title when opened later from the home screen. -->
+    <string name="find_pc_title_add">Добавить ПК</string>
+    <string name="find_pc_intro">Установите Tetheron на ПК с Linux и подключите оба устройства к одной сети Wi-Fi.</string>
+    <string name="find_pc_scan_qr">Сканировать QR</string>
+    <!-- "Show pairing QR…" is a menu entry of the desktop app. -->
+    <string name="find_pc_scan_qr_hint">Рекомендуется. Откройте Tetheron на ПК, выберите «Показать QR-код сопряжения…» и отсканируйте код этим телефоном.</string>
+    <string name="find_pc_code_title">Или выполните сопряжение по коду</string>
+    <string name="find_pc_code_hint">Выберите свой ПК ниже и убедитесь, что на обоих экранах один и тот же шестизначный код.</string>
+    <string name="find_pc_enter_address">Ввести адрес</string>
+    <!-- Small label next to the heading while the app is not yet ready to search. -->
+    <string name="find_pc_starting">запуск…</string>
+    <string name="find_pc_searching">Поиск… Если ваш ПК не появился в течение нескольких секунд, отсканируйте QR-код, который показывает Tetheron на ПК, или введите IP-адрес компьютера. Некоторые роутеры запрещают устройствам находить друг друга («изоляция точки доступа»).</string>
+    <!-- Button: closes an error message. -->
+    <string name="find_pc_dismiss">Закрыть</string>
+    <!-- Button: removes an address the user typed in from the list. -->
+    <string name="find_pc_remove">Удалить</string>
+    <!-- Button: starts pairing with the PC in this row. -->
+    <string name="find_pc_pair">Выполнить сопряжение</string>
+    <string name="find_pc_manual_title">Введите адрес ПК</string>
+    <!-- %1$s: port number, for example 7360. -->
+    <string name="find_pc_manual_text">Введите IP-адрес или имя хоста, которые показывает Tetheron на вашем ПК. Порт по умолчанию — %1$s.</string>
+    <!-- Label of the address field: a host name or IP address, optionally followed by a colon and a port number. -->
+    <string name="find_pc_manual_label">хост[:порт]</string>
+    <!-- %1$s: name or address of the PC. -->
+    <string name="find_pc_connecting">Подключение к %1$s…</string>
+    <string name="find_pc_connecting_unnamed">Подключение к вашему ПК…</string>
+    <!-- The two addresses are examples; keep them as they are. -->
+    <string name="find_pc_error_address">Введите адрес вида 192.168.1.20 или myhost:7360</string>
+    <string name="find_pc_error_qr_no_address">В QR-коде нет доступного адреса</string>
+    <!-- %1$s: the host name the user typed. -->
+    <string name="find_pc_error_resolve">Не удалось найти адрес для %1$s</string>
+    <string name="find_pc_error_failed">Не удалось подключиться</string>
+    <!-- %1$s: name or address of the PC. %2$s: technical reason, in English, or the text of find_pc_error_no_response. -->
+    <string name="find_pc_error_unreachable">Не удалось связаться с %1$s: %2$s</string>
+    <!-- Used as the reason (%2$s) in find_pc_error_unreachable. -->
+    <string name="find_pc_error_no_response">нет ответа</string>
+
+    <!-- ===== QR scanner ===== -->
+    <string name="qr_title">Отсканируйте QR-код</string>
+    <!-- "Show pairing QR…" is a menu entry of the desktop app. -->
+    <string name="qr_hint">На ПК откройте Tetheron и выберите «Показать QR-код сопряжения…».</string>
+    <string name="qr_camera_needed">Для сканирования QR-кода нужно разрешение на камеру.</string>
+    <string name="qr_camera_requesting">Запрашивается разрешение на камеру…</string>
+    <string name="qr_try_again">Повторить</string>
+
+    <!-- ===== Pairing: notification ===== -->
+    <!-- %1$s: name of the PC. -->
+    <string name="pairing_request_title">Запрос на сопряжение от %1$s</string>
+    <string name="pairing_request_text">Откройте Tetheron, чтобы сверить код и подтвердить сопряжение.</string>
+
+    <!-- ===== Pairing: code comparison screen ===== -->
+    <!-- %1$s: name of the PC. -->
+    <string name="pairing_waiting_reveal">Ожидание, пока %1$s продолжит сопряжение…</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="pairing_waiting_peer">Ожидание: %1$s…</string>
+    <string name="pairing_cancel">Отмена</string>
+    <!-- %1$s: name of the PC. The PC started the pairing. -->
+    <string name="pairing_title_inbound">%1$s запрашивает сопряжение</string>
+    <!-- %1$s: name of the PC. The phone started the pairing. -->
+    <string name="pairing_title_outbound">Сопряжение с %1$s</string>
+    <string name="pairing_compare">Сравните этот код с кодом на ПК. Подтверждайте, только если они совпадают.</string>
+    <!-- %1$s: shortened technical id of the PC, for example 3fa9c2d1…7b0e. -->
+    <string name="pairing_pc_id">ID ПК: %1$s</string>
+    <!-- Countdown. %1$d: seconds; "s" is the abbreviation of "seconds". -->
+    <string name="pairing_seconds_left">Осталось %1$d с.</string>
+    <string name="pairing_finishing">Завершение…</string>
+    <string name="pairing_waiting_confirm">Ожидание подтверждения на ПК…</string>
+    <string name="pairing_peer_confirmed">На ПК подтверждено.</string>
+    <!-- Button: the user confirms that phone and PC show the same code. -->
+    <string name="pairing_codes_match">Коды совпадают</string>
+    <string name="pairing_reject">Отклонить</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="pairing_done_title">Сопряжение с %1$s выполнено</string>
+    <string name="pairing_done_text">Ключ ПК теперь сохранён на этом телефоне как доверенный. Следующие подключения будут приниматься только с этим ключом.</string>
+    <string name="pairing_failed_title">Сопряжение не завершено</string>
+    <string name="pairing_none">Сейчас сопряжение не выполняется.</string>
+
+    <!-- ===== Pairing: why it did not complete ===== -->
+    <!-- Stands in for the name of the PC at the start of a sentence (%1$s in the pair_fail_ strings below) when the name is not known. -->
+    <string name="pair_peer_fallback">ПК</string>
+    <!-- Stands in for the name of the PC inside a sentence (pair_fail_user_pc, pair_fail_disconnected) when the name is not known. -->
+    <string name="pair_peer_fallback_mid">ПК</string>
+    <!-- In all pair_fail_ strings, %1$s is the name of the PC unless noted. -->
+    <string name="pair_fail_upgrade_pc">%1$s: установлена старая версия Tetheron, не поддерживающая сопряжение по коду. Обновите Tetheron на ПК или отсканируйте QR-код сопряжения, показанный на ПК.</string>
+    <string name="pair_fail_upgrade_phone">%1$s: для сопряжения по коду нужна более новая версия Tetheron на этом телефоне. Обновите Tetheron на телефоне или отсканируйте QR-код сопряжения, показанный на ПК.</string>
+    <string name="pair_fail_rate">Слишком много попыток. Повторите чуть позже или начните сопряжение с ПК.</string>
+    <string name="pair_fail_mismatch_qr">ПК не принял QR-код. Возможно, срок его действия истёк. Покажите на ПК новый QR-код и отсканируйте снова.</string>
+    <string name="pair_fail_mismatch_code">Проверка сопряжения не пройдена, поэтому сопряжение не выполнено. Повторите попытку или отсканируйте QR-код сопряжения, показанный на ПК.</string>
+    <string name="pair_fail_busy">%1$s: уже идёт сопряжение с другим устройством. Повторите чуть позже.</string>
+    <string name="pair_fail_timeout">Время сопряжения (60 секунд) истекло. Повторите попытку.</string>
+    <string name="pair_fail_user_pc">На %1$s отклонили запрос на сопряжение.</string>
+    <string name="pair_fail_user_phone">Вы отменили сопряжение.</string>
+    <string name="pair_fail_disconnected">Связь с %1$s потеряна.</string>
+    <string name="pair_fail_identity">Ответил не тот ПК, что указан в QR-коде. Покажите на ПК новый QR-код и отсканируйте снова.</string>
+    <string name="pair_fail_protocol">%1$s: получен ответ, который этот телефон не смог обработать. Обновите Tetheron на обоих устройствах и повторите попытку.</string>
+    <!-- %1$s: a technical reason code, in English. -->
+    <string name="pair_fail_other">Не удалось выполнить сопряжение (%1$s).</string>
+
+    <!-- ===== Companion device registration (after pairing) ===== -->
+    <!-- %1$s: name of the PC, or the text of cdm_fallback_pc. -->
+    <string name="cdm_title">Зарегистрировать %1$s как сопутствующее устройство</string>
+    <!-- Stands in for the name of the PC in cdm_title and in Android's own confirmation dialog when the name is not known. -->
+    <string name="cdm_fallback_pc">ваш ПК</string>
+    <string name="cdm_body">Android позволяет приложениям, управляющим сопутствующим устройством, надёжнее работать в фоне, а Tetheron — видеть одноразовые коды в уведомлениях. Для завершения подтвердите запрос системы.</string>
+    <string name="cdm_body_unavailable">В этой сборке Android регистрация сопутствующего устройства доступна только системным приложениям, поэтому шаг пропущен. Tetheron всё равно работает; регистрация через Bluetooth будет предложена при настройке звонков.</string>
+    <string name="cdm_register">Зарегистрировать устройство</string>
+    <string name="cdm_skip">Пропустить</string>
+    <string name="cdm_linked">Привязано как сопутствующее устройство.</string>
+    <string name="cdm_cancelled">Привязка отменена. Можно продолжить без неё.</string>
+    <string name="cdm_unavailable">В этой сборке Android регистрация сопутствующего устройства доступна только системным приложениям. Tetheron работает и без неё; регистрация через Bluetooth будет предложена при настройке звонков.</string>
+    <!-- %1$s: reason given by Android, in English, or the text of cdm_error_unknown. -->
+    <string name="cdm_failed_reason">Не удалось зарегистрировать сопутствующее устройство (%1$s). Можно продолжить без этого.</string>
+    <!-- Used as the reason (%1$s) in cdm_failed_reason. -->
+    <string name="cdm_error_unknown">причина неизвестна</string>
+    <string name="cdm_failed">Не удалось зарегистрировать сопутствующее устройство. Можно продолжить без этого.</string>
+
+    <!-- ===== Home ===== -->
+    <string name="home_add_pc">Добавить ПК</string>
+    <string name="home_banner_listener_off">Доступ к уведомлениям выключен. Уведомления не дублируются на ПК.</string>
+    <!-- Button: opens the settings page where the problem can be fixed. -->
+    <string name="home_banner_fix">Исправить</string>
+    <string name="home_banner_service_stopped">Фоновая служба остановлена.</string>
+    <!-- Button: starts the background service. -->
+    <string name="home_banner_start">Запустить</string>
+    <string name="home_paired_pcs">Сопряжённые ПК</string>
+    <!-- "Add PC" is the text of home_add_pc. -->
+    <string name="home_no_pc">Сопряжённых ПК пока нет. Нажмите «Добавить ПК», чтобы найти свой ПК с Linux в сети, отсканировать его QR-код или ввести адрес.</string>
+    <string name="home_notifications">Уведомления</string>
+    <string name="home_sync_notifications">Синхронизировать уведомления</string>
+    <string name="home_sync_notifications_desc">Дублировать уведомления этого телефона на сопряжённые ПК</string>
+    <!-- Heading of the list of apps whose notifications can be mirrored. -->
+    <string name="home_apps">Приложения</string>
+    <!-- Shown under an app in that list. -->
+    <string name="home_app_recent">Недавно присылало уведомления</string>
+    <!-- Connection state of a paired PC. -->
+    <string name="home_status_connected">Подключено</string>
+    <string name="home_status_lost_trust">ПК больше не доверяет этому телефону — разорвите сопряжение и выполните его снова</string>
+    <string name="home_status_held_local">Вы отключили соединение — нажмите «Подключить», чтобы восстановить связь</string>
+    <string name="home_status_held_shutdown">Tetheron на ПК завершил работу — связь восстановится, когда он снова запустится</string>
+    <string name="home_status_held_remote">ПК отключил соединение — нажмите «Подключить», чтобы восстановить связь</string>
+    <string name="home_status_connecting">Подключение…</string>
+    <string name="home_status_not_connected">Нет подключения</string>
+    <!-- The battery level this phone last reported to the PC. %1$d: percent. Write a literal percent sign as %%. -->
+    <string name="home_battery_sent">Уровень заряда: %1$d%%</string>
+    <!-- As home_battery_sent, while the phone is charging. -->
+    <string name="home_battery_sent_charging">Уровень заряда: %1$d%%, телефон заряжается</string>
+    <string name="home_online_now">Сейчас в сети</string>
+    <!-- %1$s: a relative time from Android, already in the user's language, for example "5 minutes ago". -->
+    <string name="home_last_seen">Был в сети: %1$s</string>
+    <!-- The PC has never connected. -->
+    <string name="home_last_seen_never">Ещё не был в сети</string>
+    <!-- %1$s: network address of the PC, for example 192.168.1.20:7360. -->
+    <string name="home_address">Адрес: %1$s</string>
+    <string name="home_disconnect">Отключить</string>
+    <string name="home_send_files">Отправить файлы</string>
+    <string name="home_unpair">Разорвать сопряжение</string>
+    <!-- Dialog title. %1$s: name of the PC. -->
+    <string name="home_unpair_title">Разорвать сопряжение с %1$s?</string>
+    <string name="home_unpair_text">ПК получит команду забыть этот телефон, а ключ ПК будет удалён с телефона. Сопряжение можно выполнить снова в любой момент.</string>
+    <!-- Bluetooth state between this phone and the PC, one line on the PC's card. -->
+    <string name="home_bt_permission_missing">Bluetooth: нет разрешения</string>
+    <string name="home_bt_off">Bluetooth: выключен</string>
+    <string name="home_bt_connected">Bluetooth: подключён, звонки можно слушать на ПК</string>
+    <string name="home_bt_bonded">Bluetooth: сопряжён, звук звонков не подключён</string>
+    <string name="home_bt_not_paired">Bluetooth: нет сопряжения</string>
+    <!-- %1$s: Bluetooth name of the PC. -->
+    <string name="home_bt_not_paired_with">Bluetooth: нет сопряжения с %1$s</string>
+
+    <!-- ===== Settings ===== -->
+    <string name="settings_title">Настройки</string>
+    <string name="settings_device_name">Имя устройства</string>
+    <string name="settings_device_name_hint">Показывается на ПК и при поиске в сети. Новое имя будет использоваться при следующем подключении.</string>
+    <string name="settings_save">Сохранить</string>
+    <string name="settings_run_on_boot">Запуск после включения телефона</string>
+    <string name="settings_run_on_boot_desc">Запускать фоновую службу после перезагрузки телефона или обновления Tetheron</string>
+    <string name="settings_include_ongoing">Включать постоянные уведомления</string>
+    <string name="settings_include_ongoing_desc">Дублировать и постоянные уведомления: о загрузках, навигации и работающих службах</string>
+    <string name="settings_features_title">Что синхронизируется с ПК</string>
+    <string name="settings_features_hint">Выключенная функция скрывается от ПК при следующем подключении.</string>
+    <string name="settings_permission_missing">Нет разрешения — нажмите, чтобы выдать</string>
+    <string name="settings_messages">Сообщения</string>
+    <string name="settings_messages_desc">Переписки SMS/MMS и ответы</string>
+    <string name="settings_contacts">Контакты</string>
+    <string name="settings_contacts_desc">Имена и фото для звонков и сообщений</string>
+    <string name="settings_media">Управление мультимедиа</string>
+    <string name="settings_media_desc">Что сейчас играет и управление воспроизведением на ПК</string>
+    <string name="settings_media_needs_access">Нужен доступ к уведомлениям</string>
+    <string name="settings_photos">Фото</string>
+    <string name="settings_photos_desc">Просмотр и копирование фото, снимков экрана и видео</string>
+    <string name="settings_auto_accept">Принимать файлы автоматически</string>
+    <!-- Downloads/Tether is a folder name; keep it as it is. -->
+    <string name="settings_auto_accept_desc">Файлы с сопряжённых ПК сохраняются в Downloads/Tether без запроса</string>
+    <string name="settings_clipboard">Буфер обмена</string>
+    <string name="settings_clipboard_desc">ПК может изменять буфер обмена телефона. Чтобы отправить содержимое буфера обмена телефона на ПК, используйте плитку быстрых настроек.</string>
+    <string name="settings_calls">Звонки</string>
+    <string name="settings_calls_desc">Оповещения о входящих, ответ, отклонение, завершение, отключение микрофона и набор номера с ПК</string>
+    <string name="settings_call_log">Список звонков</string>
+    <string name="settings_call_log_desc">Недавние, пропущенные и набранные номера на ПК</string>
+    <string name="settings_bluetooth">Bluetooth для звонков</string>
+    <string name="settings_bluetooth_desc">ПК видит, сопряжён ли он с этим телефоном по Bluetooth и подключён ли звук звонков.</string>
+    <!-- "Nearby devices" is Android's name for the Bluetooth permission. -->
+    <string name="settings_bluetooth_missing">Нет разрешения «Устройства поблизости» — нажмите, чтобы выдать</string>
+    <string name="settings_call_audio">Использовать ПК для звука звонков</string>
+    <string name="settings_call_audio_desc">Сопрягите телефон с ПК в настройках Bluetooth и не отключайте соединение: тогда Android будет выводить звук звонков через ПК. Чтобы звонки шли через ПК, отключите наушники и другие гарнитуры.</string>
+    <string name="settings_signal">Сигнал и состояние SIM-карт</string>
+    <string name="settings_signal_desc">Разрешите доступ к данным о состоянии телефона, чтобы ПК показывал уровень сигнала и оператора.</string>
+    <!-- Heading: permissions that are granted on a page of Android's settings. -->
+    <string name="settings_special_access">Специальный доступ</string>
+    <string name="settings_dnd">Доступ к режиму «Не беспокоить»</string>
+    <string name="settings_dnd_granted">Разрешено — ПК может управлять режимом «Не беспокоить»</string>
+    <string name="settings_dnd_needed">Нужен, чтобы управлять режимом «Не беспокоить» с ПК</string>
+    <string name="settings_fullscreen">Полноэкранные оповещения</string>
+    <string name="settings_fullscreen_granted">Разрешено — уведомление «Найти телефон» показывается поверх экрана блокировки</string>
+    <string name="settings_fullscreen_needed">Нужно, чтобы уведомление «Найти телефон» показывалось поверх экрана блокировки</string>
+    <string name="settings_all_files">Доступ ко всем файлам</string>
+    <string name="settings_all_files_granted">Разрешено — фото, удаляемые с ПК, стираются без запроса</string>
+    <string name="settings_all_files_optional">Необязательно: позволяет ПК удалять фото без подтверждения на телефоне</string>
+    <string name="settings_notif_access">Доступ к уведомлениям</string>
+    <string name="settings_notif_access_needed">Нужен для дублирования уведомлений и управления мультимедиа</string>
+    <string name="settings_service_title">Фоновая служба</string>
+    <!-- %1$s: port number, for example 7360. -->
+    <string name="settings_service_running">Работает (слушает порт %1$s)</string>
+    <string name="settings_service_stopped">Остановлена</string>
+    <string name="settings_service_stop">Остановить службу</string>
+    <string name="settings_service_start">Запустить службу</string>
+    <string name="settings_device_id_title">ID этого телефона</string>
+    <!-- Shown in place of the device id while it is being created. -->
+    <string name="settings_device_id_generating">создаётся…</string>
+    <string name="settings_device_id_hint">SHA-256-отпечаток TLS-ключа этого телефона. После сопряжения ПК показывает то же значение.</string>
+    <!-- %1$s: version number, for example 0.5.0. Keep "Tetheron" and "GPL-3.0-or-later" as they are. -->
+    <string name="settings_about">Tetheron %1$s · протокол v1 · GPL-3.0-or-later</string>
+
+    <!-- ===== SIM names sent to the PC ===== -->
+    <!-- %1$d: number of the SIM slot, starting at 1. -->
+    <string name="sim_slot_label">SIM %1$d</string>
+
+    <!-- ===== Find my phone ===== -->
+    <string name="ring_title">ПК подаёт сигнал на этот телефон</string>
+    <!-- "Stop" is the text of action_stop. -->
+    <string name="ring_text">Нажмите «Остановить», чтобы выключить звук</string>
+    <string name="ring_auto_stop">Сигнал сам прекратится через минуту.</string>
+
+    <!-- ===== Clipboard: Quick Settings tile and "Send clipboard" ===== -->
+    <string name="tile_send_clipboard">Отправить буфер</string>
+    <!-- Second line of the Quick Settings tile. %1$d: number of connected PCs. Keep it very short. -->
+    <plurals name="tile_connected">
+        <item quantity="one">ПК: %1$d</item>
+        <item quantity="few">ПК: %1$d</item>
+        <item quantity="many">ПК: %1$d</item>
+        <item quantity="other">ПК: %1$d</item>
+    </plurals>
+    <!-- Second line of the Quick Settings tile. Keep it very short. -->
+    <string name="tile_not_connected">Не подключено</string>
+    <!-- Dialog title, followed by a list of PCs to choose from. -->
+    <string name="clipboard_pick_title">Куда отправить буфер обмена</string>
+    <string name="clipboard_empty">Буфер обмена пуст</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="clipboard_sent">Буфер обмена отправлен на %1$s</string>
+    <string name="clipboard_nothing_sent">Ничего не отправлено</string>
+
+    <!-- ===== Share sheet ("Send to PC") ===== -->
+    <!-- Name of this app in Android's share sheet. Keep it short. -->
+    <string name="share_target_label">Отправить на ПК</string>
+    <string name="share_nothing">Нечем поделиться</string>
+    <string name="share_no_pc">Нет подключённых ПК</string>
+    <!-- Dialog title, followed by a list of PCs to choose from. %1$d: number of files. -->
+    <plurals name="share_pick_files_title">
+        <item quantity="one">Куда отправить %1$d файл</item>
+        <item quantity="few">Куда отправить %1$d файла</item>
+        <item quantity="many">Куда отправить %1$d файлов</item>
+        <item quantity="other">Куда отправить %1$d файла</item>
+    </plurals>
+    <!-- Dialog title when sharing text, followed by a list of PCs to choose from. -->
+    <string name="share_pick_text_title">Поделиться с</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="share_sent">Отправлено на %1$s</string>
+    <string name="share_failed">Не удалось отправить</string>
+    <string name="share_unreadable">Не удалось прочитать файлы</string>
+    <!-- %1$d: number of files. %2$s: name of the PC. -->
+    <plurals name="share_sending">
+        <item quantity="one">Отправка %1$d файла на %2$s</item>
+        <item quantity="few">Отправка %1$d файлов на %2$s</item>
+        <item quantity="many">Отправка %1$d файлов на %2$s</item>
+        <item quantity="other">Отправка %1$d файла на %2$s</item>
+    </plurals>
+
+    <!-- ===== File transfer notifications: receiving ===== -->
+    <!-- %1$s: name of the PC. %2$d: number of files. %3$s: total size, for example 4.2 MB. -->
+    <plurals name="files_offer_title">
+        <item quantity="one">%1$s хочет отправить %2$d файл (%3$s)</item>
+        <item quantity="few">%1$s хочет отправить %2$d файла (%3$s)</item>
+        <item quantity="many">%1$s хочет отправить %2$d файлов (%3$s)</item>
+        <item quantity="other">%1$s хочет отправить %2$d файла (%3$s)</item>
+    </plurals>
+    <string name="files_accept">Принять</string>
+    <string name="files_decline">Отклонить</string>
+    <!-- %1$s: file name. -->
+    <string name="files_receiving_one">Получение: %1$s</string>
+    <!-- %1$d: number of files. -->
+    <plurals name="files_receiving_many">
+        <item quantity="one">Получение %1$d файла</item>
+        <item quantity="few">Получение %1$d файлов</item>
+        <item quantity="many">Получение %1$d файлов</item>
+        <item quantity="other">Получение %1$d файла</item>
+    </plurals>
+    <!-- Progress. %1$d: files finished. %2$d: files in total; the form depends on %2$d. %3$d: percent of the data. Write a literal percent sign as %%. -->
+    <plurals name="files_receiving_progress">
+        <item quantity="one">Готово %1$d/%2$d · %3$d%%</item>
+        <item quantity="few">Готово %1$d/%2$d · %3$d%%</item>
+        <item quantity="many">Готово %1$d/%2$d · %3$d%%</item>
+        <item quantity="other">Готово %1$d/%2$d · %3$d%%</item>
+    </plurals>
+    <!-- %1$d: number of files. -->
+    <plurals name="files_received">
+        <item quantity="one">Получен %1$d файл</item>
+        <item quantity="few">Получено %1$d файла</item>
+        <item quantity="many">Получено %1$d файлов</item>
+        <item quantity="other">Получено %1$d файла</item>
+    </plurals>
+    <!-- %1$d: files received. %2$d: files in total; the form depends on %2$d. -->
+    <plurals name="files_received_partial">
+        <item quantity="one">Получено: %1$d из %2$d файла</item>
+        <item quantity="few">Получено: %1$d из %2$d файлов</item>
+        <item quantity="many">Получено: %1$d из %2$d файлов</item>
+        <item quantity="other">Получено: %1$d из %2$d файла</item>
+    </plurals>
+    <string name="files_receive_failed">Не удалось передать файлы</string>
+    <!-- Downloads/Tether is a folder name; keep it as it is. -->
+    <string name="files_saved">Сохранено в Downloads/Tether</string>
+
+    <!-- ===== File transfer notifications: sending ===== -->
+    <string name="files_not_connected_title">Нет подключения</string>
+    <string name="files_not_connected_text">ПК не подключён или не принимает файлы.</string>
+    <string name="files_nothing_title">Нечего отправлять</string>
+    <string name="files_nothing_text">Не удалось прочитать то, чем вы поделились.</string>
+    <!-- %1$s: file name. -->
+    <string name="files_sending_one">Отправка: %1$s</string>
+    <!-- %1$d: number of files. -->
+    <plurals name="files_sending_many">
+        <item quantity="one">Отправка %1$d файла</item>
+        <item quantity="few">Отправка %1$d файлов</item>
+        <item quantity="many">Отправка %1$d файлов</item>
+        <item quantity="other">Отправка %1$d файла</item>
+    </plurals>
+    <!-- %1$s: name of the PC. -->
+    <string name="files_waiting_accept">Ожидание, пока %1$s примет файлы…</string>
+    <string name="files_not_accepted_title">Не принято</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="files_not_accepted_text">%1$s: ответ не получен вовремя.</string>
+    <string name="files_declined_title">Отклонено</string>
+    <!-- %1$s: name of the PC. %2$s: a technical reason code, in English. -->
+    <string name="files_declined_text">%1$s: файлы отклонены (%2$s).</string>
+    <string name="files_cancelled_title">Отменено</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="files_cancelled_text">%1$s: передача отменена.</string>
+    <!-- %1$s: name of the PC. -->
+    <string name="files_sent">Отправлено на %1$s</string>
+    <!-- %1$d: files sent. %2$d: files in total; the form depends on %2$d. -->
+    <plurals name="files_sent_partial">
+        <item quantity="one">Отправлено %1$d из %2$d</item>
+        <item quantity="few">Отправлено %1$d из %2$d</item>
+        <item quantity="many">Отправлено %1$d из %2$d</item>
+        <item quantity="other">Отправлено %1$d из %2$d</item>
+    </plurals>
+    <string name="files_send_failed_title">Передача не удалась</string>
+    <!-- Text of the "Transfer failed" notification when no technical reason is known. -->
+    <string name="files_connection_lost">связь потеряна</string>
+
+    <!-- ===== Photos: deleting from the PC ===== -->
+    <string name="photos_delete_title">Подтвердите удаление</string>
+    <!-- %1$s: name of the PC, or the text of common_your_pc_start. %2$d: number of photos or videos. -->
+    <plurals name="photos_delete_text">
+        <item quantity="one">%1$s хочет удалить %2$d объект с этого телефона. Нажмите, чтобы подтвердить.</item>
+        <item quantity="few">%1$s хочет удалить %2$d объекта с этого телефона. Нажмите, чтобы подтвердить.</item>
+        <item quantity="many">%1$s хочет удалить %2$d объектов с этого телефона. Нажмите, чтобы подтвердить.</item>
+        <item quantity="other">%1$s хочет удалить %2$d объекта с этого телефона. Нажмите, чтобы подтвердить.</item>
+    </plurals>
+
+    <!-- ===== Bluetooth for calls: guidance notifications ===== -->
+    <!-- In all bt_ strings, %1$s is the name of the PC. -->
+    <string name="bt_pair_title">Сопряжение с %1$s по Bluetooth</string>
+    <string name="bt_pair_text">%1$s хочет использовать этот телефон для звонков. Нажмите, чтобы сделать телефон видимым, затем примите запрос на сопряжение и убедитесь, что коды на обоих экранах совпадают.</string>
+    <string name="bt_turn_on_title">Включите Bluetooth для звонков</string>
+    <string name="bt_turn_on_text">%1$s: для звука звонков нужен Bluetooth. Нажмите, чтобы включить.</string>
+    <string name="bt_connect_title">Подключите звук звонков к %1$s</string>
+    <string name="bt_connect_text">Откройте настройки Bluetooth и нажмите на %1$s, чтобы звонки шли через ПК.</string>
+</resources>
