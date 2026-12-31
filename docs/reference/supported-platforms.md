@@ -6,7 +6,8 @@ latest.
 
 ## Tested on
 
-Everything was tested on one computer and one phone.
+The project tests on one computer and one phone. What users have tested
+on other systems follows the table.
 
 | | Tested |
 |---|---|
@@ -19,20 +20,41 @@ Everything was tested on one computer and one phone.
 | Android 16, One UI 8.5 (releases 0.1.0 to 0.4.1) | Pairing, notifications, messages (SMS send and receive, MMS receive), contacts, photos, files, clipboard, media, phone controls, calls and call audio, enhanced set-up over USB and Wireless debugging, whole-screen mirroring, one app in its own window |
 | Android 17 | Phone as webcam (0.5.0) over USB and Wireless debugging. Other features were not tested again after the phone's update. |
 
+### Tested by users
+
+A user tested the files for 64-bit ARM before their first release
+([issue 40](https://github.com/tetheron/tetheron/issues/40), December 2026).
+They were the files the project's automated builds made from the source
+after 0.6.0.
+
+| | Tested |
+|---|---|
+| Computer | Apple MacBook Pro 14" with M1 Pro, `aarch64`, kernel with 16 KiB pages |
+| Distribution | Aurora Fedora Remix 45 |
+| Session | GNOME on Wayland |
+| Phone | Motorola Edge 70, Android 17, over Wi-Fi |
+| Tarball | `install.sh --check` passes, the install works, the three programs start |
+| AppImage | `--version` and `--check` pass, `cli devices` reaches the daemon |
+| Works | Discovery and pairing, notifications, conversations and contacts, call log, list of apps, photos (list, thumbnails, downloads), a file from the desktop to the phone, clipboard from the desktop to the phone, an outgoing call, the app's window and tray icon |
+| Not tried | The enhanced tier (mirroring, app windows, phone audio, webcam), call audio over Bluetooth, sending an SMS, clipboard from the phone to the desktop |
+
 Not tested, which does not mean known to fail:
 
-- Other distributions, Wayland sessions, other desktop environments.
-- 64-bit ARM (`aarch64`, `arm64`) with a phone. The files for it are built
-  and unit-tested on an ARM machine by the project's automated builds,
-  which also start the three programs. Nobody has paired a phone with them
-  or looked at their windows.
+- Other distributions, other desktop environments, and Wayland sessions
+  beyond the user's test above.
+- On 64-bit ARM (`aarch64`, `arm64`): the Debian package on a computer,
+  and everything in the row "Not tried" above. The files are built and
+  unit-tested on an ARM machine by the project's automated builds, which
+  also start the three programs.
 - The AppImage on any distribution other than Linux Mint 22.2, its start
   by the user service manager at login, and its webcam set-up.
-- The tarball and its install script on Fedora and Arch Linux. The script
-  was run on Linux Mint only.
+- The tarball and its install script on Fedora itself. The project ran
+  the script on Linux Mint only; users ran it on Arch Linux and on Aurora
+  Fedora Remix.
 - VA-API decoders (Intel, AMD), other Bluetooth adapters, a Bluetooth
   headset as the call audio device, WirePlumber 0.5.
-- Android 14 and 15 on a device, and phones of other manufacturers.
+- Android 14 and 15 on a device, and phones of other manufacturers apart
+  from the user's test above.
 - MMS send on a mobile network.
 - The **Apps** tab, pinning an app and phone audio playback on the desktop,
   on a phone. Their parts passed automated tests.
@@ -63,8 +85,8 @@ one of your computer. The files for 64-bit ARM come with the release after
 The files for both architectures hold the same programs, are built the
 same way and need the same versions of the system's libraries. The rows of
 the next table apply to both, with two exceptions: the AUR package is for
-x86-64 only, and the ARM files were not tested with a phone
-([Tested on](#tested-on)). The ARM programs are linked for kernels with
+x86-64 only, and the ARM files were tested by one user, not by the project
+([Tested by users](#tested-by-users)). The ARM programs are linked for kernels with
 pages of up to 64 KiB, which covers the 16 KiB pages of Linux on Apple
 silicon.
 
@@ -73,7 +95,7 @@ silicon.
 | Linux Mint 22.x (Ubuntu 24.04 base) | Supported, Debian package |
 | Ubuntu 24.04 and newer, and derivatives | Supported, Debian package. The package is built on Ubuntu 24.04. |
 | Debian 13 and newer | Supported, Debian package |
-| Fedora 40 and newer | Tarball (0.5.0). Not tested. |
+| Fedora 40 and newer | Tarball (0.5.0). Not tested on Fedora itself; a user installed it on Aurora Fedora Remix 45 on ARM. |
 | Arch Linux and derivatives | AUR package `tetheron-bin`, maintained outside this project and for x86-64 only, or the tarball (0.5.0). The tarball was tested by a user on Arch Linux with Hyprland. |
 | Other distributions with systemd, glibc 2.39, GTK 4.14 and libadwaita 1.5, or newer | Tarball (0.5.0). You find the dependencies' package names yourself. |
 | Distributions with glibc 2.39, GLib 2.80 and GStreamer 1.24, or newer | AppImage (from 0.6.0). GTK 4 and libadwaita are inside the file. Tested on Linux Mint 22.2 and in an Ubuntu 24.04 container only. |

@@ -9,13 +9,18 @@ major feature release and may change the wire protocol additively).
 ## [Unreleased]
 
 ### Added
-- Simplified Chinese translation for the Android app (#55).
+- **Simplified Chinese** for the Android app, offered under Settings, Apps,
+  Tetheron, Language. The desktop app is not translated yet. Translated by
+  dongfang20101113 (#55, #56).
 - **Builds for 64-bit ARM** (`aarch64`, `arm64`), for example Linux on Apple
   silicon. Each release also carries `tether_<version>-1_arm64.deb`,
   `tether-<version>-linux-aarch64.tar.gz` and
   `Tetheron-<version>-aarch64.AppImage` with its `.zsync` file. They are
   built, unit-tested and packaged on an ARM machine in CI, with the same
-  steps as the x86-64 files. Nobody has tried them with a phone yet (#40,
+  steps as the x86-64 files. Requested and tested by jitunayak on an Apple
+  M1 Pro with 16 KiB pages (Aurora Fedora Remix, GNOME on Wayland) and a
+  Motorola phone: the tarball, the AppImage, pairing and the features that
+  need no adb. The enhanced tier and call audio were not tried there (#40,
   ADR-0008, amendment of 2026-12-27).
 - **Russian**, the first translation: the Android app, the desktop app and
   the daemon's notifications. The phone offers it under Settings, Apps,

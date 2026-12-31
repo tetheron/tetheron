@@ -26,8 +26,8 @@
 > 45): the Desktop workflow's `check` and `package`
 > jobs run on `ubuntu-24.04` and on `ubuntu-24.04-arm`, and a tag also
 > publishes the `arm64` Debian package and the `aarch64` tarball and
-> AppImage (ADR-0008, amendment of 2026-12-27). Nobody has run them on an
-> ARM computer. The user guide says "the release after 0.6.0" where the
+> AppImage (ADR-0008, amendment of 2026-12-27). A user has run them on an
+> ARM computer since (note of 2026-12-31). The user guide says "the release after 0.6.0" where the
 > version belongs; write the number in when it is decided. Pull request 44
 > (shell completions, issue 10, from a contributor) was merged on
 > 2026-12-28 after its bash script was repaired (clap-rs/clap#6421);
@@ -51,6 +51,17 @@
 > `locales_config.xml`, in `desktop/po/LINGUAS` and in the package's file
 > list. It stays offered only while it is complete, so English text that
 > changes needs the translator again (he is `kusaida` on GitHub).
+> **2026-12-31:** A user tested the ARM tarball and AppImage on an Apple
+> M1 Pro with a Motorola phone (issue 40; table in
+> `docs/reference/supported-platforms.md`, "Tested by users"); the enhanced
+> tier and call audio are still untested on ARM. Simplified Chinese is
+> offered in the Android app (pull request 56, `zh-CN` in
+> `locales_config.xml`); the same contributor, `dongfang20101113`, has
+> issue 55 for the desktop catalogue and was sent five wording questions in
+> pull request 56. The reporter of the `qr_accepted` flaw confirmed that
+> 0.6.0 closes it and is named in the changelog and the 0.6.0 release
+> notes. Open Dependabot pull requests: 49 to 54 (54 is zbus 6.9.0 and
+> needs code changes) and the Android ones 30, 32, 33, 43, which fail.
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,
