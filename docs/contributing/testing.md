@@ -75,7 +75,7 @@ repository changed.
   cargo test --workspace --features tether-gtk/mock
   ```
 
-- The Android job uses JDK 21, platform 35 and build tools 35.0.0.
+- The Android job uses JDK 21, platform 37.2 and build tools 36.0.0.
 
 - The checks of the packaging run locally with the same commands, from
   the repository root. `shellcheck`, `desktop-file-utils` and `appstream`

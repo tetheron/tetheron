@@ -62,6 +62,19 @@
 > 0.6.0 closes it and is named in the changelog and the 0.6.0 release
 > notes. Open Dependabot pull requests: 49 to 54 (54 is zbus 6.9.0 and
 > needs code changes) and the Android ones 30, 32, 33, 43, which fail.
+> **2026-12-31:** The Android build moved in one step, because the four
+> Dependabot pull requests (30, 32, 33, 43) each fail alone: Kotlin 2.5
+> needs Wire 7, Wire 7 needs the Android Gradle Plugin 9, and the new
+> Compose and Navigation need `compileSdk` 37.2. The plugin
+> `org.jetbrains.kotlin.android` is gone (Kotlin support is built into the
+> Android Gradle Plugin 9). `targetSdk` stays 35. Checked: 215 unit tests,
+> the debug build, and the minified release build, whose manifest has the
+> same 38 permissions and whose `org.tether.shell` and `org.tether.proto.v1`
+> classes are the ones in the 0.6.0 APK. Not checked: the app on a phone.
+> Kotlin 2.5 warns about about 100 unused `runCatching` results; they are
+> not errors and were left. On the development machine the Gradle wrapper
+> cannot download its distribution (timeout of 10 s); the Gradle 9.9.4
+> under `~/.gradle/wrapper/dists` was run directly.
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,

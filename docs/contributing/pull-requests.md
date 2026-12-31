@@ -79,7 +79,7 @@ cargo test --workspace --features tether-gtk/mock
 
 Runs for changes under `android/` or `proto/`
 ([`.github/workflows/android.yml`](https://github.com/tetheron/tetheron/blob/main/.github/workflows/android.yml)),
-with JDK 21 (Temurin), `platforms;android-35` and `build-tools;35.0.0`.
+with JDK 21 (Temurin), `platforms;android-37.2` and `build-tools;36.0.0`.
 
 ```sh
 cd android

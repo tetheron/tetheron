@@ -35,6 +35,10 @@ major feature release and may change the wire protocol additively).
   stop the daemon and the app from reading the bus (RUSTSEC-2026-0724).
 
 ### Changed
+- Android build: Android Gradle Plugin 9.5, Kotlin 2.5, Wire 7.2, Compose
+  2026.12 and the other libraries' current versions. The app is compiled
+  against Android 17 (API 37.2); it still targets Android 15 and runs on
+  Android 14 and newer, and asks for the same permissions.
 - The tarball's `install.sh` refuses a tarball that was built for another
   processor and names the one to download. Before, its check passed and it
   installed programs that could not start.
