@@ -342,8 +342,9 @@ Consequences and open points:
   reports. A user did on 2026-12-31 (issue 40): on an Apple M1 Pro with
   16 KiB pages, Aurora Fedora Remix 45 and GNOME on Wayland, the tarball
   and the AppImage install and start, and pairing and the features that
-  need no adb work with a Motorola phone. The enhanced tier and call audio
-  over Bluetooth were not tried.
+  need no adb work with a Motorola phone. The user later reported that the
+  enhanced tier works too, without naming its parts; call audio over
+  Bluetooth was not tried.
 - The order of H.264 decoders is unchanged. On ARM boards with a stateless
   V4L2 decoder `v4l2slh264dec` is tried, and the software decoders are the
   fall-back, as on x86-64 without VA-API. Decoders of other kinds

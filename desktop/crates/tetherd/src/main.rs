@@ -112,7 +112,6 @@ async fn run(locale_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
     let file_manager = Arc::new(file_manager::FileManagerEntries::from_process());
     let packages: dbus::KnownPackages = Default::default();
     let conn = zbus::connection::Builder::session()
-        .context("session bus")?
         .build()
         .await
         .context("connecting to the session bus")?;

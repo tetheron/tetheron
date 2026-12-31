@@ -293,13 +293,14 @@ async fn browse(
             return;
         }
     };
-    let mut stream = match MessageStream::for_match_rule(rule, &conn, std::num::NonZeroUsize::new(256)).await {
-        Ok(s) => s,
-        Err(e) => {
-            warn!("mDNS browse disabled: cannot subscribe to browser signals: {e}");
-            return;
-        }
-    };
+    let mut stream =
+        match MessageStream::for_match_rule(rule, &conn, std::num::NonZeroUsize::new(256)).await {
+            Ok(s) => s,
+            Err(e) => {
+                warn!("mDNS browse disabled: cannot subscribe to browser signals: {e}");
+                return;
+            }
+        };
 
     let (path, prepared) = match Server2Proxy::new(&conn).await {
         Ok(s2) => match s2
@@ -538,13 +539,14 @@ pub async fn browse_service(
             return;
         }
     };
-    let mut stream = match MessageStream::for_match_rule(rule, &conn, std::num::NonZeroUsize::new(256)).await {
-        Ok(s) => s,
-        Err(e) => {
-            warn!("mDNS browse of {stype} disabled: {e}");
-            return;
-        }
-    };
+    let mut stream =
+        match MessageStream::for_match_rule(rule, &conn, std::num::NonZeroUsize::new(256)).await {
+            Ok(s) => s,
+            Err(e) => {
+                warn!("mDNS browse of {stype} disabled: {e}");
+                return;
+            }
+        };
     let prepared = match Server2Proxy::new(&conn).await {
         Ok(s2) => s2
             .service_browser_prepare(IF_UNSPEC, PROTO_UNSPEC, stype, "local", 0)

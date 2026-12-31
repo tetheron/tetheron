@@ -518,7 +518,7 @@ impl BtManager {
         let rule = match zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .sender(BLUEZ)
-            .map(|b| b.build())
+            .build()
         {
             Ok(r) => r,
             Err(e) => {
@@ -526,22 +526,25 @@ impl BtManager {
                 return;
             }
         };
-        let mut stream = match zbus::MessageStream::for_match_rule(rule, &conn, Some(64)).await {
-            Ok(s) => s,
-            Err(e) => {
-                warn!("cannot watch BlueZ: {e}");
-                return;
-            }
-        };
+        let mut stream =
+            match zbus::MessageStream::for_match_rule(rule, &conn, std::num::NonZeroUsize::new(64))
+                .await
+            {
+                Ok(s) => s,
+                Err(e) => {
+                    warn!("cannot watch BlueZ: {e}");
+                    return;
+                }
+            };
         // BlueZ restarting changes its unique name; NameOwnerChanged catches that.
         let owner_rule = zbus::MatchRule::builder()
             .msg_type(zbus::message::Type::Signal)
             .interface("org.freedesktop.DBus")
-            .and_then(|b| b.member("NameOwnerChanged"))
-            .and_then(|b| b.arg(0, BLUEZ))
-            .map(|b| b.build());
+            .member("NameOwnerChanged")
+            .arg(0, BLUEZ)
+            .build();
         let mut owner_stream = match owner_rule {
-            Ok(r) => zbus::MessageStream::for_match_rule(r, &conn, Some(8))
+            Ok(r) => zbus::MessageStream::for_match_rule(r, &conn, std::num::NonZeroUsize::new(8))
                 .await
                 .ok(),
             Err(_) => None,
@@ -652,7 +655,6 @@ impl BtManager {
         };
         let ad = Adapter1Proxy::builder(&conn)
             .path(adapter.path.clone())
-            .map_err(|e| e.to_string())?
             .cache_properties(zbus::proxy::CacheProperties::No)
             .build()
             .await
@@ -727,7 +729,6 @@ impl BtManager {
         };
         let dev = Device1Proxy::builder(&conn)
             .path(phone.path.clone())
-            .map_err(|e| e.to_string())?
             .build()
             .await
             .map_err(|e| e.to_string())?;
@@ -788,7 +789,7 @@ impl BtManager {
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!(gettext("Bluetooth is not available")))?;
         let dev = Device1Proxy::builder(conn)
-            .path(path.to_string())?
+            .path(path.to_string())
             .build()
             .await?;
         tokio::time::timeout(CONNECT_TIMEOUT, dev.connect())
@@ -810,7 +811,7 @@ impl BtManager {
             .as_ref()
             .ok_or_else(|| anyhow::anyhow!(gettext("Bluetooth is not available")))?;
         let dev = Device1Proxy::builder(conn)
-            .path(path.to_string())?
+            .path(path.to_string())
             .build()
             .await?;
         dev.disconnect().await.map_err(|e| {
@@ -850,8 +851,8 @@ pub async fn bluez_present(conn: &Connection) -> bool {
 
 async fn managed_objects(conn: &Connection) -> anyhow::Result<HashMap<String, Ifaces>> {
     let om = zbus::fdo::ObjectManagerProxy::builder(conn)
-        .destination(BLUEZ)?
-        .path("/")?
+        .destination(BLUEZ)
+        .path("/")
         .build()
         .await?;
     let objs = om.get_managed_objects().await?;

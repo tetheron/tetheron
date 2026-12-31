@@ -1193,9 +1193,7 @@ fn device_id_from_path(path: &ObjectPath<'_>) -> String {
 }
 
 fn device_path(id: &str) -> zbus::Result<OwnedObjectPath> {
-    ObjectPath::try_from(format!("{DEVICES_PREFIX}{id}"))
-        .map(Into::into)
-        .map_err(Into::into)
+    ObjectPath::try_from(format!("{DEVICES_PREFIX}{id}")).map(Into::into)
 }
 
 // ---------------------------------------------------------------------------
@@ -1332,7 +1330,6 @@ impl DbusBackend {
         let path = device_path(id).map_err(|_| BackendError::UnknownDevice)?;
         Device1Proxy::builder(&self.conn)
             .path(path)
-            .map_err(|_| BackendError::UnknownDevice)?
             .cache_properties(CacheProperties::No)
             .build()
             .await
@@ -1365,9 +1362,7 @@ async fn get_all(
 ) -> Result<HashMap<String, OwnedVariant>> {
     let props = fdo::PropertiesProxy::builder(conn)
         .destination(BUS_NAME)
-        .map_err(map_err)?
         .path(path.to_owned())
-        .map_err(map_err)?
         .build()
         .await
         .map_err(map_err)?;
@@ -2092,9 +2087,7 @@ impl Watcher {
             .map_err(map_err)?;
         let daemon_props = fdo::PropertiesProxy::builder(&conn)
             .destination(BUS_NAME)
-            .map_err(map_err)?
             .path(DAEMON_PATH)
-            .map_err(map_err)?
             .build()
             .await
             .map_err(map_err)?;
@@ -2298,9 +2291,9 @@ async fn watch_device(
     let rule = MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .path(path.clone())
-        .map_err(|e| BackendError::Bus(e.to_string()))?
-        .build();
-    let mut stream = MessageStream::for_match_rule(rule, &conn, Some(256))
+        .build()
+        .map_err(|e| BackendError::Bus(e.to_string()))?;
+    let mut stream = MessageStream::for_match_rule(rule, &conn, std::num::NonZeroUsize::new(256))
         .await
         .map_err(map_err)?;
 
@@ -2359,11 +2352,13 @@ async fn watch_device(
         // The signal carries counts only; the lists come from `GetMediaSave`.
         if member == "MediaSaveFinished" {
             if let Ok(signal) = body.deserialize::<(String, String, u32, u32)>() {
-                let detail = match Device1Proxy::builder(&conn).path(path.clone()) {
-                    Ok(b) => match b.cache_properties(CacheProperties::No).build().await {
-                        Ok(proxy) => proxy.get_media_save(&signal.0).await.ok(),
-                        Err(_) => None,
-                    },
+                let detail = match Device1Proxy::builder(&conn)
+                    .path(path.clone())
+                    .cache_properties(CacheProperties::No)
+                    .build()
+                    .await
+                {
+                    Ok(proxy) => proxy.get_media_save(&signal.0).await.ok(),
                     Err(_) => None,
                 };
                 let result = save_media_result(&signal, detail.as_ref());
@@ -2606,7 +2601,7 @@ async fn watch_device(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zbus::{Array, Dict as ZDict, Str, Structure, StructureBuilder};
+    use zbus::{Array, Dict as ZDict, Str, Structure};
 
     fn ov(v: Variant<'static>) -> OwnedVariant {
         OwnedVariant::try_from(v).unwrap()
@@ -2623,7 +2618,7 @@ mod tests {
         dict.insert("app_name".into(), s("Example"));
         dict.insert("when_ms".into(), ov(Variant::U64(1_700_000_000_000)));
         dict.insert("ongoing".into(), ov(Variant::Bool(true)));
-        let action: Structure = StructureBuilder::new()
+        let action: Structure = Structure::builder()
             .add_field(1u32)
             .add_field("Reply")
             .add_field(true)
@@ -2659,7 +2654,7 @@ mod tests {
         props.insert("DndFilter".into(), s("priority"));
         props.insert("WifiSsid".into(), s("HomeNet"));
         props.insert("WifiLevel".into(), ov(Variant::I32(3)));
-        let sim: Structure = StructureBuilder::new()
+        let sim: Structure = Structure::builder()
             .add_field(1i32)
             .add_field("Telia")
             .add_field("LTE")
@@ -2750,7 +2745,7 @@ mod tests {
 
     #[test]
     fn parses_contact_and_transfer() {
-        let phone: Structure = StructureBuilder::new()
+        let phone: Structure = Structure::builder()
             .add_field("mobile")
             .add_field("+4512345678")
             .build()
@@ -2832,14 +2827,14 @@ mod tests {
     }
 
     fn pairs(items: &[(&str, &str)]) -> OwnedVariant {
-        let first: Structure = StructureBuilder::new()
+        let first: Structure = Structure::builder()
             .add_field("")
             .add_field("")
             .build()
             .unwrap();
         let mut arr = Array::new(first.signature());
         for (a, b) in items {
-            let st: Structure = StructureBuilder::new()
+            let st: Structure = Structure::builder()
                 .add_field(a.to_string())
                 .add_field(b.to_string())
                 .build()

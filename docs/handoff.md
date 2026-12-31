@@ -62,6 +62,18 @@
 > 0.6.0 closes it and is named in the changelog and the 0.6.0 release
 > notes. Open Dependabot pull requests: 49 to 54 (54 is zbus 6.9.0 and
 > needs code changes) and the Android ones 30, 32, 33, 43, which fail.
+> **2027-01-01:** The desktop is on zbus 6 (pull request 58, with sha2
+> 0.11, hmac 0.13, prost 0.14 and protox 0.10). What changed in the code:
+> proxies no longer take `gen_blocking`, builder setters return the builder
+> and only `build()` can fail, queue sizes are `NonZeroUsize`,
+> `zbus::zvariant::Value` is `zbus::Variant`. `ksni` (tray) still depends
+> on zbus 5, so both are linked. Checked: the workspace's tests, and the
+> daemon with `tether-cli` on a private session bus in an Ubuntu 24.04
+> container (methods, properties, errors, signals). Not checked: the GTK
+> app on a real desktop, and anything with a phone. That container image
+> (`tetheron-build:local`, the packages of the Desktop workflow) is how the
+> GTK crates are built on the development machine, which has no GTK `-dev`
+> packages.
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,

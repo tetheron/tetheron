@@ -36,14 +36,16 @@ after 0.6.0.
 | Tarball | `install.sh --check` passes, the install works, the three programs start |
 | AppImage | `--version` and `--check` pass, `cli devices` reaches the daemon |
 | Works | Discovery and pairing, notifications, conversations and contacts, call log, list of apps, photos (list, thumbnails, downloads), a file from the desktop to the phone, clipboard from the desktop to the phone, an outgoing call, the app's window and tray icon |
-| Not tried | The enhanced tier (mirroring, app windows, phone audio, webcam), call audio over Bluetooth, sending an SMS, clipboard from the phone to the desktop |
+| Reported working, needs testing | The enhanced tier. The user set it up afterwards and reported that it works, without saying which of its parts (mirroring, app windows, phone audio, webcam) were used. |
+| Not tried | Call audio over Bluetooth, sending an SMS, clipboard from the phone to the desktop |
 
 Not tested, which does not mean known to fail:
 
 - Other distributions, other desktop environments, and Wayland sessions
   beyond the user's test above.
 - On 64-bit ARM (`aarch64`, `arm64`): the Debian package on a computer,
-  and everything in the row "Not tried" above. The files are built and
+  each part of the enhanced tier, and everything in the row "Not tried"
+  above. The files are built and
   unit-tested on an ARM machine by the project's automated builds, which
   also start the three programs.
 - The AppImage on any distribution other than Linux Mint 22.2, its start

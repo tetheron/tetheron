@@ -92,7 +92,6 @@ pub async fn list_players(conn: &Connection) -> Vec<(String, String)> {
 async fn player(conn: &Connection, name: &str) -> Option<PlayerProxy<'static>> {
     PlayerProxy::builder(conn)
         .destination(name.to_string())
-        .ok()?
         .cache_properties(zbus::proxy::CacheProperties::No)
         .build()
         .await

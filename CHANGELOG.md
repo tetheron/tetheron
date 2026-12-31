@@ -20,8 +20,9 @@ major feature release and may change the wire protocol additively).
   steps as the x86-64 files. Requested and tested by jitunayak on an Apple
   M1 Pro with 16 KiB pages (Aurora Fedora Remix, GNOME on Wayland) and a
   Motorola phone: the tarball, the AppImage, pairing and the features that
-  need no adb. The enhanced tier and call audio were not tried there (#40,
-  ADR-0008, amendment of 2026-12-27).
+  need no adb. The enhanced tier was reported working there too and still
+  needs testing part by part; call audio was not tried (#40, ADR-0008,
+  amendment of 2026-12-27).
 - **Russian**, the first translation: the Android app, the desktop app and
   the daemon's notifications. The phone offers it under Settings, Apps,
   Tetheron, Language; the desktop follows the session's language.
@@ -38,6 +39,9 @@ major feature release and may change the wire protocol additively).
 - The tarball's `install.sh` refuses a tarball that was built for another
   processor and names the one to download. Before, its check passed and it
   installed programs that could not start.
+- Desktop dependencies: zbus 6 (D-Bus), sha2 0.11 and hmac 0.13, prost 0.14
+  and protox 0.10. Nothing changes on the bus or on the wire. The tray icon
+  still brings zbus 5 with it.
 
 ## [0.6.0] - 2026-12-15
 

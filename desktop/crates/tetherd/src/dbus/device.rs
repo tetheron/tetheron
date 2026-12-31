@@ -68,7 +68,7 @@ impl DeviceIface {
 /// failed with and adds `org.tether.Error.ChooseSim` and `.UnknownSim`.
 impl zbus::DBusError for DialError {
     fn create_reply(&self, call: &zbus::message::Header<'_>) -> zbus::Result<zbus::Message> {
-        zbus::Message::error(call, self.name())?.build(&(self.message(),))
+        zbus::Message::error(call, self.name()).build(&(self.message(),))
     }
 
     fn name(&self) -> zbus::names::ErrorName<'_> {

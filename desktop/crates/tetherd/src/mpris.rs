@@ -380,21 +380,21 @@ impl MprisManager {
                 });
                 let name = bus_name_for(device_id);
                 let built = async {
-                    zbus::connection::Builder::session()?
-                        .name(name.as_str())?
+                    zbus::connection::Builder::session()
+                        .name(name.as_str())
                         .serve_at(
                             MPRIS_PATH,
                             RootIface {
                                 shared: shared.clone(),
                             },
-                        )?
+                        )
                         .serve_at(
                             MPRIS_PATH,
                             PlayerIface {
                                 core: core.clone(),
                                 shared: shared.clone(),
                             },
-                        )?
+                        )
                         .build()
                         .await
                 }
