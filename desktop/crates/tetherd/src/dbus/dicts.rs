@@ -4,17 +4,17 @@
 use std::collections::HashMap;
 
 use tether_proto::v1::{self as pb};
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
 
 use crate::db::{ContactRow, MediaRow, MessageRow, ThreadRow};
 use crate::features::files::Transfer;
 
 /// Dictionary type used for every `a{sv}`.
-pub type Dict = HashMap<String, OwnedValue>;
+pub type Dict = HashMap<String, OwnedVariant>;
 
 /// Insert a value (silently skipping the rare conversion failure).
-pub fn put<'a>(map: &mut Dict, key: &str, value: impl Into<Value<'a>>) {
-    if let Ok(v) = OwnedValue::try_from(value.into()) {
+pub fn put<'a>(map: &mut Dict, key: &str, value: impl Into<Variant<'a>>) {
+    if let Ok(v) = OwnedVariant::try_from(value.into()) {
         map.insert(key.to_string(), v);
     }
 }

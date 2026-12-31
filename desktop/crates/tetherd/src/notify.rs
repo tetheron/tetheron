@@ -13,8 +13,8 @@ use futures::StreamExt;
 use tether_core::{Core, Notification};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
-use zbus::zvariant::Value;
 use zbus::Connection;
+use zbus::Variant;
 
 use tether_i18n::{gettext, gettext_f};
 
@@ -47,8 +47,7 @@ const APP_NAME: &str = "Tetheron";
 #[zbus::proxy(
     interface = "org.freedesktop.Notifications",
     default_service = "org.freedesktop.Notifications",
-    default_path = "/org/freedesktop/Notifications",
-    gen_blocking = false
+    default_path = "/org/freedesktop/Notifications"
 )]
 trait Notifications {
     #[allow(clippy::too_many_arguments)]
@@ -60,7 +59,7 @@ trait Notifications {
         summary: &str,
         body: &str,
         actions: &[&str],
-        hints: HashMap<&str, Value<'_>>,
+        hints: HashMap<&str, Variant<'_>>,
         expire_timeout: i32,
     ) -> zbus::Result<u32>;
     fn close_notification(&self, id: u32) -> zbus::Result<()>;
@@ -249,24 +248,24 @@ impl NotificationMirror {
     async fn render(&self, r: Render) {
         let phone = self.phone_label(&r.slot.device);
         let view = notify_group::view(&r.members, self.inline_reply, phone.as_deref());
-        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-        hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
+        let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+        hints.insert("desktop-entry", Variant::from(DESKTOP_ENTRY));
         if view.conversation {
-            hints.insert("category", Value::from("im.received"));
+            hints.insert("category", Variant::from("im.received"));
         }
         if !view.icon.is_empty() {
-            hints.insert("image-path", Value::from(view.icon.clone()));
+            hints.insert("image-path", Variant::from(view.icon.clone()));
         }
         if let Some(placeholder) = &view.reply_placeholder {
             hints.insert(
                 "x-kde-reply-placeholder-text",
-                Value::from(placeholder.clone()),
+                Variant::from(placeholder.clone()),
             );
         }
         if r.quiet || view.silent {
             // A refresh after a removal, or one the phone showed silently.
-            hints.insert("suppress-sound", Value::Bool(true));
-            hints.insert("urgency", Value::U8(0));
+            hints.insert("suppress-sound", Variant::Bool(true));
+            hints.insert("urgency", Variant::U8(0));
         }
         let timeout = if view.conversation { 0 } else { -1 };
         let action_refs: Vec<&str> = view.actions.iter().map(String::as_str).collect();
@@ -309,7 +308,7 @@ impl NotificationMirror {
         summary: &str,
         body: &str,
         actions: &[&str],
-        mut hints: HashMap<&str, Value<'_>>,
+        mut hints: HashMap<&str, Variant<'_>>,
         timeout: i32,
     ) {
         let replaces = self
@@ -318,7 +317,7 @@ impl NotificationMirror {
             .get(&(device_id.to_string(), key.to_string()))
             .copied()
             .unwrap_or(0);
-        hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
+        hints.insert("desktop-entry", Variant::from(DESKTOP_ENTRY));
         match capped(self.proxy.notify(
             APP_NAME, replaces, icon, summary, body, actions, hints, timeout,
         ))
@@ -356,10 +355,10 @@ impl NotificationMirror {
         icon_path: &str,
     ) {
         let key = format!("thread:{thread_id}");
-        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-        hints.insert("category", Value::from("im.received"));
+        let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+        hints.insert("category", Variant::from("im.received"));
         if !icon_path.is_empty() {
-            hints.insert("image-path", Value::from(icon_path.to_string()));
+            hints.insert("image-path", Variant::from(icon_path.to_string()));
         }
         let icon = if icon_path.is_empty() {
             "mail-message-new"
@@ -387,7 +386,7 @@ impl NotificationMirror {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let key = format!("file:{}", path.display());
-        let hints: HashMap<&str, Value<'_>> = HashMap::new();
+        let hints: HashMap<&str, Variant<'_>> = HashMap::new();
         // Translators: {device} is the name of a phone; title of a notification.
         let summary = gettext_f("File received from {device}", &[("device", &phone_name)]);
         self.post_keyed(
@@ -427,8 +426,8 @@ impl NotificationMirror {
                 &[("code", &sas), ("device", &name)],
             ),
         };
-        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-        hints.insert("urgency", Value::U8(2));
+        let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+        hints.insert("urgency", Variant::U8(2));
         // Translators: {device} is the name of a phone; title of a notification.
         let summary = gettext_f("Pairing request from {device}", &[("device", &name)]);
         self.post_keyed(
@@ -460,14 +459,14 @@ impl NotificationMirror {
         detail: &str,
         icon_path: &str,
     ) {
-        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-        hints.insert("urgency", Value::U8(2));
-        hints.insert("category", Value::from("call.incoming"));
-        hints.insert("resident", Value::Bool(true));
+        let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+        hints.insert("urgency", Variant::U8(2));
+        hints.insert("category", Variant::from("call.incoming"));
+        hints.insert("resident", Variant::Bool(true));
         // The desktop plays our own ringtone; no notification sound on top.
-        hints.insert("suppress-sound", Value::Bool(true));
+        hints.insert("suppress-sound", Variant::Bool(true));
         if !icon_path.is_empty() {
-            hints.insert("image-path", Value::from(icon_path.to_string()));
+            hints.insert("image-path", Variant::from(icon_path.to_string()));
         }
         // Translators: {caller} is a contact name or a phone number; title of a notification.
         let summary = gettext_f("Incoming call from {caller}", &[("caller", &caller)]);
@@ -507,10 +506,10 @@ impl NotificationMirror {
         number: &str,
         icon_path: &str,
     ) {
-        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-        hints.insert("category", Value::from("call.unanswered"));
+        let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+        hints.insert("category", Variant::from("call.unanswered"));
         if !icon_path.is_empty() {
-            hints.insert("image-path", Value::from(icon_path.to_string()));
+            hints.insert("image-path", Variant::from(icon_path.to_string()));
         }
         let call_back = gettext("Call back");
         let actions: &[&str] = if number.trim().is_empty() {
@@ -578,8 +577,8 @@ impl NotificationMirror {
 
     /// Plain informational notification from the daemon itself.
     pub async fn simple(&self, icon: &str, summary: &str, body: &str) {
-        let mut hints: HashMap<&str, Value<'_>> = HashMap::new();
-        hints.insert("desktop-entry", Value::from(DESKTOP_ENTRY));
+        let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
+        hints.insert("desktop-entry", Variant::from(DESKTOP_ENTRY));
         if let Err(e) = capped(
             self.proxy
                 .notify(APP_NAME, 0, icon, summary, body, &[], hints, -1),

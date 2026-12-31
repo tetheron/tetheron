@@ -18,7 +18,7 @@ use tether_proto::v1::{self as pb};
 use tokio::sync::{mpsc, Notify};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 
 use super::{device_props_changed, device_signal, lock, DeviceState, Features};
 use crate::adb::{
@@ -430,7 +430,10 @@ fn code_service<'a>(
     services.iter().rev().find(|(name, _, _)| name != qr_name)
 }
 
-pub(crate) fn opt_bool(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<bool>> {
+pub(crate) fn opt_bool(
+    options: &HashMap<String, OwnedVariant>,
+    key: &str,
+) -> EResult<Option<bool>> {
     match options.get(key) {
         None => Ok(None),
         Some(v) => bool::try_from(v)
@@ -439,7 +442,7 @@ pub(crate) fn opt_bool(options: &HashMap<String, OwnedValue>, key: &str) -> ERes
     }
 }
 
-fn opt_u32(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<u32>> {
+fn opt_u32(options: &HashMap<String, OwnedVariant>, key: &str) -> EResult<Option<u32>> {
     let Some(v) = options.get(key) else {
         return Ok(None);
     };
@@ -452,7 +455,10 @@ fn opt_u32(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<u
         .ok_or_else(|| EnhanceError::InvalidArgs(format!("option {key} must be a uint32")))
 }
 
-pub(crate) fn opt_str(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<String>> {
+pub(crate) fn opt_str(
+    options: &HashMap<String, OwnedVariant>,
+    key: &str,
+) -> EResult<Option<String>> {
     match options.get(key) {
         None => Ok(None),
         Some(v) => <&str>::try_from(v)
@@ -467,7 +473,7 @@ pub const APP_DISPLAY_WIDTH: u32 = 1080;
 pub const APP_DISPLAY_HEIGHT: u32 = 1920;
 
 /// `MirrorStart` from the `StartMirror` options.
-fn mirror_start_from(options: &HashMap<String, OwnedValue>) -> EResult<pb::MirrorStart> {
+fn mirror_start_from(options: &HashMap<String, OwnedVariant>) -> EResult<pb::MirrorStart> {
     let codec = match opt_str(options, "codec")?.as_deref() {
         None | Some("") | Some("h264") => pb::VideoCodec::H264,
         Some("h265") => pb::VideoCodec::H265,
@@ -517,7 +523,7 @@ fn mirror_start_from(options: &HashMap<String, OwnedValue>) -> EResult<pb::Mirro
 /// `MirrorConfigure` from the `ConfigureMirror` options.
 fn mirror_configure_from(
     id: &str,
-    options: &HashMap<String, OwnedValue>,
+    options: &HashMap<String, OwnedVariant>,
 ) -> EResult<pb::MirrorConfigure> {
     let screen_off = opt_bool(options, "screen_off")?;
     let resize = match (opt_u32(options, "width")?, opt_u32(options, "height")?) {
@@ -1901,7 +1907,7 @@ impl Features {
     pub async fn start_mirror(
         self: &Arc<Self>,
         dev: &Arc<DeviceState>,
-        options: &HashMap<String, OwnedValue>,
+        options: &HashMap<String, OwnedVariant>,
     ) -> EResult<(String, OwnedFd)> {
         let helper = self.enhance_helper(dev)?;
         let mut start = mirror_start_from(options)?;
@@ -1943,7 +1949,7 @@ impl Features {
         &self,
         dev: &Arc<DeviceState>,
         id: &str,
-        options: &HashMap<String, OwnedValue>,
+        options: &HashMap<String, OwnedVariant>,
     ) -> EResult<()> {
         let helper = self.enhance_helper(dev)?;
         let mut cfg = mirror_configure_from(id, options)?;
@@ -2360,7 +2366,7 @@ mod tests {
 
     #[test]
     fn mirror_options() {
-        let mut o: HashMap<String, OwnedValue> = HashMap::new();
+        let mut o: HashMap<String, OwnedVariant> = HashMap::new();
         let d = mirror_start_from(&o).unwrap();
         assert!(d.stay_awake && !d.screen_off && !d.show_touches);
         assert_eq!(d.codec, pb::VideoCodec::H264 as i32);
@@ -2379,14 +2385,14 @@ mod tests {
             mirror_start_from(&o),
             Err(EnhanceError::InvalidArgs(_))
         ));
-        let mut bad: HashMap<String, OwnedValue> = HashMap::new();
+        let mut bad: HashMap<String, OwnedVariant> = HashMap::new();
         put(&mut bad, "screen_off", "yes".to_string());
         assert!(matches!(
             mirror_start_from(&bad),
             Err(EnhanceError::InvalidArgs(_))
         ));
         // App windows (M4.2).
-        let mut a: HashMap<String, OwnedValue> = HashMap::new();
+        let mut a: HashMap<String, OwnedVariant> = HashMap::new();
         put(&mut a, "app", "org.example.notes".to_string());
         put(&mut a, "screen_off", true);
         let m = mirror_start_from(&a).unwrap();
@@ -2412,13 +2418,13 @@ mod tests {
                 dpi: 240
             })
         );
-        let mut no_app: HashMap<String, OwnedValue> = HashMap::new();
+        let mut no_app: HashMap<String, OwnedVariant> = HashMap::new();
         put(&mut no_app, "width", 1280u32);
         assert!(matches!(
             mirror_start_from(&no_app),
             Err(EnhanceError::InvalidArgs(_))
         ));
-        let mut r: HashMap<String, OwnedValue> = HashMap::new();
+        let mut r: HashMap<String, OwnedVariant> = HashMap::new();
         put(&mut r, "width", 900u32);
         assert!(matches!(
             mirror_configure_from("m1", &r),
@@ -2433,7 +2439,7 @@ mod tests {
                 dpi: 0
             })
         );
-        let mut c: HashMap<String, OwnedValue> = HashMap::new();
+        let mut c: HashMap<String, OwnedVariant> = HashMap::new();
         let cfg = mirror_configure_from("m1", &c).unwrap();
         assert!(!cfg.has_screen_off && !cfg.request_keyframe);
         put(&mut c, "screen_off", false);

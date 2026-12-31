@@ -18,8 +18,8 @@ use futures::StreamExt;
 use tether_i18n::{gettext, gettext_f};
 use tokio::sync::mpsc;
 use tracing::{debug, info, warn};
-use zbus::zvariant::{OwnedObjectPath, OwnedValue};
 use zbus::Connection;
+use zbus::{OwnedObjectPath, OwnedVariant};
 
 /// BlueZ's bus name.
 pub const BLUEZ: &str = "org.bluez";
@@ -68,26 +68,26 @@ pub struct Snapshot {
     pub devices: Vec<BtDevice>,
 }
 
-type Ifaces = HashMap<String, HashMap<String, OwnedValue>>;
+type Ifaces = HashMap<String, HashMap<String, OwnedVariant>>;
 
-fn get_str(p: &HashMap<String, OwnedValue>, k: &str) -> String {
+fn get_str(p: &HashMap<String, OwnedVariant>, k: &str) -> String {
     p.get(k)
         .and_then(|v| v.downcast_ref::<&str>().ok().map(str::to_string))
         .or_else(|| {
             p.get(k)
-                .and_then(|v| v.downcast_ref::<zbus::zvariant::ObjectPath<'_>>().ok())
+                .and_then(|v| v.downcast_ref::<zbus::ObjectPath<'_>>().ok())
                 .map(|o| o.to_string())
         })
         .unwrap_or_default()
 }
 
-fn get_bool(p: &HashMap<String, OwnedValue>, k: &str) -> bool {
+fn get_bool(p: &HashMap<String, OwnedVariant>, k: &str) -> bool {
     p.get(k)
         .and_then(|v| v.downcast_ref::<bool>().ok())
         .unwrap_or(false)
 }
 
-fn get_strs(p: &HashMap<String, OwnedValue>, k: &str) -> Vec<String> {
+fn get_strs(p: &HashMap<String, OwnedVariant>, k: &str) -> Vec<String> {
     p.get(k)
         .and_then(|v| v.try_clone().ok())
         .and_then(|v| Vec::<String>::try_from(v).ok())
@@ -257,11 +257,7 @@ pub fn power_error_detail(err: &str, rfkill: bool) -> String {
 
 // ----- proxies -----------------------------------------------------------------
 
-#[zbus::proxy(
-    interface = "org.bluez.Adapter1",
-    default_service = "org.bluez",
-    gen_blocking = false
-)]
+#[zbus::proxy(interface = "org.bluez.Adapter1", default_service = "org.bluez")]
 trait Adapter1 {
     #[zbus(property)]
     fn powered(&self) -> zbus::Result<bool>;
@@ -271,11 +267,7 @@ trait Adapter1 {
     fn stop_discovery(&self) -> zbus::Result<()>;
 }
 
-#[zbus::proxy(
-    interface = "org.bluez.Device1",
-    default_service = "org.bluez",
-    gen_blocking = false
-)]
+#[zbus::proxy(interface = "org.bluez.Device1", default_service = "org.bluez")]
 trait Device1 {
     fn pair(&self) -> zbus::Result<()>;
     fn cancel_pairing(&self) -> zbus::Result<()>;
@@ -288,16 +280,11 @@ trait Device1 {
 #[zbus::proxy(
     interface = "org.bluez.AgentManager1",
     default_service = "org.bluez",
-    default_path = "/org/bluez",
-    gen_blocking = false
+    default_path = "/org/bluez"
 )]
 trait AgentManager1 {
-    fn register_agent(
-        &self,
-        agent: &zbus::zvariant::ObjectPath<'_>,
-        capability: &str,
-    ) -> zbus::Result<()>;
-    fn unregister_agent(&self, agent: &zbus::zvariant::ObjectPath<'_>) -> zbus::Result<()>;
+    fn register_agent(&self, agent: &zbus::ObjectPath<'_>, capability: &str) -> zbus::Result<()>;
+    fn unregister_agent(&self, agent: &zbus::ObjectPath<'_>) -> zbus::Result<()>;
 }
 
 // ----- events ------------------------------------------------------------------
@@ -625,7 +612,7 @@ impl BtManager {
         }
         if let Some(conn) = &self.conn {
             if let Ok(am) = AgentManager1Proxy::new(conn).await {
-                if let Ok(p) = zbus::zvariant::ObjectPath::try_from(AGENT_PATH) {
+                if let Ok(p) = zbus::ObjectPath::try_from(AGENT_PATH) {
                     let _ = am.unregister_agent(&p).await;
                 }
             }
@@ -757,8 +744,7 @@ impl BtManager {
             let am = AgentManager1Proxy::new(&conn)
                 .await
                 .map_err(|e| e.to_string())?;
-            let agent_path =
-                zbus::zvariant::ObjectPath::try_from(AGENT_PATH).map_err(|e| e.to_string())?;
+            let agent_path = zbus::ObjectPath::try_from(AGENT_PATH).map_err(|e| e.to_string())?;
             if let Err(e) = am.register_agent(&agent_path, "DisplayYesNo").await {
                 debug!("RegisterAgent: {e}");
             }
@@ -917,7 +903,7 @@ mod tests {
     #[test]
     fn parses_managed_objects() {
         let mut objs: HashMap<String, Ifaces> = HashMap::new();
-        let ov = |v: zbus::zvariant::Value<'_>| OwnedValue::try_from(v).unwrap();
+        let ov = |v: zbus::Variant<'_>| OwnedVariant::try_from(v).unwrap();
         let mut ad = HashMap::new();
         ad.insert("Address".to_string(), ov("00:11:22:33:44:55".into()));
         ad.insert("Alias".to_string(), ov("desk".into()));
@@ -936,7 +922,7 @@ mod tests {
         d.insert("Connected".to_string(), ov(false.into()));
         d.insert(
             "Adapter".to_string(),
-            ov(zbus::zvariant::ObjectPath::try_from("/org/bluez/hci0")
+            ov(zbus::ObjectPath::try_from("/org/bluez/hci0")
                 .unwrap()
                 .into()),
         );

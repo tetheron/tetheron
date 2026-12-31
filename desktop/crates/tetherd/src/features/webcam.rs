@@ -18,7 +18,7 @@ use tether_i18n::{gettext, gettext_f};
 use tether_proto::v1::{self as pb};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
-use zbus::zvariant::OwnedValue;
+use zbus::OwnedVariant;
 
 use super::enhance::{opt_bool, opt_str, EnhanceError};
 use super::{device_props_changed, lock, DeviceState, Features};
@@ -364,7 +364,7 @@ struct Changes {
     zoom: Option<f64>,
 }
 
-fn opt_number(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Option<f64>> {
+fn opt_number(options: &HashMap<String, OwnedVariant>, key: &str) -> EResult<Option<f64>> {
     let Some(v) = options.get(key) else {
         return Ok(None);
     };
@@ -381,7 +381,7 @@ fn opt_number(options: &HashMap<String, OwnedValue>, key: &str) -> EResult<Optio
 /// Check a `ConfigureWebcam` dictionary. `cameras` is the phone's camera
 /// list if known (a Camera2 id must then be in it).
 fn parse_settings(
-    settings: &HashMap<String, OwnedValue>,
+    settings: &HashMap<String, OwnedVariant>,
     cameras: &[pb::CameraInfo],
 ) -> EResult<Changes> {
     let bad = |text: String| Err(EnhanceError::InvalidArgs(text));
@@ -712,7 +712,7 @@ impl Features {
     pub async fn configure_webcam(
         self: &Arc<Self>,
         dev: &Arc<DeviceState>,
-        settings: &HashMap<String, OwnedValue>,
+        settings: &HashMap<String, OwnedVariant>,
     ) -> EResult<()> {
         let cameras = lock(&dev.webcam).cameras.clone();
         let changes = parse_settings(settings, &cameras)?;
@@ -1344,7 +1344,7 @@ mod tests {
     #[test]
     fn settings_parsing() {
         let cameras = phone_cameras();
-        let mut o: HashMap<String, OwnedValue> = HashMap::new();
+        let mut o: HashMap<String, OwnedVariant> = HashMap::new();
         assert_eq!(parse_settings(&o, &cameras).unwrap(), Changes::default());
         put(&mut o, "camera", "front".to_string());
         put(&mut o, "rotation", 270u32);
@@ -1362,13 +1362,13 @@ mod tests {
             }
         );
         // Numbers of other types are accepted.
-        let mut n: HashMap<String, OwnedValue> = HashMap::new();
+        let mut n: HashMap<String, OwnedVariant> = HashMap::new();
         put(&mut n, "rotation", 90i32);
         put(&mut n, "zoom", 3u32);
         let c = parse_settings(&n, &cameras).unwrap();
         assert_eq!((c.rotation, c.zoom), (Some(90), Some(3.0)));
         // A Camera2 id must exist once the list is known.
-        let mut id: HashMap<String, OwnedValue> = HashMap::new();
+        let mut id: HashMap<String, OwnedVariant> = HashMap::new();
         put(&mut id, "camera", " 1 ".to_string());
         assert_eq!(
             parse_settings(&id, &cameras).unwrap().camera.as_deref(),
@@ -1384,21 +1384,21 @@ mod tests {
             Some("7")
         );
         // A phone without a front camera.
-        let mut front: HashMap<String, OwnedValue> = HashMap::new();
+        let mut front: HashMap<String, OwnedVariant> = HashMap::new();
         put(&mut front, "camera", "front".to_string());
         assert!(parse_settings(&front, &cameras[..1]).is_err());
         // Bad values.
         for (key, value) in [
-            ("rotation", OwnedValue::from(45u32)),
-            ("rotation", OwnedValue::from(360u32)),
-            ("zoom", OwnedValue::from(0.5f64)),
-            ("zoom", OwnedValue::from(f64::NAN)),
-            ("flip", OwnedValue::from(1u32)),
-            ("torch", OwnedValue::from(0u32)),
-            ("camera", OwnedValue::from(2u32)),
-            ("bitrate", OwnedValue::from(2u32)),
+            ("rotation", OwnedVariant::from(45u32)),
+            ("rotation", OwnedVariant::from(360u32)),
+            ("zoom", OwnedVariant::from(0.5f64)),
+            ("zoom", OwnedVariant::from(f64::NAN)),
+            ("flip", OwnedVariant::from(1u32)),
+            ("torch", OwnedVariant::from(0u32)),
+            ("camera", OwnedVariant::from(2u32)),
+            ("bitrate", OwnedVariant::from(2u32)),
         ] {
-            let mut bad: HashMap<String, OwnedValue> = HashMap::new();
+            let mut bad: HashMap<String, OwnedVariant> = HashMap::new();
             bad.insert(key.to_string(), value);
             assert!(
                 matches!(
@@ -1408,7 +1408,7 @@ mod tests {
                 "{key}"
             );
         }
-        let mut empty: HashMap<String, OwnedValue> = HashMap::new();
+        let mut empty: HashMap<String, OwnedVariant> = HashMap::new();
         put(&mut empty, "camera", "  ".to_string());
         assert!(parse_settings(&empty, &cameras).is_err());
     }

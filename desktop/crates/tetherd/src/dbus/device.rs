@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use tether_core::{Core, Device, Notification};
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{OwnedValue, Value};
+use zbus::{OwnedVariant, Variant};
 
 use super::dicts::{contact_dict, Dict};
 use super::{KnownPackages, TetherError};
@@ -88,8 +88,8 @@ fn failed(e: impl std::fmt::Display) -> zbus::fdo::Error {
     zbus::fdo::Error::Failed(e.to_string())
 }
 
-fn put<'a>(map: &mut HashMap<String, OwnedValue>, key: &str, value: impl Into<Value<'a>>) {
-    if let Ok(v) = OwnedValue::try_from(value.into()) {
+fn put<'a>(map: &mut HashMap<String, OwnedVariant>, key: &str, value: impl Into<Variant<'a>>) {
+    if let Ok(v) = OwnedVariant::try_from(value.into()) {
         map.insert(key.to_string(), v);
     }
 }
@@ -101,7 +101,7 @@ fn path_string(p: &Option<std::path::PathBuf>) -> String {
 }
 
 /// Convert a notification to the `a{sv}` dict described in docs/reference/dbus-api.md.
-pub fn notification_dict(n: &Notification) -> HashMap<String, OwnedValue> {
+pub fn notification_dict(n: &Notification) -> HashMap<String, OwnedVariant> {
     let p = &n.posted;
     let mut m = HashMap::new();
     put(&mut m, "key", p.key.clone());
@@ -286,7 +286,7 @@ impl DeviceIface {
     // ----- notifications ---------------------------------------------------
 
     /// Currently visible notifications (blocked packages omitted).
-    fn get_notifications(&self) -> Vec<HashMap<String, OwnedValue>> {
+    fn get_notifications(&self) -> Vec<HashMap<String, OwnedVariant>> {
         let cfg = self.config.get();
         let mut list: Vec<Notification> = self
             .core
@@ -910,8 +910,8 @@ impl DeviceIface {
     /// Start mirroring: the mirror id and the mirror connection as a Unix fd.
     async fn start_mirror(
         &self,
-        options: HashMap<String, OwnedValue>,
-    ) -> Result<(String, zbus::zvariant::OwnedFd), TetherError> {
+        options: HashMap<String, OwnedVariant>,
+    ) -> Result<(String, zbus::OwnedFd), TetherError> {
         let st = self.enhance_state()?;
         let (id, fd) = self.features.start_mirror(&st, &options).await?;
         Ok((id, fd.into()))
@@ -921,7 +921,7 @@ impl DeviceIface {
     async fn configure_mirror(
         &self,
         id: String,
-        options: HashMap<String, OwnedValue>,
+        options: HashMap<String, OwnedVariant>,
     ) -> Result<(), TetherError> {
         let st = self.enhance_state()?;
         Ok(self.features.configure_mirror(&st, &id, &options).await?)
@@ -1048,7 +1048,7 @@ impl DeviceIface {
     /// Change any of the `WebcamSettings` keys.
     async fn configure_webcam(
         &self,
-        settings: HashMap<String, OwnedValue>,
+        settings: HashMap<String, OwnedVariant>,
     ) -> Result<(), TetherError> {
         let st = self.enhance_state()?;
         Ok(self.features.configure_webcam(&st, &settings).await?)
@@ -1070,7 +1070,7 @@ impl DeviceIface {
     #[zbus(signal)]
     async fn notification_posted(
         emitter: &SignalEmitter<'_>,
-        notification: HashMap<String, OwnedValue>,
+        notification: HashMap<String, OwnedVariant>,
     ) -> zbus::Result<()>;
 
     #[zbus(signal)]

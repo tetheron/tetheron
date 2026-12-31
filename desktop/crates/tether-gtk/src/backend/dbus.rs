@@ -27,8 +27,8 @@ use tracing::{debug, info, warn};
 use zbus::fdo;
 use zbus::names::{BusName, InterfaceName, WellKnownName};
 use zbus::proxy::CacheProperties;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 use zbus::{Connection, MatchRule, MessageStream};
+use zbus::{ObjectPath, OwnedObjectPath, OwnedVariant, Variant};
 
 use super::{
     AdbPairingStage, AdbState, AdbTransport, AppInfo, Attachment, AudioTarget, Backend,
@@ -206,7 +206,7 @@ pub trait Device1 {
     fn unpair(&self) -> zbus::Result<()>;
     fn connect(&self) -> zbus::Result<()>;
     fn disconnect(&self) -> zbus::Result<()>;
-    fn get_notifications(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    fn get_notifications(&self) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
     fn activate_notification(&self, key: &str, index: i32, reply_text: &str) -> zbus::Result<()>;
     fn dismiss_notification(&self, key: &str) -> zbus::Result<()>;
     fn get_app_notification_settings(&self) -> zbus::Result<HashMap<String, bool>>;
@@ -217,14 +217,14 @@ pub trait Device1 {
         &self,
         limit: u32,
         offset: u32,
-    ) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    ) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
     fn get_messages(
         &self,
         thread_id: &str,
         before_ms: u64,
         limit: u32,
-    ) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
-    fn get_message(&self, message_id: &str) -> zbus::Result<HashMap<String, OwnedValue>>;
+    ) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
+    fn get_message(&self, message_id: &str) -> zbus::Result<HashMap<String, OwnedVariant>>;
     fn send_message(
         &self,
         addresses: &[String],
@@ -239,15 +239,15 @@ pub trait Device1 {
         &self,
         query: &str,
         limit: u32,
-    ) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    ) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
 
     // Contacts.
-    fn get_contacts(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
-    fn lookup_contact(&self, address: &str) -> zbus::Result<HashMap<String, OwnedValue>>;
+    fn get_contacts(&self) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
+    fn lookup_contact(&self, address: &str) -> zbus::Result<HashMap<String, OwnedVariant>>;
     fn refresh_contacts(&self) -> zbus::Result<()>;
 
     // Media and volume.
-    fn get_media_sessions(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    fn get_media_sessions(&self) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
     fn media_command(&self, session_id: &str, action: &str, position_ms: u64) -> zbus::Result<()>;
     fn get_volumes(&self) -> zbus::Result<Vec<(String, u32, u32, bool)>>;
     fn set_volume(&self, stream: &str, level: u32) -> zbus::Result<()>;
@@ -260,7 +260,7 @@ pub trait Device1 {
     // Files.
     fn send_files(&self, paths: &[String]) -> zbus::Result<String>;
     fn cancel_transfer(&self, transfer_id: &str) -> zbus::Result<()>;
-    fn get_transfers(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    fn get_transfers(&self) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
 
     // Photos.
     fn get_media_items(
@@ -269,13 +269,13 @@ pub trait Device1 {
         limit: u32,
         before_ms: u64,
         album: &str,
-    ) -> zbus::Result<(Vec<HashMap<String, OwnedValue>>, bool)>;
+    ) -> zbus::Result<(Vec<HashMap<String, OwnedVariant>>, bool)>;
     fn request_thumbnail(&self, id: &str, max_px: u32) -> zbus::Result<String>;
     fn fetch_media(&self, id: &str) -> zbus::Result<String>;
     fn delete_media(&self, ids: &[String]) -> zbus::Result<String>;
     fn save_media(&self, ids: &[String], directory: &str) -> zbus::Result<String>;
     fn cancel_media_save(&self, job: &str) -> zbus::Result<()>;
-    fn get_media_save(&self, job: &str) -> zbus::Result<HashMap<String, OwnedValue>>;
+    fn get_media_save(&self, job: &str) -> zbus::Result<HashMap<String, OwnedVariant>>;
     fn get_albums(&self) -> zbus::Result<Vec<String>>;
 
     // Calls (M3). Properties are read via GetAll; only methods here.
@@ -290,7 +290,7 @@ pub trait Device1 {
         &self,
         before_ms: u64,
         limit: u32,
-    ) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    ) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
     fn mark_calls_seen(&self) -> zbus::Result<()>;
     fn pair_bluetooth(&self) -> zbus::Result<()>;
     fn connect_bluetooth(&self) -> zbus::Result<()>;
@@ -302,16 +302,16 @@ pub trait Device1 {
     fn enable_wireless_debugging(&self) -> zbus::Result<()>;
     fn start_mirror(
         &self,
-        options: HashMap<&str, Value<'_>>,
-    ) -> zbus::Result<(String, zbus::zvariant::OwnedFd)>;
-    fn configure_mirror(&self, id: &str, options: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+        options: HashMap<&str, Variant<'_>>,
+    ) -> zbus::Result<(String, zbus::OwnedFd)>;
+    fn configure_mirror(&self, id: &str, options: HashMap<&str, Variant<'_>>) -> zbus::Result<()>;
     fn stop_mirror(&self, id: &str) -> zbus::Result<()>;
     fn get_grants(&self) -> zbus::Result<Vec<(String, bool, String)>>;
     fn apply_grants(&self, items: &[String]) -> zbus::Result<Vec<(String, bool, String)>>;
     fn set_screen_power(&self, on: bool) -> zbus::Result<()>;
 
     // Apps and phone audio (M4.2).
-    fn get_apps(&self) -> zbus::Result<Vec<HashMap<String, OwnedValue>>>;
+    fn get_apps(&self) -> zbus::Result<Vec<HashMap<String, OwnedVariant>>>;
     fn start_app(&self, package: &str) -> zbus::Result<()>;
     #[zbus(property)]
     fn set_phone_audio(&self, on: bool) -> zbus::Result<()>;
@@ -319,79 +319,79 @@ pub trait Device1 {
     // Phone as webcam (M4.3).
     #[zbus(property)]
     fn set_webcam(&self, on: bool) -> zbus::Result<()>;
-    fn configure_webcam(&self, settings: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+    fn configure_webcam(&self, settings: HashMap<&str, Variant<'_>>) -> zbus::Result<()>;
 }
 
 // ---------------------------------------------------------------------------
-// Value helpers: lenient conversion from `Value` into plain Rust types.
+// Variant helpers: lenient conversion from `Variant` into plain Rust types.
 // ---------------------------------------------------------------------------
 
-fn unwrap_variant<'a>(v: &'a Value<'a>) -> &'a Value<'a> {
+fn unwrap_variant<'a>(v: &'a Variant<'a>) -> &'a Variant<'a> {
     let mut cur = v;
-    while let Value::Value(inner) = cur {
+    while let Variant::Variant(inner) = cur {
         cur = inner;
     }
     cur
 }
 
-fn value_str(v: &Value<'_>) -> Option<String> {
+fn value_str(v: &Variant<'_>) -> Option<String> {
     match unwrap_variant(v) {
-        Value::Str(s) => Some(s.as_str().to_owned()),
-        Value::ObjectPath(p) => Some(p.as_str().to_owned()),
-        Value::Signature(s) => Some(s.to_string()),
+        Variant::Str(s) => Some(s.as_str().to_owned()),
+        Variant::ObjectPath(p) => Some(p.as_str().to_owned()),
+        Variant::Signature(s) => Some(s.to_string()),
         _ => None,
     }
 }
 
-fn value_bool(v: &Value<'_>) -> Option<bool> {
+fn value_bool(v: &Variant<'_>) -> Option<bool> {
     match unwrap_variant(v) {
-        Value::Bool(b) => Some(*b),
+        Variant::Bool(b) => Some(*b),
         _ => None,
     }
 }
 
-fn value_i64(v: &Value<'_>) -> Option<i64> {
+fn value_i64(v: &Variant<'_>) -> Option<i64> {
     match unwrap_variant(v) {
-        Value::U8(n) => Some(i64::from(*n)),
-        Value::I16(n) => Some(i64::from(*n)),
-        Value::U16(n) => Some(i64::from(*n)),
-        Value::I32(n) => Some(i64::from(*n)),
-        Value::U32(n) => Some(i64::from(*n)),
-        Value::I64(n) => Some(*n),
-        Value::U64(n) => i64::try_from(*n).ok(),
-        Value::F64(f) => Some(*f as i64),
+        Variant::U8(n) => Some(i64::from(*n)),
+        Variant::I16(n) => Some(i64::from(*n)),
+        Variant::U16(n) => Some(i64::from(*n)),
+        Variant::I32(n) => Some(i64::from(*n)),
+        Variant::U32(n) => Some(i64::from(*n)),
+        Variant::I64(n) => Some(*n),
+        Variant::U64(n) => i64::try_from(*n).ok(),
+        Variant::F64(f) => Some(*f as i64),
         _ => None,
     }
 }
 
-fn value_u64(v: &Value<'_>) -> Option<u64> {
+fn value_u64(v: &Variant<'_>) -> Option<u64> {
     match unwrap_variant(v) {
-        Value::U64(n) => Some(*n),
+        Variant::U64(n) => Some(*n),
         other => value_i64(other).and_then(|n| u64::try_from(n).ok()),
     }
 }
 
-fn value_f64(v: &Value<'_>) -> Option<f64> {
+fn value_f64(v: &Variant<'_>) -> Option<f64> {
     match unwrap_variant(v) {
-        Value::F64(f) => Some(*f),
+        Variant::F64(f) => Some(*f),
         other => value_i64(other).map(|n| n as f64),
     }
 }
 
-fn value_str_vec(v: &Value<'_>) -> Option<Vec<String>> {
+fn value_str_vec(v: &Variant<'_>) -> Option<Vec<String>> {
     match unwrap_variant(v) {
-        Value::Array(arr) => Some(arr.iter().filter_map(value_str).collect()),
+        Variant::Array(arr) => Some(arr.iter().filter_map(value_str).collect()),
         _ => None,
     }
 }
 
 /// Iterate the structures of an array value as slices of fields.
-fn value_structs<'a>(v: &'a Value<'a>) -> Vec<&'a [Value<'a>]> {
+fn value_structs<'a>(v: &'a Variant<'a>) -> Vec<&'a [Variant<'a>]> {
     match unwrap_variant(v) {
-        Value::Array(arr) => arr
+        Variant::Array(arr) => arr
             .iter()
             .filter_map(|item| match unwrap_variant(item) {
-                Value::Structure(s) => Some(s.fields()),
+                Variant::Structure(s) => Some(s.fields()),
                 _ => None,
             })
             .collect(),
@@ -400,15 +400,15 @@ fn value_structs<'a>(v: &'a Value<'a>) -> Vec<&'a [Value<'a>]> {
 }
 
 /// The dicts of an `aa{sv}` value.
-fn value_dicts(v: &Value<'_>) -> Vec<HashMap<String, OwnedValue>> {
+fn value_dicts(v: &Variant<'_>) -> Vec<HashMap<String, OwnedVariant>> {
     match unwrap_variant(v) {
-        Value::Array(arr) => arr
+        Variant::Array(arr) => arr
             .iter()
             .filter_map(|item| match unwrap_variant(item) {
-                Value::Dict(d) => Some(
+                Variant::Dict(d) => Some(
                     d.iter()
-                        .filter_map(|(k, v)| Some((value_str(k)?, OwnedValue::try_from(v).ok()?)))
-                        .collect::<HashMap<String, OwnedValue>>(),
+                        .filter_map(|(k, v)| Some((value_str(k)?, OwnedVariant::try_from(v).ok()?)))
+                        .collect::<HashMap<String, OwnedVariant>>(),
                 ),
                 _ => None,
             })
@@ -418,20 +418,20 @@ fn value_dicts(v: &Value<'_>) -> Vec<HashMap<String, OwnedValue>> {
 }
 
 /// An `a{sv}` value as a dict (empty for anything else).
-fn value_dict(v: &Value<'_>) -> HashMap<String, OwnedValue> {
+fn value_dict(v: &Variant<'_>) -> HashMap<String, OwnedVariant> {
     match unwrap_variant(v) {
-        Value::Dict(d) => d
+        Variant::Dict(d) => d
             .iter()
-            .filter_map(|(k, v)| Some((value_str(k)?, OwnedValue::try_from(v).ok()?)))
+            .filter_map(|(k, v)| Some((value_str(k)?, OwnedVariant::try_from(v).ok()?)))
             .collect(),
         _ => HashMap::new(),
     }
 }
 
 /// `au` (or any integer array) → `Vec<u32>`.
-fn value_u32_vec(v: &Value<'_>) -> Vec<u32> {
+fn value_u32_vec(v: &Variant<'_>) -> Vec<u32> {
     match unwrap_variant(v) {
-        Value::Array(arr) => arr
+        Variant::Array(arr) => arr
             .iter()
             .filter_map(|n| value_u64(n).and_then(|n| u32::try_from(n).ok()))
             .collect(),
@@ -440,7 +440,7 @@ fn value_u32_vec(v: &Value<'_>) -> Vec<u32> {
 }
 
 /// `a(ss)` → `Vec<(String, String)>`.
-fn value_str_pairs(v: &Value<'_>) -> Vec<(String, String)> {
+fn value_str_pairs(v: &Variant<'_>) -> Vec<(String, String)> {
     value_structs(v)
         .into_iter()
         .filter_map(|f| Some((value_str(f.first()?)?, value_str(f.get(1)?)?)))
@@ -455,11 +455,11 @@ trait DictExt {
     fn u32(&self, key: &str) -> u32;
     fn f64(&self, key: &str) -> f64;
     fn strs(&self, key: &str) -> Vec<String>;
-    fn raw(&self, key: &str) -> Option<&Value<'_>>;
+    fn raw(&self, key: &str) -> Option<&Variant<'_>>;
 }
 
-impl<V: std::ops::Deref<Target = Value<'static>>> DictExt for HashMap<String, V> {
-    fn raw(&self, key: &str) -> Option<&Value<'_>> {
+impl<V: std::ops::Deref<Target = Variant<'static>>> DictExt for HashMap<String, V> {
+    fn raw(&self, key: &str) -> Option<&Variant<'_>> {
         self.get(key).map(|v| &**v)
     }
     fn str(&self, key: &str) -> String {
@@ -492,7 +492,7 @@ impl<V: std::ops::Deref<Target = Value<'static>>> DictExt for HashMap<String, V>
 }
 
 /// Convert the `a{sv}` notification dict into a [`Notification`].
-pub fn notification_from_dict(dict: &HashMap<String, OwnedValue>) -> Notification {
+pub fn notification_from_dict(dict: &HashMap<String, OwnedVariant>) -> Notification {
     let actions = dict
         .raw("actions")
         .map(|v| {
@@ -550,7 +550,7 @@ pub fn notification_from_dict(dict: &HashMap<String, OwnedValue>) -> Notificatio
 }
 
 /// Conversation dict → [`Conversation`].
-pub fn conversation_from_dict(dict: &HashMap<String, OwnedValue>) -> Conversation {
+pub fn conversation_from_dict(dict: &HashMap<String, OwnedVariant>) -> Conversation {
     Conversation {
         thread_id: dict.str("thread_id"),
         addresses: dict.strs("addresses"),
@@ -570,7 +570,7 @@ pub fn conversation_from_dict(dict: &HashMap<String, OwnedValue>) -> Conversatio
     }
 }
 
-fn attachment_from_dict(dict: &HashMap<String, OwnedValue>) -> Attachment {
+fn attachment_from_dict(dict: &HashMap<String, OwnedVariant>) -> Attachment {
     Attachment {
         part_id: dict.str("part_id"),
         mime: dict.str("mime"),
@@ -583,7 +583,7 @@ fn attachment_from_dict(dict: &HashMap<String, OwnedValue>) -> Attachment {
 }
 
 /// Message dict → [`Message`].
-pub fn message_from_dict(dict: &HashMap<String, OwnedValue>) -> Message {
+pub fn message_from_dict(dict: &HashMap<String, OwnedVariant>) -> Message {
     let attachments = dict
         .raw("attachments")
         .map(|v| value_dicts(v).iter().map(attachment_from_dict).collect())
@@ -606,7 +606,7 @@ pub fn message_from_dict(dict: &HashMap<String, OwnedValue>) -> Message {
 }
 
 /// Contact dict → [`Contact`].
-pub fn contact_from_dict(dict: &HashMap<String, OwnedValue>) -> Contact {
+pub fn contact_from_dict(dict: &HashMap<String, OwnedVariant>) -> Contact {
     Contact {
         uid: dict.str("uid"),
         display_name: dict.str("display_name"),
@@ -618,7 +618,7 @@ pub fn contact_from_dict(dict: &HashMap<String, OwnedValue>) -> Contact {
 }
 
 /// Media session dict → [`MediaSession`].
-pub fn media_session_from_dict(dict: &HashMap<String, OwnedValue>) -> MediaSession {
+pub fn media_session_from_dict(dict: &HashMap<String, OwnedVariant>) -> MediaSession {
     MediaSession {
         id: dict.str("id"),
         package: dict.str("package"),
@@ -651,7 +651,7 @@ fn volumes_from_tuples(list: Vec<(String, u32, u32, bool)>) -> Vec<Volume> {
         .collect()
 }
 
-fn transfer_file_from_dict(dict: &HashMap<String, OwnedValue>) -> TransferFile {
+fn transfer_file_from_dict(dict: &HashMap<String, OwnedVariant>) -> TransferFile {
     TransferFile {
         name: dict.str("name"),
         size: dict.u64("size"),
@@ -663,7 +663,7 @@ fn transfer_file_from_dict(dict: &HashMap<String, OwnedValue>) -> TransferFile {
 }
 
 /// Transfer dict → [`Transfer`].
-pub fn transfer_from_dict(dict: &HashMap<String, OwnedValue>) -> Transfer {
+pub fn transfer_from_dict(dict: &HashMap<String, OwnedVariant>) -> Transfer {
     Transfer {
         transfer_id: dict.str("transfer_id"),
         direction: TransferDirection::parse(&dict.str("direction")),
@@ -711,7 +711,7 @@ pub fn save_media_progress(signal: &(String, u32, u32, u32, u64, u64)) -> super:
 /// failed) the counts of the signal are kept and the lists hold blanks.
 pub fn save_media_result(
     signal: &(String, String, u32, u32),
-    detail: Option<&HashMap<String, OwnedValue>>,
+    detail: Option<&HashMap<String, OwnedVariant>>,
 ) -> super::SaveMediaResult {
     use super::save_media::{FailedMedia, SavedMedia};
     let (job, state, saved, failed) = signal;
@@ -758,7 +758,7 @@ pub fn save_media_result(
 }
 
 /// Media item dict → [`MediaItem`].
-pub fn media_item_from_dict(dict: &HashMap<String, OwnedValue>) -> MediaItem {
+pub fn media_item_from_dict(dict: &HashMap<String, OwnedVariant>) -> MediaItem {
     MediaItem {
         id: dict.str("id"),
         name: dict.str("name"),
@@ -776,7 +776,7 @@ pub fn media_item_from_dict(dict: &HashMap<String, OwnedValue>) -> MediaItem {
 }
 
 /// Call dict → [`Call`].
-pub fn call_from_dict(dict: &HashMap<String, OwnedValue>) -> Call {
+pub fn call_from_dict(dict: &HashMap<String, OwnedVariant>) -> Call {
     Call {
         id: dict.str("id"),
         number: dict.str("number"),
@@ -794,7 +794,7 @@ pub fn call_from_dict(dict: &HashMap<String, OwnedValue>) -> Call {
 }
 
 /// `aa{sv}` call list → calls (entries without an id are dropped).
-fn calls_from_value(v: &Value<'_>) -> Vec<Call> {
+fn calls_from_value(v: &Variant<'_>) -> Vec<Call> {
     value_dicts(v)
         .iter()
         .map(call_from_dict)
@@ -803,7 +803,7 @@ fn calls_from_value(v: &Value<'_>) -> Vec<Call> {
 }
 
 /// Call-log dict → [`CallLogEntry`].
-pub fn call_log_entry_from_dict(dict: &HashMap<String, OwnedValue>) -> CallLogEntry {
+pub fn call_log_entry_from_dict(dict: &HashMap<String, OwnedVariant>) -> CallLogEntry {
     CallLogEntry {
         id: dict.str("id"),
         number: dict.str("number"),
@@ -818,7 +818,7 @@ pub fn call_log_entry_from_dict(dict: &HashMap<String, OwnedValue>) -> CallLogEn
 }
 
 /// One entry of the `Mirrors` property.
-pub fn mirror_info_from_dict(dict: &HashMap<String, OwnedValue>) -> MirrorInfo {
+pub fn mirror_info_from_dict(dict: &HashMap<String, OwnedVariant>) -> MirrorInfo {
     MirrorInfo {
         id: dict.str("id"),
         kind: dict.str("kind"),
@@ -832,7 +832,7 @@ pub fn mirror_info_from_dict(dict: &HashMap<String, OwnedValue>) -> MirrorInfo {
     }
 }
 
-fn mirrors_from_value(v: &Value<'_>) -> Vec<MirrorInfo> {
+fn mirrors_from_value(v: &Variant<'_>) -> Vec<MirrorInfo> {
     value_dicts(v)
         .iter()
         .map(mirror_info_from_dict)
@@ -852,66 +852,66 @@ fn grants_from_tuples(list: Vec<(String, bool, String)>) -> Vec<GrantItem> {
 
 /// `StartMirror` options dict: only what the caller set, so the daemon's
 /// defaults apply to the rest.
-pub fn mirror_options_dict(o: &MirrorOptions) -> HashMap<&'static str, Value<'static>> {
-    let mut d: HashMap<&'static str, Value<'static>> = HashMap::new();
-    d.insert("screen_off", Value::Bool(o.screen_off));
+pub fn mirror_options_dict(o: &MirrorOptions) -> HashMap<&'static str, Variant<'static>> {
+    let mut d: HashMap<&'static str, Variant<'static>> = HashMap::new();
+    d.insert("screen_off", Variant::Bool(o.screen_off));
     if let Some(v) = o.stay_awake {
-        d.insert("stay_awake", Value::Bool(v));
+        d.insert("stay_awake", Variant::Bool(v));
     }
     if let Some(v) = o.show_touches {
-        d.insert("show_touches", Value::Bool(v));
+        d.insert("show_touches", Variant::Bool(v));
     }
     if let Some(v) = o.max_size {
-        d.insert("max_size", Value::U32(v));
+        d.insert("max_size", Variant::U32(v));
     }
     if let Some(v) = o.max_fps {
-        d.insert("max_fps", Value::U32(v));
+        d.insert("max_fps", Variant::U32(v));
     }
     if let Some(v) = o.bitrate {
-        d.insert("bitrate", Value::U32(v));
+        d.insert("bitrate", Variant::U32(v));
     }
     if let Some(v) = &o.codec {
-        d.insert("codec", Value::Str(v.clone().into()));
+        d.insert("codec", Variant::Str(v.clone().into()));
     }
     if let Some(v) = &o.app {
-        d.insert("app", Value::Str(v.clone().into()));
+        d.insert("app", Variant::Str(v.clone().into()));
     }
     if let Some(v) = o.width {
-        d.insert("width", Value::U32(v));
+        d.insert("width", Variant::U32(v));
     }
     if let Some(v) = o.height {
-        d.insert("height", Value::U32(v));
+        d.insert("height", Variant::U32(v));
     }
     if let Some(v) = o.dpi {
-        d.insert("dpi", Value::U32(v));
+        d.insert("dpi", Variant::U32(v));
     }
     d
 }
 
 /// `ConfigureMirror` options dict.
-pub fn mirror_config_dict(c: MirrorConfig) -> HashMap<&'static str, Value<'static>> {
-    let mut d: HashMap<&'static str, Value<'static>> = HashMap::new();
+pub fn mirror_config_dict(c: MirrorConfig) -> HashMap<&'static str, Variant<'static>> {
+    let mut d: HashMap<&'static str, Variant<'static>> = HashMap::new();
     if let Some(v) = c.screen_off {
-        d.insert("screen_off", Value::Bool(v));
+        d.insert("screen_off", Variant::Bool(v));
     }
     if let Some(v) = c.bitrate {
-        d.insert("bitrate", Value::U32(v));
+        d.insert("bitrate", Variant::U32(v));
     }
     if let Some(v) = c.max_size {
-        d.insert("max_size", Value::U32(v));
+        d.insert("max_size", Variant::U32(v));
     }
     if c.request_keyframe {
-        d.insert("request_keyframe", Value::Bool(true));
+        d.insert("request_keyframe", Variant::Bool(true));
     }
     if let (Some(w), Some(h)) = (c.width, c.height) {
-        d.insert("width", Value::U32(w));
-        d.insert("height", Value::U32(h));
+        d.insert("width", Variant::U32(w));
+        d.insert("height", Variant::U32(h));
     }
     d
 }
 
 /// One entry of `GetApps()`.
-pub fn app_from_dict(dict: &HashMap<String, OwnedValue>) -> AppInfo {
+pub fn app_from_dict(dict: &HashMap<String, OwnedVariant>) -> AppInfo {
     AppInfo {
         package: dict.str("package"),
         label: dict.str("label"),
@@ -921,8 +921,8 @@ pub fn app_from_dict(dict: &HashMap<String, OwnedValue>) -> AppInfo {
 }
 
 /// One entry of the `Cameras` property.
-pub fn camera_from_dict(dict: &HashMap<String, OwnedValue>) -> CameraInfo {
-    let side = |v: Option<&Value<'_>>| {
+pub fn camera_from_dict(dict: &HashMap<String, OwnedVariant>) -> CameraInfo {
+    let side = |v: Option<&Variant<'_>>| {
         v.and_then(value_u64)
             .and_then(|n| u32::try_from(n).ok())
             .unwrap_or(0)
@@ -953,7 +953,7 @@ pub fn camera_from_dict(dict: &HashMap<String, OwnedValue>) -> CameraInfo {
 }
 
 /// `Cameras` property (`aa{sv}`); entries without an id are dropped.
-fn cameras_from_value(v: &Value<'_>) -> Vec<CameraInfo> {
+fn cameras_from_value(v: &Variant<'_>) -> Vec<CameraInfo> {
     value_dicts(v)
         .iter()
         .map(camera_from_dict)
@@ -962,7 +962,7 @@ fn cameras_from_value(v: &Value<'_>) -> Vec<CameraInfo> {
 }
 
 /// `WebcamInfo` property.
-pub fn webcam_info_from_dict(dict: &HashMap<String, OwnedValue>) -> WebcamInfo {
+pub fn webcam_info_from_dict(dict: &HashMap<String, OwnedVariant>) -> WebcamInfo {
     WebcamInfo {
         camera: dict.str("camera"),
         facing: dict.str("facing"),
@@ -977,7 +977,7 @@ pub fn webcam_info_from_dict(dict: &HashMap<String, OwnedValue>) -> WebcamInfo {
 }
 
 /// `WebcamSettings` property; missing keys take the documented defaults.
-pub fn webcam_settings_from_dict(dict: &HashMap<String, OwnedValue>) -> WebcamSettings {
+pub fn webcam_settings_from_dict(dict: &HashMap<String, OwnedVariant>) -> WebcamSettings {
     let defaults = WebcamSettings::default();
     let camera = dict.str("camera");
     WebcamSettings {
@@ -998,27 +998,27 @@ pub fn webcam_settings_from_dict(dict: &HashMap<String, OwnedValue>) -> WebcamSe
 }
 
 /// `ConfigureWebcam` settings dict: only what the caller set.
-pub fn webcam_config_dict(c: &WebcamConfig) -> HashMap<&'static str, Value<'static>> {
-    let mut d: HashMap<&'static str, Value<'static>> = HashMap::new();
+pub fn webcam_config_dict(c: &WebcamConfig) -> HashMap<&'static str, Variant<'static>> {
+    let mut d: HashMap<&'static str, Variant<'static>> = HashMap::new();
     if let Some(v) = &c.camera {
-        d.insert("camera", Value::Str(v.clone().into()));
+        d.insert("camera", Variant::Str(v.clone().into()));
     }
     if let Some(v) = c.rotation {
-        d.insert("rotation", Value::U32(v));
+        d.insert("rotation", Variant::U32(v));
     }
     if let Some(v) = c.flip {
-        d.insert("flip", Value::Bool(v));
+        d.insert("flip", Variant::Bool(v));
     }
     if let Some(v) = c.torch {
-        d.insert("torch", Value::Bool(v));
+        d.insert("torch", Variant::Bool(v));
     }
     if let Some(v) = c.zoom {
-        d.insert("zoom", Value::F64(v));
+        d.insert("zoom", Variant::F64(v));
     }
     d
 }
 
-fn sims_from_value(v: &Value<'_>) -> Vec<SimInfo> {
+fn sims_from_value(v: &Variant<'_>) -> Vec<SimInfo> {
     value_structs(v)
         .into_iter()
         .filter_map(|f| {
@@ -1044,7 +1044,7 @@ fn sims_from_value(v: &Value<'_>) -> Vec<SimInfo> {
 }
 
 /// Apply a (possibly partial) `org.tether.Device1` property dict onto a snapshot.
-fn apply_device_props(snap: &mut DeviceSnapshot, props: &HashMap<String, OwnedValue>) {
+fn apply_device_props(snap: &mut DeviceSnapshot, props: &HashMap<String, OwnedVariant>) {
     for (k, v) in props {
         match k.as_str() {
             "Id" => snap.id = value_str(v).unwrap_or_default(),
@@ -1129,7 +1129,7 @@ const PROP_GROUP_NOTIFICATIONS_BY_APP: &str = "GroupNotificationsByApp";
 /// manager" (`file_manager_entries` in the daemon's `config.toml`).
 const PROP_FILE_MANAGER_ENTRIES: &str = "FileManagerEntries";
 
-fn daemon_info_from_props(props: &HashMap<String, OwnedValue>) -> DaemonInfo {
+fn daemon_info_from_props(props: &HashMap<String, OwnedVariant>) -> DaemonInfo {
     DaemonInfo {
         self_id: props.str("SelfId"),
         self_name: props.str("SelfName"),
@@ -1343,7 +1343,7 @@ impl DbusBackend {
         &self,
         path: &ObjectPath<'_>,
         iface: &str,
-    ) -> Result<HashMap<String, OwnedValue>> {
+    ) -> Result<HashMap<String, OwnedVariant>> {
         get_all(&self.conn, path, iface).await
     }
 
@@ -1362,7 +1362,7 @@ async fn get_all(
     conn: &Connection,
     path: &ObjectPath<'_>,
     iface: &str,
-) -> Result<HashMap<String, OwnedValue>> {
+) -> Result<HashMap<String, OwnedVariant>> {
     let props = fdo::PropertiesProxy::builder(conn)
         .destination(BUS_NAME)
         .map_err(map_err)?
@@ -2284,7 +2284,7 @@ impl Watcher {
     }
 }
 
-type Dict = HashMap<String, OwnedValue>;
+type Dict = HashMap<String, OwnedVariant>;
 
 /// Follow one device object until aborted: every signal emitted on its path
 /// is dispatched by interface + member name.
@@ -2606,23 +2606,23 @@ async fn watch_device(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zbus::zvariant::{Array, Dict as ZDict, Str, Structure, StructureBuilder};
+    use zbus::{Array, Dict as ZDict, Str, Structure, StructureBuilder};
 
-    fn ov(v: Value<'static>) -> OwnedValue {
-        OwnedValue::try_from(v).unwrap()
+    fn ov(v: Variant<'static>) -> OwnedVariant {
+        OwnedVariant::try_from(v).unwrap()
     }
 
-    fn s(v: &str) -> OwnedValue {
-        ov(Value::Str(Str::from(v.to_owned())))
+    fn s(v: &str) -> OwnedVariant {
+        ov(Variant::Str(Str::from(v.to_owned())))
     }
 
     #[test]
     fn parses_notification_dict() {
-        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        let mut dict: HashMap<String, OwnedVariant> = HashMap::new();
         dict.insert("key".into(), s("0|com.example|1"));
         dict.insert("app_name".into(), s("Example"));
-        dict.insert("when_ms".into(), ov(Value::U64(1_700_000_000_000)));
-        dict.insert("ongoing".into(), ov(Value::Bool(true)));
+        dict.insert("when_ms".into(), ov(Variant::U64(1_700_000_000_000)));
+        dict.insert("ongoing".into(), ov(Variant::Bool(true)));
         let action: Structure = StructureBuilder::new()
             .add_field(1u32)
             .add_field("Reply")
@@ -2631,8 +2631,8 @@ mod tests {
             .build()
             .unwrap();
         let mut arr = Array::new(action.signature());
-        arr.append(Value::Structure(action)).unwrap();
-        dict.insert("actions".into(), ov(Value::Array(arr)));
+        arr.append(Variant::Structure(action)).unwrap();
+        dict.insert("actions".into(), ov(Variant::Array(arr)));
 
         let n = notification_from_dict(&dict);
         assert_eq!(n.key, "0|com.example|1");
@@ -2650,15 +2650,15 @@ mod tests {
     #[test]
     fn applies_device_props() {
         let mut snap = DeviceSnapshot::default();
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
         props.insert("Name".into(), s("Pixel"));
         props.insert("Kind".into(), s("phone"));
-        props.insert("BatteryLevel".into(), ov(Value::I32(87)));
+        props.insert("BatteryLevel".into(), ov(Variant::I32(87)));
         props.insert("PairState".into(), s("confirming"));
-        props.insert("Held".into(), ov(Value::Bool(true)));
+        props.insert("Held".into(), ov(Variant::Bool(true)));
         props.insert("DndFilter".into(), s("priority"));
         props.insert("WifiSsid".into(), s("HomeNet"));
-        props.insert("WifiLevel".into(), ov(Value::I32(3)));
+        props.insert("WifiLevel".into(), ov(Variant::I32(3)));
         let sim: Structure = StructureBuilder::new()
             .add_field(1i32)
             .add_field("Telia")
@@ -2668,8 +2668,8 @@ mod tests {
             .build()
             .unwrap();
         let mut sims = Array::new(sim.signature());
-        sims.append(Value::Structure(sim)).unwrap();
-        props.insert("Sims".into(), ov(Value::Array(sims)));
+        sims.append(Variant::Structure(sim)).unwrap();
+        props.insert("Sims".into(), ov(Variant::Array(sims)));
         apply_device_props(&mut snap, &props);
         assert_eq!(snap.name, "Pixel");
         assert_eq!(snap.kind, DeviceKind::Phone);
@@ -2689,16 +2689,16 @@ mod tests {
     fn conversation_reply_sim_and_dial_sim_error_names() {
         use crate::backend::calls::{dial_sim_error, DialSimError};
 
-        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        let mut dict: HashMap<String, OwnedVariant> = HashMap::new();
         dict.insert("thread_id".into(), s("7"));
         // An older daemon sends no `sub_id`: the phone's default.
         assert_eq!(conversation_from_dict(&dict).reply_sim, None);
-        dict.insert("sub_id".into(), ov(Value::I32(-1)));
+        dict.insert("sub_id".into(), ov(Variant::I32(-1)));
         assert_eq!(conversation_from_dict(&dict).reply_sim, None);
         // 0 is a real subscription id.
-        dict.insert("sub_id".into(), ov(Value::I32(0)));
+        dict.insert("sub_id".into(), ov(Variant::I32(0)));
         assert_eq!(conversation_from_dict(&dict).reply_sim, Some(0));
-        dict.insert("sub_id".into(), ov(Value::I32(2)));
+        dict.insert("sub_id".into(), ov(Variant::I32(2)));
         let c = conversation_from_dict(&dict);
         assert_eq!(c.thread_id, "7");
         assert_eq!(c.reply_sim, Some(2));
@@ -2714,28 +2714,28 @@ mod tests {
 
     #[test]
     fn parses_message_with_attachments() {
-        let mut att: HashMap<String, Value<'static>> = HashMap::new();
-        att.insert("part_id".into(), Value::Str(Str::from("p1")));
-        att.insert("mime".into(), Value::Str(Str::from("image/jpeg")));
-        att.insert("size".into(), Value::U64(1234));
-        att.insert("width".into(), Value::U32(640));
+        let mut att: HashMap<String, Variant<'static>> = HashMap::new();
+        att.insert("part_id".into(), Variant::Str(Str::from("p1")));
+        att.insert("mime".into(), Variant::Str(Str::from("image/jpeg")));
+        att.insert("size".into(), Variant::U64(1234));
+        att.insert("width".into(), Variant::U32(640));
         let mut zd = ZDict::new(
-            <String as zbus::zvariant::Type>::SIGNATURE,
-            <Value as zbus::zvariant::Type>::SIGNATURE,
+            <String as zbus::Type>::SIGNATURE,
+            <Variant as zbus::Type>::SIGNATURE,
         );
         for (k, v) in att {
-            zd.add(Str::from(k), Value::Value(Box::new(v))).unwrap();
+            zd.add(Str::from(k), Variant::Variant(Box::new(v))).unwrap();
         }
         let mut arr = Array::new(zd.signature());
-        arr.append(Value::Dict(zd)).unwrap();
+        arr.append(Variant::Dict(zd)).unwrap();
 
-        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        let mut dict: HashMap<String, OwnedVariant> = HashMap::new();
         dict.insert("id".into(), s("m1"));
         dict.insert("thread_id".into(), s("t1"));
         dict.insert("type".into(), s("sent"));
-        dict.insert("date_ms".into(), ov(Value::U64(42)));
-        dict.insert("sub_id".into(), ov(Value::I32(2)));
-        dict.insert("attachments".into(), ov(Value::Array(arr)));
+        dict.insert("date_ms".into(), ov(Variant::U64(42)));
+        dict.insert("sub_id".into(), ov(Variant::I32(2)));
+        dict.insert("attachments".into(), ov(Variant::Array(arr)));
         let m = message_from_dict(&dict);
         assert_eq!(m.id, "m1");
         assert_eq!(m.kind, MessageType::Sent);
@@ -2756,12 +2756,12 @@ mod tests {
             .build()
             .unwrap();
         let mut phones = Array::new(phone.signature());
-        phones.append(Value::Structure(phone)).unwrap();
-        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        phones.append(Variant::Structure(phone)).unwrap();
+        let mut dict: HashMap<String, OwnedVariant> = HashMap::new();
         dict.insert("uid".into(), s("c1"));
         dict.insert("display_name".into(), s("Ada"));
-        dict.insert("phones".into(), ov(Value::Array(phones)));
-        dict.insert("starred".into(), ov(Value::Bool(true)));
+        dict.insert("phones".into(), ov(Variant::Array(phones)));
+        dict.insert("starred".into(), ov(Variant::Bool(true)));
         let c = contact_from_dict(&dict);
         assert_eq!(c.display_name, "Ada");
         assert_eq!(
@@ -2770,12 +2770,12 @@ mod tests {
         );
         assert!(c.starred);
 
-        let mut t: HashMap<String, OwnedValue> = HashMap::new();
+        let mut t: HashMap<String, OwnedVariant> = HashMap::new();
         t.insert("transfer_id".into(), s("x"));
         t.insert("direction".into(), s("out"));
         t.insert("state".into(), s("running"));
-        t.insert("bytes_done".into(), ov(Value::U64(10)));
-        t.insert("bytes_total".into(), ov(Value::U64(40)));
+        t.insert("bytes_done".into(), ov(Variant::U64(10)));
+        t.insert("bytes_total".into(), ov(Variant::U64(40)));
         let tr = transfer_from_dict(&t);
         assert_eq!(tr.direction, TransferDirection::Out);
         assert_eq!(tr.state, TransferState::Running);
@@ -2784,7 +2784,7 @@ mod tests {
 
     #[test]
     fn daemon_info_defaults_for_missing_m2_props() {
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
         props.insert("SelfName".into(), s("desk"));
         let info = daemon_info_from_props(&props);
         assert_eq!(info.self_name, "desk");
@@ -2797,41 +2797,41 @@ mod tests {
 
     #[test]
     fn group_notifications_by_app_is_read_from_its_property() {
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
         props.insert(
             PROP_GROUP_NOTIFICATIONS_BY_APP.into(),
-            OwnedValue::from(false),
+            OwnedVariant::from(false),
         );
         assert!(!daemon_info_from_props(&props).group_notifications_by_app);
         props.insert(
             PROP_GROUP_NOTIFICATIONS_BY_APP.into(),
-            OwnedValue::from(true),
+            OwnedVariant::from(true),
         );
         assert!(daemon_info_from_props(&props).group_notifications_by_app);
     }
 
     #[test]
     fn file_manager_entries_is_read_from_its_property() {
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
-        props.insert(PROP_FILE_MANAGER_ENTRIES.into(), OwnedValue::from(false));
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
+        props.insert(PROP_FILE_MANAGER_ENTRIES.into(), OwnedVariant::from(false));
         assert!(!daemon_info_from_props(&props).file_manager_entries);
-        props.insert(PROP_FILE_MANAGER_ENTRIES.into(), OwnedValue::from(true));
+        props.insert(PROP_FILE_MANAGER_ENTRIES.into(), OwnedVariant::from(true));
         assert!(daemon_info_from_props(&props).file_manager_entries);
     }
 
-    fn dict_value(entries: Vec<(&str, Value<'static>)>) -> ZDict<'static, 'static> {
+    fn dict_value(entries: Vec<(&str, Variant<'static>)>) -> ZDict<'static, 'static> {
         let mut zd = ZDict::new(
-            <String as zbus::zvariant::Type>::SIGNATURE,
-            <Value as zbus::zvariant::Type>::SIGNATURE,
+            <String as zbus::Type>::SIGNATURE,
+            <Variant as zbus::Type>::SIGNATURE,
         );
         for (k, v) in entries {
-            zd.add(Str::from(k.to_owned()), Value::Value(Box::new(v)))
+            zd.add(Str::from(k.to_owned()), Variant::Variant(Box::new(v)))
                 .unwrap();
         }
         zd
     }
 
-    fn pairs(items: &[(&str, &str)]) -> OwnedValue {
+    fn pairs(items: &[(&str, &str)]) -> OwnedVariant {
         let first: Structure = StructureBuilder::new()
             .add_field("")
             .add_field("")
@@ -2844,9 +2844,9 @@ mod tests {
                 .add_field(b.to_string())
                 .build()
                 .unwrap();
-            arr.append(Value::Structure(st)).unwrap();
+            arr.append(Variant::Structure(st)).unwrap();
         }
-        ov(Value::Array(arr))
+        ov(Variant::Array(arr))
     }
 
     #[test]
@@ -2859,15 +2859,15 @@ mod tests {
 
     #[test]
     fn media_save_result_comes_from_the_get_media_save_dict() {
-        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        let mut dict: HashMap<String, OwnedVariant> = HashMap::new();
         dict.insert("job".into(), s("job-7"));
         dict.insert("directory".into(), s("/home/u/Downloads/Tetheron"));
         dict.insert("state".into(), s("done"));
-        dict.insert("total".into(), ov(Value::U32(4)));
-        dict.insert("done".into(), ov(Value::U32(2)));
-        dict.insert("failed".into(), ov(Value::U32(2)));
-        dict.insert("bytes_done".into(), ov(Value::U64(10)));
-        dict.insert("bytes_total".into(), ov(Value::U64(40)));
+        dict.insert("total".into(), ov(Variant::U32(4)));
+        dict.insert("done".into(), ov(Variant::U32(2)));
+        dict.insert("failed".into(), ov(Variant::U32(2)));
+        dict.insert("bytes_done".into(), ov(Variant::U64(10)));
+        dict.insert("bytes_total".into(), ov(Variant::U64(40)));
         dict.insert("current".into(), s(""));
         dict.insert(
             "saved".into(),
@@ -2901,12 +2901,12 @@ mod tests {
 
     #[test]
     fn cancelled_media_save_leaves_the_rest_as_skipped() {
-        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        let mut dict: HashMap<String, OwnedVariant> = HashMap::new();
         dict.insert("job".into(), s("job-8"));
         dict.insert("directory".into(), s("/data"));
         dict.insert("state".into(), s("cancelled"));
         // Any integer width is accepted.
-        dict.insert("total".into(), ov(Value::U64(300)));
+        dict.insert("total".into(), ov(Variant::U64(300)));
         dict.insert("saved".into(), pairs(&[("m1", "/data/a.jpg")]));
         dict.insert("errors".into(), pairs(&[]));
         let signal = ("job-8".to_owned(), "cancelled".to_owned(), 1, 0);
@@ -2942,19 +2942,19 @@ mod tests {
 
     #[test]
     fn parses_call_dicts_leniently() {
-        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        let mut dict: HashMap<String, OwnedVariant> = HashMap::new();
         dict.insert("id".into(), s("c1"));
         dict.insert("number".into(), s("+4511223344"));
         dict.insert("display_name".into(), s("Ada"));
         dict.insert("status".into(), s("active"));
         dict.insert("direction".into(), s("outgoing"));
         // Any integer width is accepted.
-        dict.insert("connected_ms".into(), ov(Value::I64(1_700_000_000_123)));
-        dict.insert("start_ms".into(), ov(Value::U32(5)));
-        dict.insert("sub_id".into(), ov(Value::U32(2)));
-        dict.insert("muted".into(), ov(Value::Bool(true)));
+        dict.insert("connected_ms".into(), ov(Variant::I64(1_700_000_000_123)));
+        dict.insert("start_ms".into(), ov(Variant::U32(5)));
+        dict.insert("sub_id".into(), ov(Variant::U32(2)));
+        dict.insert("muted".into(), ov(Variant::Bool(true)));
         dict.insert("route".into(), s("bluetooth"));
-        dict.insert("audio_on_pc".into(), ov(Value::Bool(true)));
+        dict.insert("audio_on_pc".into(), ov(Variant::Bool(true)));
         let c = call_from_dict(&dict);
         assert_eq!(c.id, "c1");
         assert_eq!(c.status, CallStatus::Active);
@@ -2966,7 +2966,7 @@ mod tests {
         assert_eq!(c.route, CallRoute::Bluetooth);
 
         // Missing keys fall back to defaults; unknown status → ringing.
-        let mut sparse: HashMap<String, OwnedValue> = HashMap::new();
+        let mut sparse: HashMap<String, OwnedVariant> = HashMap::new();
         sparse.insert("id".into(), s("c2"));
         sparse.insert("status".into(), s("weird"));
         let c2 = call_from_dict(&sparse);
@@ -2978,13 +2978,13 @@ mod tests {
 
     #[test]
     fn parses_call_log_and_call_props() {
-        let mut dict: HashMap<String, OwnedValue> = HashMap::new();
+        let mut dict: HashMap<String, OwnedVariant> = HashMap::new();
         dict.insert("id".into(), s("l1"));
         dict.insert("name".into(), s("Grace"));
         dict.insert("type".into(), s("missed"));
-        dict.insert("date_ms".into(), ov(Value::U64(42)));
-        dict.insert("duration_s".into(), ov(Value::I32(61)));
-        dict.insert("new".into(), ov(Value::Bool(true)));
+        dict.insert("date_ms".into(), ov(Variant::U64(42)));
+        dict.insert("duration_s".into(), ov(Variant::I32(61)));
+        dict.insert("new".into(), ov(Variant::Bool(true)));
         let e = call_log_entry_from_dict(&dict);
         assert_eq!(e.kind, CallLogType::Missed);
         assert_eq!(e.duration_s, 61);
@@ -2992,20 +2992,20 @@ mod tests {
         assert_eq!(e.title(), "Grace");
 
         let call = dict_value(vec![
-            ("id", Value::Str(Str::from("x"))),
-            ("status", Value::Str(Str::from("holding"))),
+            ("id", Variant::Str(Str::from("x"))),
+            ("status", Variant::Str(Str::from("holding"))),
         ]);
-        let empty = dict_value(vec![("number", Value::Str(Str::from("1")))]);
+        let empty = dict_value(vec![("number", Variant::Str(Str::from("1")))]);
         let mut arr = Array::new(call.signature());
-        arr.append(Value::Dict(call)).unwrap();
-        arr.append(Value::Dict(empty)).unwrap();
+        arr.append(Variant::Dict(call)).unwrap();
+        arr.append(Variant::Dict(empty)).unwrap();
 
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
-        props.insert("Calls".into(), ov(Value::Array(arr)));
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
+        props.insert("Calls".into(), ov(Variant::Array(arr)));
         props.insert("BtState".into(), s("connected"));
         props.insert("CallAudio".into(), s("pc"));
-        props.insert("MissedCalls".into(), ov(Value::U32(3)));
-        props.insert("CanDial".into(), ov(Value::Bool(true)));
+        props.insert("MissedCalls".into(), ov(Variant::U32(3)));
+        props.insert("CanDial".into(), ov(Variant::Bool(true)));
         props.insert("BtAddress".into(), s("AA:BB:CC:DD:EE:FF"));
         let mut snap = DeviceSnapshot::default();
         apply_device_props(&mut snap, &props);
@@ -3020,8 +3020,8 @@ mod tests {
 
         let info = daemon_info_from_props(&HashMap::new());
         assert!(info.call_audio_on_pc && info.call_ringtone && info.pause_media_on_call);
-        let mut off: HashMap<String, OwnedValue> = HashMap::new();
-        off.insert("CallRingtone".into(), ov(Value::Bool(false)));
+        let mut off: HashMap<String, OwnedVariant> = HashMap::new();
+        off.insert("CallRingtone".into(), ov(Variant::Bool(false)));
         assert!(!daemon_info_from_props(&off).call_ringtone);
     }
 
@@ -3033,22 +3033,22 @@ mod tests {
 
     #[test]
     fn enhanced_properties_and_option_dicts() {
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
         props.insert("EnhancedState".into(), s("ready"));
         props.insert("EnhancedDetail".into(), s(""));
         props.insert(
             "EnhancedAbilities".into(),
-            ov(Value::from(vec!["mirror.main", "mirror.input"])),
+            ov(Variant::from(vec!["mirror.main", "mirror.input"])),
         );
         props.insert("AdbSerial".into(), s("R5CX12ABCDE"));
         props.insert("AdbTransport".into(), s("usb"));
-        props.insert("CanRearmAdb".into(), ov(Value::Bool(true)));
-        let mut mirror: HashMap<String, Value<'static>> = HashMap::new();
-        mirror.insert("id".into(), Value::from("m1"));
-        mirror.insert("kind".into(), Value::from("main"));
-        mirror.insert("package".into(), Value::from(""));
-        mirror.insert("screen_off".into(), Value::Bool(true));
-        props.insert("Mirrors".into(), ov(Value::from(vec![mirror])));
+        props.insert("CanRearmAdb".into(), ov(Variant::Bool(true)));
+        let mut mirror: HashMap<String, Variant<'static>> = HashMap::new();
+        mirror.insert("id".into(), Variant::from("m1"));
+        mirror.insert("kind".into(), Variant::from("main"));
+        mirror.insert("package".into(), Variant::from(""));
+        mirror.insert("screen_off".into(), Variant::Bool(true));
+        props.insert("Mirrors".into(), ov(Variant::from(vec![mirror])));
         let mut snap = DeviceSnapshot::default();
         apply_device_props(&mut snap, &props);
         assert_eq!(snap.enhanced_state, EnhancedState::Ready);
@@ -3068,14 +3068,14 @@ mod tests {
         );
 
         // M4.2: app mirrors, phone audio, the app list.
-        let mut app_mirror: HashMap<String, Value<'static>> = HashMap::new();
-        app_mirror.insert("id".into(), Value::from("m2"));
-        app_mirror.insert("kind".into(), Value::from("app"));
-        app_mirror.insert("package".into(), Value::from("org.mozilla.firefox"));
-        app_mirror.insert("display_id".into(), Value::U32(12));
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
-        props.insert("Mirrors".into(), ov(Value::from(vec![app_mirror])));
-        props.insert("PhoneAudio".into(), ov(Value::Bool(true)));
+        let mut app_mirror: HashMap<String, Variant<'static>> = HashMap::new();
+        app_mirror.insert("id".into(), Variant::from("m2"));
+        app_mirror.insert("kind".into(), Variant::from("app"));
+        app_mirror.insert("package".into(), Variant::from("org.mozilla.firefox"));
+        app_mirror.insert("display_id".into(), Variant::U32(12));
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
+        props.insert("Mirrors".into(), ov(Variant::from(vec![app_mirror])));
+        props.insert("PhoneAudio".into(), ov(Variant::Bool(true)));
         props.insert("PhoneAudioState".into(), s("playing"));
         props.insert("PhoneAudioDetail".into(), s("playback_dup"));
         apply_device_props(&mut snap, &props);
@@ -3086,11 +3086,11 @@ mod tests {
         assert_eq!(snap.phone_audio_state, PhoneAudioState::Playing);
         assert_eq!(snap.phone_audio_detail, "playback_dup");
 
-        let mut app: HashMap<String, OwnedValue> = HashMap::new();
+        let mut app: HashMap<String, OwnedVariant> = HashMap::new();
         app.insert("package".into(), s("org.mozilla.firefox"));
         app.insert("label".into(), s("Firefox"));
         app.insert("icon".into(), s("/cache/icons/ff.png"));
-        app.insert("system".into(), ov(Value::Bool(false)));
+        app.insert("system".into(), ov(Variant::Bool(false)));
         assert_eq!(
             app_from_dict(&app),
             AppInfo {
@@ -3107,17 +3107,17 @@ mod tests {
             dpi: Some(160),
             ..Default::default()
         });
-        assert_eq!(d["app"], Value::from("org.mozilla.firefox"));
-        assert_eq!(d["width"], Value::U32(450));
-        assert_eq!(d["height"], Value::U32(800));
-        assert_eq!(d["dpi"], Value::U32(160));
+        assert_eq!(d["app"], Variant::from("org.mozilla.firefox"));
+        assert_eq!(d["width"], Variant::U32(450));
+        assert_eq!(d["height"], Variant::U32(800));
+        assert_eq!(d["dpi"], Variant::U32(160));
         let d = mirror_config_dict(MirrorConfig {
             width: Some(1280),
             height: Some(720),
             ..Default::default()
         });
         assert_eq!(d.len(), 2);
-        assert_eq!(d["width"], Value::U32(1280));
+        assert_eq!(d["width"], Variant::U32(1280));
         // A width without a height is not a resize.
         assert!(mirror_config_dict(MirrorConfig {
             width: Some(1280),
@@ -3128,7 +3128,7 @@ mod tests {
         // A daemon without Milestone 4 has no adb properties.
         let info = daemon_info_from_props(&HashMap::new());
         assert_eq!(info.adb_state, AdbState::Unknown);
-        let mut dprops: HashMap<String, OwnedValue> = HashMap::new();
+        let mut dprops: HashMap<String, OwnedVariant> = HashMap::new();
         dprops.insert("AdbState".into(), s("too_old"));
         dprops.insert("AdbVersion".into(), s("33.0.3"));
         let info = daemon_info_from_props(&dprops);
@@ -3138,7 +3138,7 @@ mod tests {
         // Only what was set travels, with the documented types.
         let d = mirror_options_dict(&MirrorOptions::default());
         assert_eq!(d.len(), 1);
-        assert_eq!(d["screen_off"], Value::Bool(false));
+        assert_eq!(d["screen_off"], Variant::Bool(false));
         let d = mirror_options_dict(&MirrorOptions {
             screen_off: true,
             stay_awake: Some(true),
@@ -3150,9 +3150,9 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(d.len(), 7);
-        assert_eq!(d["max_size"], Value::U32(1280));
-        assert_eq!(d["bitrate"], Value::U32(8_000_000));
-        assert_eq!(d["codec"], Value::from("h264"));
+        assert_eq!(d["max_size"], Variant::U32(1280));
+        assert_eq!(d["bitrate"], Variant::U32(8_000_000));
+        assert_eq!(d["codec"], Variant::from("h264"));
         assert!(mirror_config_dict(MirrorConfig::default()).is_empty());
         let d = mirror_config_dict(MirrorConfig {
             screen_off: Some(false),
@@ -3160,8 +3160,8 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(d.len(), 2);
-        assert_eq!(d["screen_off"], Value::Bool(false));
-        assert_eq!(d["request_keyframe"], Value::Bool(true));
+        assert_eq!(d["screen_off"], Variant::Bool(false));
+        assert_eq!(d["request_keyframe"], Variant::Bool(true));
 
         assert_eq!(
             daemon_error_text("org.tether.Error.NotReady", None),
@@ -3192,11 +3192,11 @@ mod tests {
         let info = daemon_info_from_props(&HashMap::new());
         assert_eq!(info.webcam, WebcamSetup::default());
         assert_eq!(info.webcam.state, WebcamSetupState::Unknown);
-        let mut dprops: HashMap<String, OwnedValue> = HashMap::new();
+        let mut dprops: HashMap<String, OwnedVariant> = HashMap::new();
         dprops.insert("WebcamSetupState".into(), s("ready"));
         dprops.insert("WebcamSetupDetail".into(), s(""));
         dprops.insert("WebcamDevice".into(), s("/dev/video42"));
-        dprops.insert("WebcamPersistent".into(), ov(Value::Bool(true)));
+        dprops.insert("WebcamPersistent".into(), ov(Variant::Bool(true)));
         dprops.insert("WebcamOwner".into(), s("abc"));
         let info = daemon_info_from_props(&dprops);
         assert_eq!(
@@ -3211,52 +3211,52 @@ mod tests {
         );
 
         // Device1.
-        let mut back: HashMap<String, Value<'static>> = HashMap::new();
-        back.insert("id".into(), Value::from("0"));
-        back.insert("facing".into(), Value::from("back"));
-        back.insert("sensor_orientation".into(), Value::U32(90));
+        let mut back: HashMap<String, Variant<'static>> = HashMap::new();
+        back.insert("id".into(), Variant::from("0"));
+        back.insert("facing".into(), Variant::from("back"));
+        back.insert("sensor_orientation".into(), Variant::U32(90));
         back.insert(
             "sizes".into(),
-            Value::from(vec![(1920u32, 1080u32), (1280u32, 720u32)]),
+            Variant::from(vec![(1920u32, 1080u32), (1280u32, 720u32)]),
         );
-        back.insert("fps".into(), Value::from(vec![15u32, 30u32]));
-        back.insert("torch".into(), Value::Bool(true));
-        back.insert("max_zoom".into(), Value::F64(8.0));
-        let mut front: HashMap<String, Value<'static>> = HashMap::new();
-        front.insert("id".into(), Value::from("1"));
-        front.insert("facing".into(), Value::from("front"));
+        back.insert("fps".into(), Variant::from(vec![15u32, 30u32]));
+        back.insert("torch".into(), Variant::Bool(true));
+        back.insert("max_zoom".into(), Variant::F64(8.0));
+        let mut front: HashMap<String, Variant<'static>> = HashMap::new();
+        front.insert("id".into(), Variant::from("1"));
+        front.insert("facing".into(), Variant::from("front"));
         // No id: dropped.
-        let mut nameless: HashMap<String, Value<'static>> = HashMap::new();
-        nameless.insert("facing".into(), Value::from("back"));
+        let mut nameless: HashMap<String, Variant<'static>> = HashMap::new();
+        nameless.insert("facing".into(), Variant::from("back"));
 
-        let mut winfo: HashMap<String, Value<'static>> = HashMap::new();
-        winfo.insert("camera".into(), Value::from("0"));
-        winfo.insert("facing".into(), Value::from("back"));
-        winfo.insert("width".into(), Value::U32(1920));
-        winfo.insert("height".into(), Value::U32(1080));
-        winfo.insert("fps".into(), Value::U32(30));
-        winfo.insert("out_width".into(), Value::U32(1280));
-        winfo.insert("out_height".into(), Value::U32(720));
-        winfo.insert("out_fps".into(), Value::U32(30));
-        winfo.insert("decoder".into(), Value::from("avdec_h264"));
+        let mut winfo: HashMap<String, Variant<'static>> = HashMap::new();
+        winfo.insert("camera".into(), Variant::from("0"));
+        winfo.insert("facing".into(), Variant::from("back"));
+        winfo.insert("width".into(), Variant::U32(1920));
+        winfo.insert("height".into(), Variant::U32(1080));
+        winfo.insert("fps".into(), Variant::U32(30));
+        winfo.insert("out_width".into(), Variant::U32(1280));
+        winfo.insert("out_height".into(), Variant::U32(720));
+        winfo.insert("out_fps".into(), Variant::U32(30));
+        winfo.insert("decoder".into(), Variant::from("avdec_h264"));
 
-        let mut settings: HashMap<String, Value<'static>> = HashMap::new();
-        settings.insert("camera".into(), Value::from("front"));
-        settings.insert("rotation".into(), Value::U32(270));
-        settings.insert("flip".into(), Value::Bool(true));
-        settings.insert("torch".into(), Value::Bool(false));
-        settings.insert("zoom".into(), Value::F64(2.5));
+        let mut settings: HashMap<String, Variant<'static>> = HashMap::new();
+        settings.insert("camera".into(), Variant::from("front"));
+        settings.insert("rotation".into(), Variant::U32(270));
+        settings.insert("flip".into(), Variant::Bool(true));
+        settings.insert("torch".into(), Variant::Bool(false));
+        settings.insert("zoom".into(), Variant::F64(2.5));
 
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
-        props.insert("Webcam".into(), ov(Value::Bool(true)));
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
+        props.insert("Webcam".into(), ov(Variant::Bool(true)));
         props.insert("WebcamState".into(), s("streaming"));
         props.insert("WebcamDetail".into(), s(""));
-        props.insert("WebcamInfo".into(), ov(Value::from(winfo)));
+        props.insert("WebcamInfo".into(), ov(Variant::from(winfo)));
         props.insert(
             "Cameras".into(),
-            ov(Value::from(vec![back, front, nameless])),
+            ov(Variant::from(vec![back, front, nameless])),
         );
-        props.insert("WebcamSettings".into(), ov(Value::from(settings)));
+        props.insert("WebcamSettings".into(), ov(Variant::from(settings)));
         let mut snap = DeviceSnapshot::default();
         assert_eq!(snap.webcam_settings, WebcamSettings::default());
         apply_device_props(&mut snap, &props);
@@ -3309,10 +3309,10 @@ mod tests {
         );
 
         // An empty settings dict means the documented defaults.
-        let mut props: HashMap<String, OwnedValue> = HashMap::new();
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
         props.insert(
             "WebcamSettings".into(),
-            ov(Value::from(HashMap::<String, Value<'static>>::new())),
+            ov(Variant::from(HashMap::<String, Variant<'static>>::new())),
         );
         props.insert("WebcamState".into(), s("off"));
         apply_device_props(&mut snap, &props);
@@ -3329,11 +3329,11 @@ mod tests {
             zoom: Some(1.5),
         });
         assert_eq!(d.len(), 5);
-        assert_eq!(d["camera"], Value::from("front"));
-        assert_eq!(d["rotation"], Value::U32(90));
-        assert_eq!(d["flip"], Value::Bool(true));
-        assert_eq!(d["torch"], Value::Bool(false));
-        assert_eq!(d["zoom"], Value::F64(1.5));
+        assert_eq!(d["camera"], Variant::from("front"));
+        assert_eq!(d["rotation"], Variant::U32(90));
+        assert_eq!(d["flip"], Variant::Bool(true));
+        assert_eq!(d["torch"], Variant::Bool(false));
+        assert_eq!(d["zoom"], Variant::F64(1.5));
         let d = webcam_config_dict(&WebcamConfig {
             rotation: Some(180),
             ..Default::default()

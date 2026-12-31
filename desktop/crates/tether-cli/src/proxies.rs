@@ -4,19 +4,18 @@
 
 use std::collections::HashMap;
 
-use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+use zbus::{OwnedObjectPath, OwnedVariant, Variant};
 
 /// Bus name of the daemon (override with `TETHER_BUS_NAME` for debug instances).
 pub const BUS_NAME: &str = "org.tether.Daemon";
 
 /// `a{sv}` as returned by the daemon.
-pub type Dict = HashMap<String, OwnedValue>;
+pub type Dict = HashMap<String, OwnedVariant>;
 
 #[zbus::proxy(
     interface = "org.tether.Daemon1",
     default_service = "org.tether.Daemon",
-    default_path = "/org/tether/Daemon",
-    gen_blocking = false
+    default_path = "/org/tether/Daemon"
 )]
 pub trait Daemon {
     #[zbus(property)]
@@ -102,7 +101,7 @@ pub trait Daemon {
     fn send_files_with_notification(&self, device: &str, paths: &[&str]) -> zbus::Result<String>;
     fn accept_file_offer(
         &self,
-        device: &zbus::zvariant::ObjectPath<'_>,
+        device: &zbus::ObjectPath<'_>,
         transfer_id: &str,
         accept: bool,
     ) -> zbus::Result<()>;
@@ -124,8 +123,7 @@ pub trait Daemon {
 
 #[zbus::proxy(
     interface = "org.tether.Device1",
-    default_service = "org.tether.Daemon",
-    gen_blocking = false
+    default_service = "org.tether.Daemon"
 )]
 pub trait Device {
     #[zbus(property)]
@@ -306,7 +304,7 @@ pub trait Device {
     fn cameras(&self) -> zbus::Result<Vec<Dict>>;
     #[zbus(property)]
     fn webcam_settings(&self) -> zbus::Result<Dict>;
-    fn configure_webcam(&self, settings: HashMap<&str, Value<'_>>) -> zbus::Result<()>;
+    fn configure_webcam(&self, settings: HashMap<&str, Variant<'_>>) -> zbus::Result<()>;
     fn get_grants(&self) -> zbus::Result<Vec<(String, bool, String)>>;
     fn apply_grants(&self, items: &[&str]) -> zbus::Result<Vec<(String, bool, String)>>;
 

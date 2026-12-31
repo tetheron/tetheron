@@ -11,7 +11,7 @@ use futures::StreamExt;
 use tokio::sync::{mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, warn};
-use zbus::zvariant::OwnedObjectPath;
+use zbus::OwnedObjectPath;
 use zbus::{Connection, MessageStream};
 
 use super::{parse_txt, Advert, DiscoveryEvent, DiscoverySource};
@@ -44,8 +44,7 @@ type Resolved = (
 #[zbus::proxy(
     interface = "org.freedesktop.Avahi.Server",
     default_service = "org.freedesktop.Avahi",
-    default_path = "/",
-    gen_blocking = false
+    default_path = "/"
 )]
 trait Server {
     fn get_version_string(&self) -> zbus::Result<String>;
@@ -74,8 +73,7 @@ trait Server {
 #[zbus::proxy(
     interface = "org.freedesktop.Avahi.Server2",
     default_service = "org.freedesktop.Avahi",
-    default_path = "/",
-    gen_blocking = false
+    default_path = "/"
 )]
 trait Server2 {
     fn service_browser_prepare(
@@ -90,8 +88,7 @@ trait Server2 {
 
 #[zbus::proxy(
     interface = "org.freedesktop.Avahi.EntryGroup",
-    default_service = "org.freedesktop.Avahi",
-    gen_blocking = false
+    default_service = "org.freedesktop.Avahi"
 )]
 trait EntryGroup {
     #[allow(clippy::too_many_arguments)]
@@ -116,8 +113,7 @@ trait EntryGroup {
 
 #[zbus::proxy(
     interface = "org.freedesktop.Avahi.ServiceBrowser",
-    default_service = "org.freedesktop.Avahi",
-    gen_blocking = false
+    default_service = "org.freedesktop.Avahi"
 )]
 trait ServiceBrowser {
     fn start(&self) -> zbus::Result<()>;
@@ -179,7 +175,7 @@ async fn publish(
 ) {
     let group = match async {
         let path = server.entry_group_new().await?;
-        EntryGroupProxy::builder(&conn).path(path)?.build().await
+        EntryGroupProxy::builder(&conn).path(path).build().await
     }
     .await
     {
@@ -289,14 +285,15 @@ async fn browse(
     let rule = match zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .interface(BROWSER_IFACE)
+        .build()
     {
-        Ok(b) => b.build(),
+        Ok(rule) => rule,
         Err(e) => {
             warn!("mDNS browse disabled: bad match rule: {e}");
             return;
         }
     };
-    let mut stream = match MessageStream::for_match_rule(rule, &conn, Some(256)).await {
+    let mut stream = match MessageStream::for_match_rule(rule, &conn, std::num::NonZeroUsize::new(256)).await {
         Ok(s) => s,
         Err(e) => {
             warn!("mDNS browse disabled: cannot subscribe to browser signals: {e}");
@@ -343,7 +340,7 @@ async fn browse(
     };
     let browser = match async {
         ServiceBrowserProxy::builder(&conn)
-            .path(path.clone())?
+            .path(path.clone())
             .build()
             .await
     }
@@ -533,14 +530,15 @@ pub async fn browse_service(
     let rule = match zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .interface(BROWSER_IFACE)
+        .build()
     {
-        Ok(b) => b.build(),
+        Ok(rule) => rule,
         Err(e) => {
             warn!("mDNS browse of {stype} disabled: bad match rule: {e}");
             return;
         }
     };
-    let mut stream = match MessageStream::for_match_rule(rule, &conn, Some(256)).await {
+    let mut stream = match MessageStream::for_match_rule(rule, &conn, std::num::NonZeroUsize::new(256)).await {
         Ok(s) => s,
         Err(e) => {
             warn!("mDNS browse of {stype} disabled: {e}");
@@ -569,7 +567,7 @@ pub async fn browse_service(
     };
     let browser = match async {
         ServiceBrowserProxy::builder(&conn)
-            .path(path.clone())?
+            .path(path.clone())
             .build()
             .await
     }

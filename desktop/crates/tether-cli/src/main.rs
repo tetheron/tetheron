@@ -12,8 +12,8 @@ use std::time::Duration;
 use anyhow::{anyhow, bail, Context};
 use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use futures::StreamExt;
-use zbus::zvariant::{OwnedObjectPath, Value};
 use zbus::Connection;
+use zbus::{OwnedObjectPath, Variant};
 
 use proxies::{DaemonProxy, DeviceProxy, Dict};
 
@@ -496,7 +496,7 @@ enum Cmd {
         /// Action (default: status).
         #[arg(default_value = "status")]
         action: String,
-        /// Value for camera, rotate, flip, torch and zoom.
+        /// Variant for camera, rotate, flip, torch and zoom.
         arg: Option<String>,
     },
     /// The PC's virtual camera: status | load | persist | remove (asks for an
@@ -806,7 +806,7 @@ fn bus_name() -> String {
 
 async fn daemon_proxy(conn: &Connection) -> anyhow::Result<DaemonProxy<'static>> {
     Ok(DaemonProxy::builder(conn)
-        .destination(bus_name())?
+        .destination(bus_name())
         .build()
         .await?)
 }
@@ -826,8 +826,8 @@ async fn all_devices(
     let mut out = Vec::new();
     for path in daemon.list_devices().await.map_err(into_anyhow)? {
         let proxy = DeviceProxy::builder(conn)
-            .destination(bus_name())?
-            .path(path.clone())?
+            .destination(bus_name())
+            .path(path.clone())
             .build()
             .await?;
         out.push((path, proxy));
@@ -1977,10 +1977,8 @@ fn is_daemon_answer(e: &zbus::Error) -> bool {
 
 /// A plain desktop notification from this program.
 async fn desktop_notification(conn: &Connection, summary: &str, body: &str) {
-    let hints: HashMap<&str, zbus::zvariant::Value<'_>> = HashMap::from([(
-        "desktop-entry",
-        zbus::zvariant::Value::from("org.tether.Tether"),
-    )]);
+    let hints: HashMap<&str, zbus::Variant<'_>> =
+        HashMap::from([("desktop-entry", zbus::Variant::from("org.tether.Tether"))]);
     let actions: [&str; 0] = [];
     let sent = conn
         .call_method(
@@ -2370,9 +2368,10 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
     let name = bus_name();
     let rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
-        .sender(name.as_str())?
-        .build();
-    let mut stream = zbus::MessageStream::for_match_rule(rule, conn, Some(256)).await?;
+        .sender(name.as_str())
+        .build()?;
+    let mut stream =
+        zbus::MessageStream::for_match_rule(rule, conn, std::num::NonZeroUsize::new(256)).await?;
     out!("watching {} (Ctrl-C to stop)", bus_name());
     for (path, d) in all_devices(conn, daemon).await? {
         out!(
@@ -2401,7 +2400,7 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
         let body = msg.body();
         let line = match (iface.as_str(), member.as_str()) {
             ("org.freedesktop.DBus.Properties", "PropertiesChanged") => {
-                let (_, changed, _): (String, HashMap<String, Value<'_>>, Vec<String>) =
+                let (_, changed, _): (String, HashMap<String, Variant<'_>>, Vec<String>) =
                     body.deserialize()?;
                 let mut parts: Vec<String> = changed
                     .iter()
@@ -2580,18 +2579,18 @@ async fn watch(conn: &Connection, daemon: &DaemonProxy<'_>) -> anyhow::Result<()
     Ok(())
 }
 
-fn fmt_value(v: &Value<'_>) -> String {
+fn fmt_value(v: &Variant<'_>) -> String {
     match v {
-        Value::Str(s) => format!("{:?}", s.as_str()),
-        Value::Bool(b) => b.to_string(),
-        Value::I32(i) => i.to_string(),
-        Value::U32(u) => u.to_string(),
-        Value::U64(u) => u.to_string(),
-        Value::Array(a) => format!(
+        Variant::Str(s) => format!("{:?}", s.as_str()),
+        Variant::Bool(b) => b.to_string(),
+        Variant::I32(i) => i.to_string(),
+        Variant::U32(u) => u.to_string(),
+        Variant::U64(u) => u.to_string(),
+        Variant::Array(a) => format!(
             "[{}]",
             a.iter().map(fmt_value).collect::<Vec<_>>().join(",")
         ),
-        Value::Structure(s) => format!(
+        Variant::Structure(s) => format!(
             "({})",
             s.fields()
                 .iter()
@@ -3237,7 +3236,7 @@ fn get_f64(n: &Dict, key: &str) -> f64 {
 fn webcam_setting(
     action: &str,
     arg: Option<&str>,
-) -> anyhow::Result<Option<(&'static str, Value<'static>)>> {
+) -> anyhow::Result<Option<(&'static str, Variant<'static>)>> {
     let value = || arg.ok_or_else(|| anyhow!("`webcam <id> {action}` needs a value"));
     Ok(Some(match action {
         "camera" => {
@@ -3245,21 +3244,21 @@ fn webcam_setting(
             if camera.is_empty() {
                 bail!("expected front, back or a camera id (see `webcam <id> cameras`)");
             }
-            ("camera", Value::from(camera))
+            ("camera", Variant::from(camera))
         }
         "rotate" | "rotation" => {
             let v = value()?;
             match v.trim().parse::<u32>() {
-                Ok(r) if [0, 90, 180, 270].contains(&r) => ("rotation", Value::from(r)),
+                Ok(r) if [0, 90, 180, 270].contains(&r) => ("rotation", Variant::from(r)),
                 _ => bail!("expected 0, 90, 180 or 270, got {v:?}"),
             }
         }
-        "flip" => ("flip", Value::from(parse_bool(value()?)?)),
-        "torch" => ("torch", Value::from(parse_bool(value()?)?)),
+        "flip" => ("flip", Variant::from(parse_bool(value()?)?)),
+        "torch" => ("torch", Variant::from(parse_bool(value()?)?)),
         "zoom" => {
             let v = value()?;
             match v.trim().trim_end_matches(['x', 'X']).parse::<f64>() {
-                Ok(z) if z.is_finite() && z >= 1.0 => ("zoom", Value::from(z)),
+                Ok(z) if z.is_finite() && z >= 1.0 => ("zoom", Variant::from(z)),
                 _ => bail!("expected a zoom factor of 1.0 or more, got {v:?}"),
             }
         }
@@ -3526,7 +3525,6 @@ mod tests {
     fn notify_tells_the_daemons_answer_from_no_daemon() {
         let error = |name: &str| {
             let msg = zbus::message::Message::method_call("/", "M")
-                .unwrap()
                 .build(&())
                 .unwrap();
             zbus::Error::MethodError(name.try_into().unwrap(), Some("text".into()), msg)
@@ -3614,18 +3612,18 @@ mod tests {
         let key = |action: &str, arg: &str| webcam_setting(action, Some(arg)).unwrap().unwrap();
         assert_eq!(
             key("camera", "front"),
-            ("camera", Value::from("front".to_string()))
+            ("camera", Variant::from("front".to_string()))
         );
         assert_eq!(
             key("camera", " 2 "),
-            ("camera", Value::from("2".to_string()))
+            ("camera", Variant::from("2".to_string()))
         );
-        assert_eq!(key("rotate", "270"), ("rotation", Value::from(270u32)));
-        assert_eq!(key("rotation", "0"), ("rotation", Value::from(0u32)));
-        assert_eq!(key("flip", "on"), ("flip", Value::from(true)));
-        assert_eq!(key("torch", "off"), ("torch", Value::from(false)));
-        assert_eq!(key("zoom", "2.5"), ("zoom", Value::from(2.5f64)));
-        assert_eq!(key("zoom", "2x"), ("zoom", Value::from(2.0f64)));
+        assert_eq!(key("rotate", "270"), ("rotation", Variant::from(270u32)));
+        assert_eq!(key("rotation", "0"), ("rotation", Variant::from(0u32)));
+        assert_eq!(key("flip", "on"), ("flip", Variant::from(true)));
+        assert_eq!(key("torch", "off"), ("torch", Variant::from(false)));
+        assert_eq!(key("zoom", "2.5"), ("zoom", Variant::from(2.5f64)));
+        assert_eq!(key("zoom", "2x"), ("zoom", Variant::from(2.0f64)));
         // Actions that are not settings.
         assert!(webcam_setting("status", None).unwrap().is_none());
         assert!(webcam_setting("explode", Some("now")).unwrap().is_none());
@@ -3643,16 +3641,19 @@ mod tests {
     #[test]
     fn camera_lines() {
         let mut c = Dict::new();
-        let mut put = |k: &str, v: Value<'_>| {
+        let mut put = |k: &str, v: Variant<'_>| {
             c.insert(k.to_string(), v.try_into().unwrap());
         };
-        put("id", Value::from("0"));
-        put("facing", Value::from("back"));
-        put("sensor_orientation", Value::from(90u32));
-        put("sizes", Value::from(vec![(1920u32, 1080u32), (1280, 720)]));
-        put("fps", Value::from(vec![15u32, 30]));
-        put("torch", Value::from(true));
-        put("max_zoom", Value::from(8.0f64));
+        put("id", Variant::from("0"));
+        put("facing", Variant::from("back"));
+        put("sensor_orientation", Variant::from(90u32));
+        put(
+            "sizes",
+            Variant::from(vec![(1920u32, 1080u32), (1280, 720)]),
+        );
+        put("fps", Variant::from(vec![15u32, 30]));
+        put("torch", Variant::from(true));
+        put("max_zoom", Variant::from(8.0f64));
         let line = fmt_camera(&c);
         assert!(line.starts_with("0    back"), "{line}");
         assert!(line.contains("1920x1080 1280x720"), "{line}");

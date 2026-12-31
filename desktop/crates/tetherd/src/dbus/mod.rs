@@ -12,8 +12,8 @@ use std::sync::{Arc, Mutex};
 use tether_core::{Core, Device, Event};
 use tether_i18n::gettext_f;
 use tracing::{debug, info, warn};
-use zbus::zvariant::OwnedObjectPath;
 use zbus::Connection;
+use zbus::OwnedObjectPath;
 
 use crate::battery::LowBatteryWatcher;
 use crate::config::ConfigStore;

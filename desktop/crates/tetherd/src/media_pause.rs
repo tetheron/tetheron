@@ -58,8 +58,7 @@ impl PauseBook {
 
 #[zbus::proxy(
     interface = "org.mpris.MediaPlayer2.Player",
-    default_path = "/org/mpris/MediaPlayer2",
-    gen_blocking = false
+    default_path = "/org/mpris/MediaPlayer2"
 )]
 trait Player {
     fn pause(&self) -> zbus::Result<()>;

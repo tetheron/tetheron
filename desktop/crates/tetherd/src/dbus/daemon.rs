@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use tether_core::Core;
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{ObjectPath, OwnedObjectPath};
+use zbus::{ObjectPath, OwnedObjectPath};
 
 use super::{Registry, TetherError};
 use crate::config::{ConfigStore, CLIPBOARD_MODES};

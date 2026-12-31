@@ -11,8 +11,8 @@ use tether_core::Core;
 use tether_proto::v1::{self as pb};
 use tracing::{debug, info, warn};
 use zbus::object_server::SignalEmitter;
-use zbus::zvariant::{ObjectPath, OwnedValue, Value};
 use zbus::Connection;
+use zbus::{ObjectPath, OwnedVariant, Variant};
 
 /// Object path every MPRIS player lives at.
 pub const MPRIS_PATH: &str = "/org/mpris/MediaPlayer2";
@@ -75,33 +75,33 @@ impl PlayerState {
         format!("/org/tether/track/{}", hex::encode(raw.as_bytes()))
     }
 
-    fn metadata(&self) -> HashMap<String, OwnedValue> {
+    fn metadata(&self) -> HashMap<String, OwnedVariant> {
         let mut m = HashMap::new();
-        let mut put = |k: &str, v: Value<'_>| {
-            if let Ok(v) = OwnedValue::try_from(v) {
+        let mut put = |k: &str, v: Variant<'_>| {
+            if let Ok(v) = OwnedVariant::try_from(v) {
                 m.insert(k.to_string(), v);
             }
         };
         let track = self.track_id();
         if let Ok(p) = ObjectPath::try_from(track.as_str()) {
-            put("mpris:trackid", Value::ObjectPath(p));
+            put("mpris:trackid", Variant::ObjectPath(p));
         }
         if let Some(s) = &self.session {
             if s.duration_ms > 0 {
-                put("mpris:length", Value::I64((s.duration_ms * 1000) as i64));
+                put("mpris:length", Variant::I64((s.duration_ms * 1000) as i64));
             }
             if !self.art_path.is_empty() {
                 put(
                     "mpris:artUrl",
-                    Value::from(format!("file://{}", self.art_path)),
+                    Variant::from(format!("file://{}", self.art_path)),
                 );
             }
-            put("xesam:title", Value::from(s.title.clone()));
+            put("xesam:title", Variant::from(s.title.clone()));
             if !s.artist.is_empty() {
-                put("xesam:artist", Value::from(vec![s.artist.clone()]));
+                put("xesam:artist", Variant::from(vec![s.artist.clone()]));
             }
             if !s.album.is_empty() {
-                put("xesam:album", Value::from(s.album.clone()));
+                put("xesam:album", Variant::from(s.album.clone()));
             }
         }
         m
@@ -243,7 +243,7 @@ impl PlayerIface {
     #[zbus(property)]
     fn set_shuffle(&mut self, _on: bool) {}
     #[zbus(property)]
-    fn metadata(&self) -> HashMap<String, OwnedValue> {
+    fn metadata(&self) -> HashMap<String, OwnedVariant> {
         self.shared.lock().metadata()
     }
     #[zbus(property)]
