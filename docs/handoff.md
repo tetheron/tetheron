@@ -62,7 +62,7 @@
 > 0.6.0 closes it and is named in the changelog and the 0.6.0 release
 > notes. Open Dependabot pull requests: 49 to 54 (54 is zbus 6.9.0 and
 > needs code changes) and the Android ones 30, 32, 33, 43, which fail.
-> **2027-01-01:** The desktop is on zbus 6 (pull request 58, with sha2
+> **2026-12-31:** The desktop is on zbus 6 (pull request 58, with sha2
 > 0.11, hmac 0.13, prost 0.14 and protox 0.10). What changed in the code:
 > proxies no longer take `gen_blocking`, builder setters return the builder
 > and only `build()` can fail, queue sizes are `NonZeroUsize`,
