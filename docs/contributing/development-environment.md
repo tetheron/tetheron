@@ -95,13 +95,13 @@ You need this only to build the Android app or to run its unit tests.
 1. Install a JDK. CI builds with JDK 21 (Eclipse Temurin). JDK 17 also works,
    because the app is compiled for Java 17. Check with `java -version`.
 
-2. Install the Android SDK packages that the build uses: platform 35, build
-   tools 35.0.0 and the platform tools (which contain `adb`). With the SDK's
+2. Install the Android SDK packages that the build uses: platform 37.2, build
+   tools 36.0.0 and the platform tools (which contain `adb`). With the SDK's
    `sdkmanager`:
 
    ```sh
    sdkmanager --sdk_root=$HOME/Android/Sdk \
-     "platforms;android-35" "build-tools;35.0.0" platform-tools
+     "platforms;android-37.2" "build-tools;36.0.0" platform-tools
    ```
 
 3. Tell Gradle where the SDK is. Either set `ANDROID_HOME` to the SDK

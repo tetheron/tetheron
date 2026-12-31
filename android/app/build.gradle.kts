@@ -31,7 +31,6 @@ val listedLocales: List<String> = Regex("""<locale\s+android:name="([^"]+)"""")
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.wire)
@@ -39,7 +38,9 @@ plugins {
 
 android {
     namespace = "org.tether.android"
-    compileSdk = 35
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
         applicationId = "org.tether.android"

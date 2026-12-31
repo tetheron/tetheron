@@ -80,13 +80,13 @@ release can add clippy lints that an older local toolchain does not report.
 
 | Item | Value | Where |
 |---|---|---|
-| Kotlin | 2.1.21 | `android/gradle/libs.versions.toml` |
-| Android Gradle Plugin | 8.10.1 | `android/gradle/libs.versions.toml` |
-| Gradle | 8.11.1, through the wrapper | `android/gradle/wrapper/gradle-wrapper.properties` |
+| Kotlin | 2.5.0, through the Android Gradle Plugin's built-in Kotlin support (no `org.jetbrains.kotlin.android` plugin) | `android/gradle/libs.versions.toml` |
+| Android Gradle Plugin | 9.5.3 | `android/gradle/libs.versions.toml` |
+| Gradle | 9.9.4, through the wrapper | `android/gradle/wrapper/gradle-wrapper.properties` |
 | JDK in CI | 21 (Temurin) | `.github/workflows/android.yml` |
 | JVM target | 17 | `android/app/build.gradle.kts` |
-| `compileSdk` / `targetSdk` / `minSdk` | 35 / 35 / 34 | `android/app/build.gradle.kts` |
-| Protobuf code generation | Wire 5.3.11, plain Kotlin classes in `org.tether.proto.v1` | `android/app/build.gradle.kts` |
+| `compileSdk` / `targetSdk` / `minSdk` | 37.2 / 35 / 34 | `android/app/build.gradle.kts` |
+| Protobuf code generation | Wire 7.2.2, plain Kotlin classes in `org.tether.proto.v1` | `android/app/build.gradle.kts` |
 | Dependency versions | version catalogue | `android/gradle/libs.versions.toml` |
 | Release builds | R8 minification and resource shrinking | `android/app/proguard-rules.pro` |
 

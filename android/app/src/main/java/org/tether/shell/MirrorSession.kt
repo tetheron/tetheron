@@ -214,6 +214,7 @@ internal class MirrorSession(
         try {
             encoder = MediaCodec.createEncoderByType(MIME)
             val caps = encoder.codecInfo.getCapabilitiesForType(MIME).videoCapabilities
+                ?: throw IllegalStateException("the H.264 encoder reports no video capabilities")
             val size = Geometry.videoSize(display.width, display.height, cap, caps.widthAlignment, caps.heightAlignment)
             encoder.configure(format(size), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             surface = encoder.createInputSurface()
