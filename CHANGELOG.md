@@ -10,7 +10,8 @@ major feature release and may change the wire protocol additively).
 
 ### Added
 - An optional nautilus-python extension puts each paired phone directly in
-  the right-click menu of GNOME Files 43 and newer (#41).
+  the right-click menu of GNOME Files 43 and newer (#41). Underscores in
+  phone names are shown literally.
 - **Simplified Chinese** for the Android app, desktop app and daemon
   notifications. The phone offers it under Settings, Apps, Tetheron, Language.
   The desktop follows the session language. Translated by dongfang20101113

@@ -71,6 +71,16 @@ class MenuTests(unittest.TestCase):
             tetheron.Gio.SubprocessFlags.NONE,
         )
 
+    def test_underscores_are_literal_in_the_menu_only(self):
+        self.first.rename(self.scripts / "Send to Ada_Phone__2 using Tetheron")
+        (item,) = self.menu.get_file_items([selection("/tmp/my_file")])
+        self.assertEqual(item.label, "Send to Ada__Phone____2 using Tetheron")
+        item.activate()
+        self.launch.assert_called_once_with(
+            ["/opt/My App/tether-cli", "send-file", "--notify", "a" * 64, "/tmp/my_file"],
+            tetheron.Gio.SubprocessFlags.NONE,
+        )
+
     def test_only_local_regular_files(self):
         for invalid in (
             selection(None),

@@ -78,7 +78,8 @@ class TetheronMenu(GObject.GObject, Nautilus.MenuProvider):
             seen.add(device)
             item = Nautilus.MenuItem(
                 name="Tetheron::send-" + device,
-                label=script.name,
+                # Files treats a single underscore as a mnemonic marker.
+                label=script.name.replace("_", "__"),
                 icon="org.tether.Tether",
             )
             argv = [cli, "send-file", "--notify", device, *paths]
