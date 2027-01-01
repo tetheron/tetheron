@@ -99,6 +99,7 @@ silicon.
 | Debian 13 and newer | Supported, Debian package |
 | Fedora 40 and newer | Tarball (0.5.0). Not tested on Fedora itself; a user installed it on Aurora Fedora Remix 45 on ARM. |
 | Arch Linux and derivatives | AUR package `tetheron-bin`, maintained outside this project and for x86-64 only, or the tarball (0.5.0). The tarball was tested by a user on Arch Linux with Hyprland. |
+| openSUSE Tumbleweed | Tarball. Not tested on a full desktop. Leap 15.6 does not meet the library requirements. |
 | Other distributions with systemd, glibc 2.39, GTK 4.14 and libadwaita 1.5, or newer | Tarball (0.5.0). You find the dependencies' package names yourself. |
 | Distributions with glibc 2.39, GLib 2.80 and GStreamer 1.24, or newer | AppImage (from 0.6.0). GTK 4 and libadwaita are inside the file. Tested on Linux Mint 22.2 and in an Ubuntu 24.04 container only. |
 | Older distributions, and architectures other than the two above (32-bit ARM, RISC-V) | Nothing published. [Build from source](../contributing/build-and-run.md). |
@@ -168,25 +169,25 @@ environment.
 packages. It does not install suggested packages.
 
 The tarball's install script installs no packages. It checks for them and
-prints the install command. These are the packages of Fedora and Arch Linux
-that match the Debian ones. A message of the app or the daemon that names a
-missing package uses the name for the distribution it runs on (0.5.0), read
-from `/etc/os-release`. On a distribution outside these three families it
-describes the component.
+prints the install command. These are the packages of Fedora, Arch Linux and
+openSUSE Tumbleweed that match the Debian ones. The app and daemon read
+`/etc/os-release` and name the package for that distribution when a
+component is missing. Outside these four families the message describes
+the component.
 
-| Debian package | Fedora | Arch Linux |
-|---|---|---|
-| `libgtk-4-1`, `libadwaita-1-0` | `gtk4`, `libadwaita` | `gtk4`, `libadwaita` |
-| `avahi-daemon` | `avahi` | `avahi` |
-| `adb` | `android-tools` | `android-tools` |
-| `pipewire-bin`, `libspa-0.2-bluetooth` | `pipewire`, `pipewire-utils` | `pipewire`, `pipewire-audio` |
-| `wireplumber`, `bluez` | `wireplumber`, `bluez` | `wireplumber`, `bluez` |
-| `gstreamer1.0-plugins-base`, `gstreamer1.0-gl` | `gstreamer1-plugins-base` | `gst-plugins-base` |
-| `gstreamer1.0-plugins-good` | `gstreamer1-plugins-good` | `gst-plugins-good` |
-| `gstreamer1.0-plugins-bad` | `gstreamer1-plugins-bad-free` | `gst-plugins-bad` |
-| `gstreamer1.0-libav` | `gstreamer1-plugin-openh264` (decoder `openh264dec`) | `gst-libav` |
-| `ufw` | `firewalld` is the default firewall. No profile is installed for it. | `ufw` |
-| `v4l2loopback-dkms`, `v4l2loopback-utils` (0.5.0) | `akmod-v4l2loopback` from RPM Fusion Free | `v4l2loopback-dkms`, `v4l2loopback-utils`, kernel headers |
+| Debian package | Fedora | Arch Linux | openSUSE Tumbleweed |
+|---|---|---|---|
+| `libgtk-4-1`, `libadwaita-1-0` | `gtk4`, `libadwaita` | `gtk4`, `libadwaita` | `libgtk-4-1`, `libadwaita-1-0` |
+| `avahi-daemon` | `avahi` | `avahi` | `avahi` |
+| `adb` | `android-tools` | `android-tools` | `android-tools` |
+| `pipewire-bin`, `libspa-0.2-bluetooth` | `pipewire`, `pipewire-utils` | `pipewire`, `pipewire-audio` | `pipewire`, `pipewire-tools`, `pipewire-spa-plugins-0_2` |
+| `wireplumber`, `bluez` | `wireplumber`, `bluez` | `wireplumber`, `bluez` | `wireplumber`, `bluez` |
+| `gstreamer1.0-plugins-base`, `gstreamer1.0-gl` | `gstreamer1-plugins-base` | `gst-plugins-base` | `gstreamer-plugins-base` |
+| `gstreamer1.0-plugins-good` | `gstreamer1-plugins-good` | `gst-plugins-good` | `gstreamer-plugins-good` |
+| `gstreamer1.0-plugins-bad` | `gstreamer1-plugins-bad-free` | `gst-plugins-bad` | `gstreamer-plugins-bad` |
+| `gstreamer1.0-libav` | `gstreamer1-plugin-openh264` (decoder `openh264dec`) | `gst-libav` | `gstreamer-plugins-bad` with `libopenh264-8` from the openSUSE OpenH264 repository (`openh264dec`) |
+| `ufw` | `firewalld` is the default firewall. No profile is installed for it. | `ufw` | `firewalld` |
+| `v4l2loopback-dkms`, `v4l2loopback-utils` (0.5.0) | `akmod-v4l2loopback` from RPM Fusion Free | `v4l2loopback-dkms`, `v4l2loopback-utils`, kernel headers | `v4l2loopback-kmp-default` (default kernel), `v4l2loopback-utils` |
 
 ### What each feature needs
 

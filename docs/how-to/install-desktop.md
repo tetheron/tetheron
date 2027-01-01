@@ -19,8 +19,9 @@ see [Install the AppImage](install-appimage.md).
 - For the Debian package you need Ubuntu 24.04, Linux Mint 22 or Debian 13,
   or a newer version of one of them.
 - For the tarball you need a distribution with systemd, glibc 2.39, GTK 4.14
-  and libadwaita 1.5, or newer versions. Fedora 40 and newer and Arch Linux
-  have them. See [Supported platforms](../reference/supported-platforms.md).
+  and libadwaita 1.5, or newer versions. Fedora 40 and newer, Arch Linux
+  and openSUSE Tumbleweed have them.
+  See [Supported platforms](../reference/supported-platforms.md).
 
 On a system that fits neither,
 [build from source](../contributing/build-and-run.md).
@@ -111,6 +112,18 @@ install those first.
      wireplumber bluez gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav
    ```
 
+   On openSUSE Tumbleweed:
+
+   ```sh
+   sudo zypper install libgtk-4-1 libadwaita-1-0 avahi android-tools pipewire \
+     pipewire-tools pipewire-spa-plugins-0_2 wireplumber bluez \
+     gstreamer-plugins-base gstreamer-plugins-good gstreamer-plugins-bad libopenh264-8
+   ```
+
+   Use `libopenh264-8` from the openSUSE OpenH264 repository for video.
+   Check with `rpm -q libopenh264-8`. If the version contains `noopenh264`,
+   you have a placeholder. Leap 15.6 is too old for this tarball.
+
    On another distribution, install its packages for the same components.
    [Supported platforms](../reference/supported-platforms.md#package-dependencies)
    lists what each one is for.
@@ -148,6 +161,10 @@ The script enables the daemon for every user, as the Debian package does.
 `./install.sh --help` lists its options. The reference page
 [Configuration and files](../reference/configuration.md#files-installed-by-the-tarball)
 lists the files it installs.
+
+On openSUSE Tumbleweed with the default kernel, the optional webcam
+packages are `v4l2loopback-kmp-default` and `v4l2loopback-utils`. The kernel
+module must match your running kernel.
 
 These packages are optional:
 

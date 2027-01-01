@@ -4,9 +4,10 @@
 //!
 //! The daemon and the app name a package when something optional is missing
 //! (a GStreamer plug-in, the virtual camera's kernel module). Package names
-//! differ between the Debian family, Fedora and Arch Linux, so the hints are
-//! built here. The same names are in `packaging/tarball/install.sh` and in
-//! `docs/reference/supported-platforms.md`; change them together.
+//! differ between the Debian family, Fedora, Arch Linux and openSUSE, so
+//! the hints are built here. The same names are in
+//! `packaging/tarball/install.sh` and `docs/reference/supported-platforms.md`.
+//! Change them together.
 
 use std::sync::OnceLock;
 
@@ -21,6 +22,8 @@ pub enum Family {
     Fedora,
     /// Arch Linux and its derivatives (`pacman`).
     Arch,
+    /// openSUSE and its derivatives (`zypper`).
+    Suse,
     /// Anything else: hints describe the component instead of naming a package.
     Other,
 }
@@ -69,6 +72,7 @@ impl Family {
                 "debian" | "ubuntu" | "linuxmint" => Some(Family::Debian),
                 "fedora" | "rhel" | "centos" => Some(Family::Fedora),
                 "arch" | "archlinux" | "manjaro" | "endeavouros" | "cachyos" => Some(Family::Arch),
+                "opensuse" | "opensuse-tumbleweed" | "opensuse-leap" | "suse" => Some(Family::Suse),
                 _ => None,
             })
             .unwrap_or(Family::Other)
@@ -91,6 +95,11 @@ impl Family {
             (Family::Arch, GstGood) => "gst-plugins-good",
             (Family::Arch, GstBad) => "gst-plugins-bad",
             (Family::Arch, H264Decoder) => "gst-libav",
+            (Family::Suse, GstBase) => "gstreamer-plugins-base",
+            (Family::Suse, GstGood) => "gstreamer-plugins-good",
+            (Family::Suse, GstBad) => "gstreamer-plugins-bad",
+            // The OpenH264 plug-in comes with the parser in gstreamer-plugins-bad.
+            (Family::Suse, H264Decoder) => "libopenh264-8",
             (Family::Other, _) => return None,
         })
     }
@@ -135,6 +144,7 @@ impl Family {
             Family::Arch => {
                 Some("sudo pacman -S --needed v4l2loopback-dkms v4l2loopback-utils linux-headers")
             }
+            Family::Suse => Some("sudo zypper install v4l2loopback-kmp-default v4l2loopback-utils"),
             Family::Other => None,
         }
     }
@@ -148,7 +158,7 @@ impl Family {
                 "For another kernel than “linux”, name its headers package in place of \
                  “linux-headers”.",
             ),
-            Family::Debian | Family::Other => String::new(),
+            Family::Debian | Family::Suse | Family::Other => String::new(),
         }
     }
 }
@@ -180,8 +190,13 @@ mod tests {
             ("ID=endeavouros\nID_LIKE='arch'\n", Family::Arch),
             (
                 "ID=\"opensuse-tumbleweed\"\nID_LIKE=\"opensuse suse\"\n",
-                Family::Other,
+                Family::Suse,
             ),
+            ("ID=opensuse-tumbleweed\n", Family::Suse),
+            ("ID=opensuse-leap\n", Family::Suse),
+            ("ID=derivative\nID_LIKE='opensuse suse'\n", Family::Suse),
+            ("ID=derivative\nID_LIKE=suse\n", Family::Suse),
+            ("ID=arch\nID_LIKE=suse\n", Family::Arch),
             ("ID=nixos\n", Family::Other),
             ("", Family::Other),
         ];
@@ -198,7 +213,7 @@ mod tests {
     #[test]
     fn every_known_family_names_every_package() {
         use Component::*;
-        for family in [Family::Debian, Family::Fedora, Family::Arch] {
+        for family in [Family::Debian, Family::Fedora, Family::Arch, Family::Suse] {
             for component in [GstBase, GstGood, GstBad, H264Decoder] {
                 let package = family.package(component).expect("package");
                 assert_eq!(family.what_to_install(component), package);
@@ -218,6 +233,20 @@ mod tests {
             Some("gstreamer1-plugin-openh264")
         );
         assert_eq!(Family::Arch.package(GstGood), Some("gst-plugins-good"));
+    }
+
+    #[test]
+    fn tumbleweed_packages() {
+        use Component::*;
+        let family = Family::Suse;
+        assert_eq!(family.package(GstBase), Some("gstreamer-plugins-base"));
+        assert_eq!(family.package(GstGood), Some("gstreamer-plugins-good"));
+        assert_eq!(family.package(GstBad), Some("gstreamer-plugins-bad"));
+        assert_eq!(family.package(H264Decoder), Some("libopenh264-8"));
+        assert_eq!(
+            family.v4l2loopback_command(),
+            Some("sudo zypper install v4l2loopback-kmp-default v4l2loopback-utils")
+        );
     }
 
     #[test]

@@ -99,8 +99,8 @@ The tarball below works on Arch Linux too.
 
 For other distributions there is a tarball with an install script,
 `tether-<version>-linux-x86_64.tar.gz`. It needs glibc 2.39, GTK 4.14 and
-libadwaita 1.5 or newer (Fedora 40+, Arch Linux). Install the dependencies
-first.
+libadwaita 1.5 or newer (Fedora 40+, Arch Linux, openSUSE Tumbleweed).
+Install the dependencies first.
 
 Fedora:
 
@@ -117,6 +117,19 @@ sudo pacman -S --needed gtk4 libadwaita avahi android-tools pipewire pipewire-au
   wireplumber bluez gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav
 sudo systemctl enable --now avahi-daemon.service bluetooth.service
 ```
+
+openSUSE Tumbleweed:
+
+```sh
+sudo zypper install libgtk-4-1 libadwaita-1-0 avahi android-tools pipewire \
+  pipewire-tools pipewire-spa-plugins-0_2 wireplumber bluez \
+  gstreamer-plugins-base gstreamer-plugins-good gstreamer-plugins-bad libopenh264-8
+sudo systemctl enable --now avahi-daemon.service bluetooth.service
+```
+
+Use `libopenh264-8` from the openSUSE OpenH264 repository for video.
+The `noopenh264` build is a placeholder. Leap 15.6 is too old for this
+tarball.
 
 Then unpack the tarball and run the script. It checks the dependencies,
 installs under `/usr/local` and enables the daemon:

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
 # Install Tetheron from the release tarball on a distribution that has no
-# Debian package (Fedora, Arch and their relatives).
+# Debian package (Fedora, Arch, openSUSE and their relatives).
 #
 #   sudo ./install.sh               install or update, under /usr/local
 #   sudo ./install.sh --uninstall   remove what this script installed
@@ -36,6 +36,7 @@ set -eu
 
 FEDORA_REQUIRED="gtk4 libadwaita avahi android-tools pipewire pipewire-utils wireplumber bluez gstreamer1-plugins-base gstreamer1-plugins-good gstreamer1-plugins-bad-free gstreamer1-plugin-openh264"
 ARCH_REQUIRED="gtk4 libadwaita avahi android-tools pipewire pipewire-audio wireplumber bluez gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav"
+SUSE_REQUIRED="libgtk-4-1 libadwaita-1-0 avahi android-tools pipewire pipewire-tools pipewire-spa-plugins-0_2 wireplumber bluez gstreamer-plugins-base gstreamer-plugins-good gstreamer-plugins-bad libopenh264-8"
 
 # --- Arguments ----------------------------------------------------------------
 
@@ -136,7 +137,7 @@ EOF
 
 # --- Dependency check ---------------------------------------------------------
 
-# "fedora", "arch", "debian" or "other", from /etc/os-release.
+# "fedora", "arch", "suse", "debian" or "other", from /etc/os-release.
 distro_family() {
     ids=$(
         ID=''
@@ -149,6 +150,7 @@ distro_family() {
         case "$id" in
             fedora | rhel | centos) echo fedora && return ;;
             arch | archlinux | manjaro | endeavouros | cachyos) echo arch && return ;;
+            opensuse | opensuse-tumbleweed | opensuse-leap | suse) echo suse && return ;;
             debian | ubuntu | linuxmint) echo debian && return ;;
         esac
     done
@@ -162,6 +164,10 @@ print_install_command() {
             ;;
         arch)
             echo "  sudo pacman -S --needed $ARCH_REQUIRED"
+            ;;
+        suse)
+            echo "  sudo zypper install $SUSE_REQUIRED"
+            echo "  On Tumbleweed, use libopenh264-8 from the openSUSE OpenH264 repository."
             ;;
         debian)
             echo "  This system uses Debian packages. Install the .deb from the releases"
@@ -185,6 +191,19 @@ have_gst_plugin() {
         [ -e "$dir/libgst$1.so" ] && return 0
     done
     return 1
+}
+
+have_h264_decoder() {
+    have_gst_plugin libav && return 0
+    have_gst_plugin openh264 || return 1
+    # Tumbleweed's noopenh264 provides the same library and plug-in files
+    # as the decoder but cannot decode video.
+    if [ "$(distro_family)" = suse ] && command -v rpm >/dev/null 2>&1; then
+        case "$(rpm -q --qf '%{VERSION}' libopenh264-8 2>/dev/null)" in
+            *noopenh264*) return 1 ;;
+        esac
+    fi
+    return 0
 }
 
 # The processor a program is built for, as `uname -m` names it, from the
@@ -266,7 +285,7 @@ opengl the phone screen window
 video4linux2 phone as webcam
 videoparsersbad the phone screen window, webcam
 EOF
-    if ! have_gst_plugin libav && ! have_gst_plugin openh264; then
+    if ! have_h264_decoder; then
         missing_optional=$((missing_optional + 1))
         echo "missing: a software H.264 decoder for GStreamer (the phone screen window, webcam)"
     fi

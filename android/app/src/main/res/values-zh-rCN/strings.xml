@@ -33,7 +33,7 @@
     <string name="status_connected_one">已连接到 %1$s</string>
     <!-- %1$d: number of PCs, always 2 or more. -->
     <string name="status_connected_many">已连接到 %1$d 台电脑</string>
-    <string name="status_no_paired">单击与电脑配对</string>
+    <string name="status_no_paired">点击与电脑配对</string>
     <!-- Button on the status notification and on the "find my phone" alert. -->
     <string name="action_stop">停止</string>
     <string name="action_send_clipboard">发送剪贴板内容</string>
@@ -51,10 +51,10 @@
     <string name="onboarding_notif_perm_granted">已授权</string>
 
     <!-- ===== Onboarding: notification access ===== -->
-    <string name="onboarding_notif_access_title">通知读取权限</string>
+    <string name="onboarding_notif_access_title">通知使用权</string>
     <string name="onboarding_notif_access_body">Tetheron 需要获得通知使用权，才能将通知同步到电脑。请点击下方按钮，在列表中找到 Tetheron 并打开开关。</string>
-    <string name="onboarding_notif_access_open">打开通知权限设置</string>
-    <string name="onboarding_notif_access_on">已获得通知权限</string>
+    <string name="onboarding_notif_access_open">打开通知使用权设置</string>
+    <string name="onboarding_notif_access_on">已开启通知使用权</string>
     <!-- Title of the help card after the user came back without turning the switch on. -->
     <string name="onboarding_notif_access_restricted_title_attempted">开关是灰色的？请先允许受限设置</string>
     <string name="onboarding_notif_access_restricted_title">应用是从应用商店以外的来源安装的吗？</string>
@@ -62,12 +62,12 @@
     <string name="onboarding_notif_access_restricted_step1">长按 Tetheron 图标，打开“应用信息”（也可以前往“设置 → 应用 → Tetheron”）。</string>
     <string name="onboarding_notif_access_restricted_step2">点击右上角的 ⋮ 菜单。</string>
     <string name="onboarding_notif_access_restricted_step3">选择“允许受限设置”并确认。</string>
-    <string name="onboarding_notif_access_restricted_step4">返回此处，重新打开通知权限设置，然后就能操作开关了。</string>
+    <string name="onboarding_notif_access_restricted_step4">返回此处，重新打开通知使用权设置，然后就能操作开关了。</string>
     <string name="onboarding_notif_access_restricted_note">在 Android 13 及更高版本中，从应用商店以外的来源安装的应用需要先允许受限设置，才能开启通知使用权。此操作只需进行一次即可。</string>
 
     <!-- ===== Onboarding: battery optimisation ===== -->
     <string name="onboarding_battery_title">在后台保持连接</string>
-    <string name="onboarding_battery_body">息屏后，安卓系统可能会暂停 Tetheron，导致通知停止同步。为 Tetheron 关闭电池优化，就可以保持与电脑的连接。Tetheron 不使用唤醒锁，仅在收到数据时唤醒。</string>
+    <string name="onboarding_battery_body">息屏后，Android 系统可能会暂停 Tetheron，导致通知停止同步。为 Tetheron 关闭电池优化，就可以保持与电脑的连接。Tetheron 不使用唤醒锁，仅在收到数据时唤醒。</string>
     <string name="onboarding_battery_allow">允许不受限制地使用电池</string>
     <string name="onboarding_battery_off">已为 Tetheron 关闭电池优化。</string>
 
@@ -94,7 +94,7 @@
     <!-- ===== Onboarding: photos and files ===== -->
     <string name="onboarding_photos_title">图片和文件</string>
     <!-- Downloads/Tether is a folder name; keep it as it is. -->
-    <string name="onboarding_photos_body">你可以在电脑上浏览本机的照片、截屏和视频，将它们拖到电脑上，也可以双向传输文件。电脑发送的文件会保存到 Downloads/Tether文件夹内。对于手机的照片访问权限仅限为读取。通过电脑删除照片时，每次都需要在手机上确认，除非你在手机设置中授予了所有文件访问权限。</string>
+    <string name="onboarding_photos_body">你可以在电脑上浏览本机的照片、截屏和视频，将它们拖到电脑上，也可以双向传输文件。电脑发送的文件会保存到 Downloads/Tether 文件夹内。默认仅可读取手机中的照片。通过电脑删除照片时，每次都需要在手机上确认，除非你在手机设置中授予了所有文件访问权限。</string>
     <string name="onboarding_photos_allow">允许访问照片和视频</string>
     <string name="onboarding_photos_perm_photos">照片和视频</string>
     <string name="onboarding_photos_perm_files">文件传输</string>
@@ -194,7 +194,7 @@
     <!-- %1$s: name of the PC. -->
     <string name="pairing_done_title">已与 %1$s 配对</string>
     <string name="pairing_done_text">本机已固定这台电脑的密钥。此后，该电脑只有使用此密钥才能连接。</string>
-    <string name="pairing_failed_title">配对尚未完成</string>
+    <string name="pairing_failed_title">配对未完成</string>
     <string name="pairing_none">当前没有正在进行的配对。</string>
 
     <!-- ===== Pairing: why it did not complete ===== -->
@@ -311,7 +311,7 @@
     <string name="settings_photos_desc">浏览和复制照片、截屏及视频</string>
     <string name="settings_auto_accept">自动接收文件</string>
     <!-- Downloads/Tether is a folder name; keep it as it is. -->
-    <string name="settings_auto_accept_desc">已配对电脑发来的文件会直接保存到 Downloads/Tether文件夹，无需确认</string>
+    <string name="settings_auto_accept_desc">已配对电脑发来的文件会直接保存到 Downloads/Tether 文件夹，无需确认</string>
     <string name="settings_clipboard">剪贴板</string>
     <string name="settings_clipboard_desc">允许电脑写入本机剪贴板。要将本机剪贴板内容发送到电脑，请使用快捷设置图块</string>
     <string name="settings_calls">通话</string>
@@ -337,7 +337,7 @@
     <string name="settings_all_files">所有文件访问权限</string>
     <string name="settings_all_files_granted">已授权，通过电脑删除照片时无需在手机上确认</string>
     <string name="settings_all_files_optional">可选。允许电脑直接删除照片，无需在手机上确认</string>
-    <string name="settings_notif_access">通知权限</string>
+    <string name="settings_notif_access">通知使用权</string>
     <string name="settings_notif_access_needed">同步通知和控制媒体播放需要此权限</string>
     <string name="settings_service_title">后台服务</string>
     <!-- %1$s: port number, for example 7360. -->

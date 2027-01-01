@@ -32,6 +32,32 @@ cd "$tmp"/tether-*/
 
 ./install.sh --help >/dev/null || fail "--help"
 
+# Check the suggested command without depending on the build host's packages.
+# Point a copy at a fixture and make one optional component absent.
+sed 's|/etc/os-release|./os-release|g; s/^avahi-daemon /tether-test-missing /' install.sh >"$tmp/check.sh"
+for release in 'ID=opensuse-tumbleweed' 'ID_LIKE="opensuse suse"' 'ID_LIKE=suse'; do
+    echo "$release" >"$tmp/os-release"
+    (cd "$tmp" && sh ./check.sh --check) >"$tmp/hints"
+    grep -q '^  sudo zypper install .*gstreamer-plugins-bad' "$tmp/hints" ||
+        fail "no openSUSE package hints for $release"
+done
+
+# Model the two builds of libopenh264-8 without depending on host codecs.
+sed -n '/^have_h264_decoder() {/,/^}/p' install.sh >"$tmp/decoder.sh"
+# The sourced decoder calls the three stubs below indirectly.
+# shellcheck disable=SC2317
+(
+    # shellcheck disable=SC1091
+    . "$tmp/decoder.sh"
+    distro_family() { echo suse; }
+    have_gst_plugin() { [ "$1" = openh264 ]; }
+    rpm() { echo "$version"; }
+    version=2.6.0~noopenh264
+    if have_h264_decoder; then fail "accepted the placeholder decoder"; fi
+    version=2.6.0
+    have_h264_decoder || fail "rejected OpenH264"
+)
+
 # Default prefix.
 DESTDIR="$tmp/root" ./install.sh --skip-checks >/dev/null || fail "install with DESTDIR"
 for program in tetherd tether tether-cli tether-uninstall; do

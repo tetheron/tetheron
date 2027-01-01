@@ -1,8 +1,8 @@
 # Tetheron for Linux
 
 This tarball holds the desktop side of Tetheron for distributions without a
-Debian package, such as Fedora and Arch Linux: the daemon `tetherd`, the app
-`tether` and the command-line tool `tether-cli`. The end of the tarball's
+Debian package, such as Fedora, Arch Linux and openSUSE Tumbleweed: the daemon
+`tetherd`, the app `tether` and the command-line tool `tether-cli`. The end of the tarball's
 name says which processor it is for: `x86_64` (Intel and AMD) or `aarch64`
 (64-bit ARM). The install script refuses the wrong one. On Debian, Ubuntu
 and Linux Mint, install the `.deb` from the
@@ -25,6 +25,19 @@ and Linux Mint, install the `.deb` from the
      wireplumber bluez gst-plugins-base gst-plugins-good gst-plugins-bad gst-libav
    sudo systemctl enable --now avahi-daemon.service bluetooth.service
    ```
+
+   openSUSE Tumbleweed:
+
+   ```sh
+   sudo zypper install libgtk-4-1 libadwaita-1-0 avahi android-tools pipewire \
+     pipewire-tools pipewire-spa-plugins-0_2 wireplumber bluez \
+     gstreamer-plugins-base gstreamer-plugins-good gstreamer-plugins-bad libopenh264-8
+   sudo systemctl enable --now avahi-daemon.service bluetooth.service
+   ```
+
+   Use `libopenh264-8` from the openSUSE OpenH264 repository for video.
+   The `noopenh264` build is a placeholder. Leap 15.6 is too old for this
+   tarball.
 
 2. Install Tetheron. The script checks the dependencies first and installs
    under `/usr/local`:
