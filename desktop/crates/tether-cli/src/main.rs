@@ -50,6 +50,9 @@ enum CompletionShell {
     Fish,
 }
 
+// The daemon treats unknown kinds as "all". Reject typos before selecting files.
+const MEDIA_KINDS: [&str; 4] = ["all", "image", "video", "screenshot"];
+
 #[derive(Subcommand)]
 enum Cmd {
     /// Print the tab completion script for a shell. Needs no daemon.
@@ -310,7 +313,7 @@ enum Cmd {
         /// Device id or unique prefix.
         id: String,
         /// Kind filter.
-        #[arg(default_value = "all")]
+        #[arg(default_value = "all", value_parser = MEDIA_KINDS)]
         kind: String,
         /// Maximum items.
         #[arg(long, default_value_t = 50)]
@@ -356,11 +359,11 @@ enum Cmd {
         #[arg(long, default_value = "")]
         album: String,
         /// Only this kind: all | image | video | screenshot.
-        #[arg(long, default_value = "all")]
+        #[arg(long, default_value = "all", value_parser = MEDIA_KINDS)]
         kind: String,
         /// Only items from this day on (YYYY-MM-DD, UTC) or Unix time in ms.
-        #[arg(long)]
-        since: Option<String>,
+        #[arg(long, value_parser = parse_since)]
+        since: Option<u64>,
         /// At most this many items, newest first (0 = no limit).
         #[arg(long, default_value_t = 0)]
         limit: u32,
@@ -736,7 +739,7 @@ async fn main() -> anyhow::Result<()> {
             let select = PhotoSelection {
                 album,
                 kind,
-                since_ms: since.as_deref().map(parse_since).transpose()?,
+                since_ms: since,
                 limit,
                 all,
             };
@@ -2162,7 +2165,14 @@ fn parse_since(v: &str) -> anyhow::Result<u64> {
     let [y, m, d] = parts[..] else {
         bail!("--since takes YYYY-MM-DD or milliseconds, got {v:?}");
     };
-    if !(1970..=9999).contains(&y) || !(1..=12).contains(&m) || !(1..=31).contains(&d) {
+    let last_day = match m {
+        2 if y % 4 == 0 && (y % 100 != 0 || y % 400 == 0) => 29,
+        2 => 28,
+        4 | 6 | 9 | 11 => 30,
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        _ => 0,
+    };
+    if !(1970..=9999).contains(&y) || !(1..=last_day).contains(&d) {
         bail!("--since: no such date {v:?}");
     }
     // Days from civil (Howard Hinnant's algorithm), the inverse of `fmt_time`.
@@ -3555,10 +3565,30 @@ mod tests {
     }
 
     #[test]
+    fn photo_commands_reject_unknown_kinds() {
+        let photos = ["tether-cli", "photos", "a"];
+        let save = ["tether-cli", "save-photos", "a", "--to", ".", "--kind"];
+        for args in [photos.as_slice(), save.as_slice()] {
+            for kind in ["all", "image", "video", "screenshot"] {
+                assert!(Cli::try_parse_from(args.iter().copied().chain([kind])).is_ok());
+            }
+            assert!(Cli::try_parse_from(args.iter().copied().chain(["images"])).is_err());
+        }
+    }
+
+    #[test]
+    fn save_photos_validates_since_before_connecting() {
+        let args = ["tether-cli", "save-photos", "a", "--to", ".", "--since"];
+        assert!(Cli::try_parse_from(args.into_iter().chain(["2026-02-29"])).is_err());
+        assert!(Cli::try_parse_from(args.into_iter().chain(["2024-02-29"])).is_ok());
+    }
+
+    #[test]
     fn since_takes_a_date_or_milliseconds() {
         assert_eq!(parse_since("1970-01-01").unwrap(), 0);
         assert_eq!(parse_since("2026-12-14").unwrap(), 1_797_206_400_000);
         assert_eq!(parse_since("2024-02-29").unwrap(), 1_709_164_800_000);
+        assert_eq!(parse_since("2000-02-29").unwrap(), 951_782_400_000);
         assert_eq!(parse_since(" 1700000000000 ").unwrap(), 1_700_000_000_000);
         // The date round-trips through the formatter of the listings.
         assert!(fmt_time(parse_since("2025-03-01").unwrap()).starts_with("2025-03-01 00:00"));
@@ -3567,6 +3597,11 @@ mod tests {
             "yesterday",
             "2026-13-01",
             "2026-00-10",
+            "2026-01-00",
+            "2026-02-29",
+            "2024-02-30",
+            "2100-02-29",
+            "2026-04-31",
             "1969-12-31",
             "2026-1",
             "1-2-3-4",

@@ -479,7 +479,8 @@ tether-cli photos [--limit <N>] [--album <NAME>] <ID> [KIND]
 
 Lists gallery items: id, time, name, dimensions, size, album and the path of
 a cached thumbnail. `KIND` is `all` (default), `image`, `video` or
-`screenshot`. When the index is empty the command asks the phone and waits up
+`screenshot`. Both `photos` and `save-photos` reject other kinds.
+When the index is empty the command asks the phone and waits up
 to 20 s. The last line gives the number of items and `(more available)`
 when the limit cut the list.
 
@@ -535,7 +536,7 @@ and asks the phone for older parts of the gallery as needed.
 | `--to <DIR>` | Target directory (required) | |
 | `--album <NAME>` | Only this album (see `albums`) | all albums |
 | `--kind <KIND>` | `all`, `image`, `video` or `screenshot` | `all` |
-| `--since <DATE>` | Only items from this day on: `YYYY-MM-DD` (UTC) or Unix time in milliseconds | |
+| `--since <DATE>` | Only items from a valid calendar date (`YYYY-MM-DD`, UTC) or Unix time in milliseconds onward | |
 | `--limit <N>` | At most `N` items | no limit |
 | `--all` | The whole gallery; needed when no id and no other selection is given | |
 

@@ -59,6 +59,9 @@ major feature release and may change the wire protocol additively).
   still brings zbus 5 with it.
 
 ### Fixed
+- `tether-cli photos` and `save-photos` reject unknown media kinds. A typo
+  in `--kind` could select the whole gallery. `save-photos --since` also
+  rejects dates such as 31 April that used to roll into the next month.
 - In Messages, email addresses with the same digits no longer count as the
   same recipient. Those digits no longer suggest unrelated phone numbers
   (#61).
