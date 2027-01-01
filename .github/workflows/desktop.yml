@@ -47,6 +47,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Test the Nautilus extension
+        run: python3 -m unittest discover -s nautilus -v
+
       - name: Install system libraries (GTK4, libadwaita, D-Bus)
         run: |
           sudo apt-get update

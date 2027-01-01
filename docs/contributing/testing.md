@@ -36,6 +36,17 @@ the enhanced tier messages between them.
 Tests that decode video or play audio skip an element that is not installed
 and print `skipping: GStreamer element … is not installed`.
 
+## Run the Nautilus extension tests
+
+From the repository root:
+
+```sh
+python3 -m unittest discover -s desktop/nautilus -v
+```
+
+The tests use Python's standard library and mock the GNOME bindings. They
+run without a desktop session or a paired phone.
+
 ## Run the Android unit tests
 
 ```sh
@@ -58,7 +69,7 @@ repository changed.
 
 | Workflow | Runs when these change | Commands |
 |---|---|---|
-| [Desktop](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `desktop/`, `proto/` | `shellcheck` over the packaging scripts, `desktop-file-validate`, `appstreamcli validate`, `po/update-pot.sh --check`, `po/check.sh --self-test` and `po/check.sh`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`. Then the release build, the `.deb`, the tarball with `packaging/tarball/test.sh`, and the AppImage with `packaging/appimage/check-appimage.sh --container`. |
+| [Desktop](https://github.com/tetheron/tetheron/blob/main/.github/workflows/desktop.yml) | `desktop/`, `proto/` | [Nautilus extension tests](#run-the-nautilus-extension-tests), `shellcheck` over the packaging scripts, `desktop-file-validate`, `appstreamcli validate`, `po/update-pot.sh --check`, `po/check.sh --self-test` and `po/check.sh`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`. Then the release build, the `.deb`, the tarball with `packaging/tarball/test.sh`, and the AppImage with `packaging/appimage/check-appimage.sh --container`. |
 | [Audit](https://github.com/tetheron/tetheron/blob/main/.github/workflows/audit.yml) | `desktop/`, and every Monday | `cargo deny check` (advisories, licences, bans, sources; `desktop/deny.toml`) and `cargo audit` |
 | [Android](https://github.com/tetheron/tetheron/blob/main/.github/workflows/android.yml) | `android/`, `proto/` | `./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug` |
 | [Docs](https://github.com/tetheron/tetheron/blob/main/.github/workflows/docs.yml) | `docs/`, `book.toml`, `CHANGELOG.md` | `python3 docs/tools/check_links.py`, `mdbook build` |
