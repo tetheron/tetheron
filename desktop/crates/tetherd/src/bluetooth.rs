@@ -373,7 +373,7 @@ impl Agent {
                 Ok(())
             }
             None => Err(AgentError::Rejected(
-                "not the device Tether is pairing".into(),
+                "not the device Tetheron is pairing".into(),
             )),
         }
     }
@@ -381,7 +381,7 @@ impl Agent {
     fn request_authorization(&self, device: OwnedObjectPath) -> Result<(), AgentError> {
         self.expected_for(&device)
             .map(|_| ())
-            .ok_or_else(|| AgentError::Rejected("not the device Tether is pairing".into()))
+            .ok_or_else(|| AgentError::Rejected("not the device Tetheron is pairing".into()))
     }
 
     fn authorize_service(&self, device: OwnedObjectPath, _uuid: String) -> Result<(), AgentError> {

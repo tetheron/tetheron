@@ -18,7 +18,7 @@ with one feature are covered in that feature's guide, linked from
 | A build signed with a different key is installed (a debug build and a release build) | Uninstall the installed build first, then pair again: see [Install Tetheron on Android](install-android.md#switch-between-a-debug-build-and-a-release-build) |
 | The phone runs Android 13 or older | The app needs Android 14 or newer |
 
-### The desktop app says "Tether service is not running"
+### The desktop app says "Tetheron service is not running"
 
 The daemon `tetherd` is not running in your session.
 
@@ -47,7 +47,7 @@ again, fixes that.
 |---|---|
 | GNOME has no tray of its own | Install and enable an AppIndicator extension |
 | The tray icon is switched off | Open **Preferences** and switch on **Show tray icon** under **Desktop integration** |
-| The app is not running after login | Switch on **Start Tether in background at login** in the same place |
+| The app is not running after login | Switch on **Start Tetheron in background at login** in the same place |
 
 See [Install Tetheron on Linux](install-desktop.md#show-the-tray-icon).
 
@@ -138,7 +138,7 @@ Right after pairing, messages and photos take up to a minute to fill in.
 
 ### The Do not disturb switch on the desktop is disabled
 
-The row says **Grant Tether notification-policy access on the phone to
+The row says **Grant Tetheron notification-policy access on the phone to
 change this**. On the phone, open the app's **Settings**, tap **Do Not
 Disturb access** under **Special access** and allow the app.
 

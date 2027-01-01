@@ -258,7 +258,7 @@ impl PreferencesDialog {
         imp.auto_accept_row
             .set_title(&gettext("Accept files from paired phones automatically"));
         imp.auto_accept_row.set_subtitle(&gettext(
-            "When off, Tether asks before each incoming transfer",
+            "When off, Tetheron asks before each incoming transfer",
         ));
         let dialog = self.clone();
         imp.auto_accept_row.connect_active_notify(move |row| {
@@ -291,7 +291,7 @@ impl PreferencesDialog {
         imp.clipboard_group.set_description(Some(&if ClipboardSync::is_wayland() {
             gettext("On Wayland, text copied on this desktop is sent to the phone only while the Tetheron window is focused.")
         } else {
-            gettext("Text copied on this desktop is pushed to the phone; text the phone shares via the Tether tile lands on this clipboard.")
+            gettext("Text copied on this desktop is pushed to the phone; text the phone shares via the Tetheron tile lands on this clipboard.")
         }));
         imp.clipboard_row.set_title(&gettext("Sync clipboard"));
         let labels: Vec<String> = ClipboardSyncMode::ALL.iter().map(|m| m.label()).collect();
@@ -339,7 +339,7 @@ impl PreferencesDialog {
         {
             imp.software_decoding_row.set_sensitive(false);
             imp.software_decoding_row
-                .set_subtitle(&gettext("This build of Tether cannot show video"));
+                .set_subtitle(&gettext("This build of Tetheron cannot show video"));
         }
         let dialog = self.clone();
         imp.software_decoding_row.connect_active_notify(move |row| {
@@ -362,7 +362,7 @@ impl PreferencesDialog {
             .title(gettext("Desktop integration"))
             .build();
         imp.autostart_row
-            .set_title(&gettext("Start Tether in background at login"));
+            .set_title(&gettext("Start Tetheron in background at login"));
         imp.autostart_row.set_subtitle(&gettext(
             "Adds an autostart entry that launches `tether --background`",
         ));
@@ -384,7 +384,7 @@ impl PreferencesDialog {
 
         imp.tray_row.set_title(&gettext("Show tray icon"));
         imp.tray_row.set_subtitle(&gettext(
-            "Status icon with battery and quick actions; keeps Tether running when the window is closed",
+            "Status icon with battery and quick actions; keeps Tetheron running when the window is closed",
         ));
         #[cfg(not(feature = "tray"))]
         {
@@ -481,9 +481,9 @@ impl PreferencesDialog {
             }
             None => {
                 imp.version_row
-                    .set_subtitle(&gettext("Tether service is not running"));
+                    .set_subtitle(&gettext("Tetheron service is not running"));
                 imp.daemon_group.set_description(Some(&gettext(
-                    "Start the Tether service to change these settings.",
+                    "Start the Tetheron service to change these settings.",
                 )));
             }
         }

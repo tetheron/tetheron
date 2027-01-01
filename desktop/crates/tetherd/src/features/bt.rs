@@ -180,7 +180,7 @@ impl Features {
         }
         let names = self.bt_names(dev);
         if names.is_empty() {
-            anyhow::bail!("the phone's name is unknown; connect it over Tether first");
+            anyhow::bail!("the phone's name is unknown; connect it over Tetheron first");
         }
         let target = PairTarget {
             device_id: dev.id.clone(),

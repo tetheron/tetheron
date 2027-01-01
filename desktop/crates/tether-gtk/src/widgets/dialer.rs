@@ -377,7 +377,7 @@ impl Dialer {
         imp.call_button.set_tooltip_text(Some(&if !d.connected {
             gettext("The phone is not connected")
         } else if !d.can_dial {
-            gettext("The phone does not allow Tether to place calls (grant the Phone permission)")
+            gettext("The phone does not allow Tetheron to place calls (grant the Phone permission)")
         } else if !is_dialable(&text) {
             gettext("Enter a number to call")
         } else {
@@ -464,7 +464,7 @@ impl Dialer {
         let hint = if !d.connected {
             gettext("Connect the phone to place calls.")
         } else if !d.can_dial {
-            gettext("The phone has not granted Tether permission to place calls.")
+            gettext("The phone has not granted Tetheron permission to place calls.")
         } else {
             String::new()
         };

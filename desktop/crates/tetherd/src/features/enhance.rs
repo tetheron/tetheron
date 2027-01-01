@@ -341,7 +341,7 @@ fn desired(s: &Situation<'_>) -> Desired {
         if !s.tether_up {
             return idle(
                 "offline",
-                &gettext("The phone is not connected to Tether"),
+                &gettext("The phone is not connected to Tetheron"),
                 d.transport().as_str(),
             );
         }
@@ -1164,12 +1164,13 @@ impl Features {
             .is_some_and(|d| d.paired && d.connected)
         {
             return Err(EnhanceError::Failed(
-                "the phone is not connected to Tether".into(),
+                "the phone is not connected to Tetheron".into(),
             ));
         }
         if !self.ctx.core.feature_active(&dev.id, "enhance") {
             return Err(EnhanceError::NotSupported(
-                "the Tether app on the phone does not support the enhanced tier (update it)".into(),
+                "the Tetheron app on the phone does not support the enhanced tier (update it)"
+                    .into(),
             ));
         }
         // USB devices live on the user's adb server: make sure it runs.
@@ -1505,7 +1506,7 @@ impl Features {
             inner.linked_tokens.remove(&token);
         }
         linked.ok_or_else(|| {
-            gettext("Paired with adb, but no paired phone confirmed the link (is the Tether app on that phone connected to this computer?)")
+            gettext("Paired with adb, but no paired phone confirmed the link (is the Tetheron app on that phone connected to this computer?)")
         })
     }
 
@@ -2143,7 +2144,7 @@ impl Features {
         let serial = self.ctx.config.get().device(id).adb_serial;
         let (state, detail) = match (self.enhance.adb_state(), serial.is_empty()) {
             ("ready", true) => ("not_set_up", String::new()),
-            ("ready", false) => ("offline", gettext("The phone is not connected to Tether")),
+            ("ready", false) => ("offline", gettext("The phone is not connected to Tetheron")),
             ("too_old", _) => (
                 "unavailable",
                 gettext_f(

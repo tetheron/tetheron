@@ -1748,7 +1748,7 @@ impl TetherApplication {
                 // Translators: {id} is the device id that was given on the
                 // command line.
                 n.set_body(Some(&gettext_f(
-                    "Tether does not know a device “{id}”.",
+                    "Tetheron does not know a device “{id}”.",
                     &[("id", &device)],
                 )));
                 self.send_notification(Some("app-unknown-device"), &n);
@@ -1954,7 +1954,7 @@ impl TetherApplication {
                 // Translators: {id} is the device id that was given on the
                 // command line.
                 n.set_body(Some(&gettext_f(
-                    "Tether does not know a device “{id}”.",
+                    "Tetheron does not know a device “{id}”.",
                     &[("id", &id)],
                 )));
                 self.send_notification(Some("mirror-unknown-device"), &n);
@@ -2114,7 +2114,7 @@ impl TetherApplication {
                 Ok(_) => info!("service started"),
                 Err(e) => {
                     app.toast(&gettext_f(
-                        "Could not start the Tether service: {error}",
+                        "Could not start the Tetheron service: {error}",
                         &[("error", &e)],
                     ));
                 }

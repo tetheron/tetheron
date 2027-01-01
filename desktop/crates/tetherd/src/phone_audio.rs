@@ -295,13 +295,13 @@ mod gst_out {
             ));
             if let Some(sink) = pipeline.by_name("sink") {
                 if sink.find_property("client-name").is_some() {
-                    sink.set_property("client-name", "Tether");
+                    sink.set_property("client-name", "Tetheron");
                 }
                 if sink.find_property("stream-properties").is_some() {
                     let props = gst::Structure::builder("props")
                         .field("media.name", stream_name)
                         .field("media.role", "Music")
-                        .field("application.name", "Tether")
+                        .field("application.name", "Tetheron")
                         .field("application.icon-name", "org.tether.Tether")
                         .field("node.name", "tether_phone_audio")
                         .field("node.description", stream_name)
@@ -407,7 +407,7 @@ mod gst_out {
             };
             let mut out = Playback::with_sink(
                 "audio/x-raw,format=S16LE,rate=48000,channels=2 ! appsink name=sink sync=false",
-                "Tether: test",
+                "Tetheron: test",
                 &meta,
             )
             .expect("pipeline starts");

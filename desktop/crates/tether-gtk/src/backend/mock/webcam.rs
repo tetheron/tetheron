@@ -67,7 +67,7 @@ pub struct WebcamMock {
 
 fn invalid_args() -> BackendError {
     // The daemon's `org.tether.Error.InvalidArgs`.
-    BackendError::Daemon("Tether sent a request the service did not accept".into())
+    BackendError::Daemon("Tetheron sent a request the service did not accept".into())
 }
 
 fn cameras(count: usize) -> Vec<CameraInfo> {

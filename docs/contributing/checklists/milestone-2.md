@@ -55,9 +55,9 @@ devices`). `adb logcat -v time | grep -E "Tether\."` in a second terminal.
 |---|---|---|
 | K1 | Copy text on the desktop (X11) | Phone clipboard has it (paste in any app) |
 | K2 | Phone: Quick Settings "Send clipboard" tile | Desktop clipboard has it (GTK app running); on Wayland a notification with Copy appears if the window is unfocused |
-| K3 | Phone: share a URL to Tether | Opens in the desktop browser |
+| K3 | Phone: share a URL to Tetheron | Opens in the desktop browser |
 | F1 | Drag 3 files onto the device page | Files appear in `Downloads/Tether/` on the phone; progress in the Files tab |
-| F2 | Phone: share 3 photos to Tether | Files land in `~/Downloads/Tether/`; desktop notification with Open folder |
+| F2 | Phone: share 3 photos to Tetheron | Files land in `~/Downloads/Tether/`; desktop notification with Open folder |
 | F3 | Cancel a large transfer mid-way | Partial file removed on the receiver; both UIs show cancelled |
 | P1 | Photos tab | Thumbnails load lazily; scrolling pages further; Screenshots tab filters |
 | P2 | Drag a photo from Photos to Nemo | Full-resolution file lands in the folder |

@@ -72,10 +72,10 @@ pub enum BackendError {
 impl fmt::Display for BackendError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Unavailable => f.write_str(&gettext("Tether service is not running")),
+            Self::Unavailable => f.write_str(&gettext("Tetheron service is not running")),
             Self::Daemon(message) => f.write_str(message),
             // Translators: {error} is a technical error message from D-Bus,
-            // the system the app uses to talk to the Tether service.
+            // the system the app uses to talk to the Tetheron service.
             Self::Bus(error) => {
                 f.write_str(&gettext_f("D-Bus error: {error}", &[("error", error)]))
             }

@@ -56,7 +56,7 @@ class NsdDiscovery(
     private fun startRegistration() {
         if (registration != null) return
         val info = NsdServiceInfo().apply {
-            serviceName = localName().take(60).ifBlank { "Tether phone" }
+            serviceName = localName().take(60).ifBlank { "Tetheron phone" }
             serviceType = Protocol.SERVICE_TYPE
             port = Protocol.PORT
             setAttribute("id", localId())

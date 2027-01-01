@@ -117,7 +117,7 @@ impl WebcamSetupDialog {
         // What this is, in plain words.
         let intro = gtk::Label::new(Some(&gettext(
             "Video call apps only offer cameras that belong to this computer. A virtual camera \
-             is a stand-in camera that Tether adds to the computer and fills with the phone's \
+             is a stand-in camera that Tetheron adds to the computer and fills with the phone's \
              picture, so every app can choose it like an ordinary webcam.",
         )));
         intro.set_wrap(true);
@@ -339,7 +339,7 @@ impl WebcamSetupDialog {
                 imp.boot_row
                     .set_title(&gettext("Only until the next restart"));
                 imp.boot_row.set_subtitle(&gettext(
-                    "Tether can create the virtual camera at every start, so it is always \
+                    "Tetheron can create the virtual camera at every start, so it is always \
                      there.",
                 ));
                 // Translators: button: create the virtual camera at every start.
@@ -352,7 +352,7 @@ impl WebcamSetupDialog {
                 // Translators: state of the virtual camera.
                 imp.boot_row.set_title(&gettext("Created at every start"));
                 imp.boot_row.set_subtitle(&gettext(
-                    "Stopping this removes what Tether added to the system. The camera that \
+                    "Stopping this removes what Tetheron added to the system. The camera that \
                      exists now stays until the next restart.",
                 ));
                 // Translators: button: stop creating the virtual camera at every start.

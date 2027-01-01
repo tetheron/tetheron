@@ -9,6 +9,8 @@ major feature release and may change the wire protocol additively).
 ## [Unreleased]
 
 ### Added
+- An optional nautilus-python extension puts each paired phone directly in
+  the right-click menu of GNOME Files 43 and newer (#41).
 - **Simplified Chinese** for the Android app, offered under Settings, Apps,
   Tetheron, Language. The desktop app is not translated yet. Translated by
   dongfang20101113 (#55, #56).
@@ -36,6 +38,10 @@ major feature release and may change the wire protocol additively).
   stop the daemon and the app from reading the bus (RUSTSEC-2026-0724).
 
 ### Changed
+- The desktop app now says **Tetheron** in menus, preferences and messages.
+  The phone also uses **Tetheron** when it has no name to announce on the
+  local network. Commands, paths and the virtual camera name are unchanged
+  (#4).
 - Android build: Android Gradle Plugin 9.5, Kotlin 2.5, Wire 7.2, Compose
   2026.12 and the other libraries' current versions. The app is compiled
   against Android 17 (API 37.2); it still targets Android 15 and runs on
@@ -46,6 +52,11 @@ major feature release and may change the wire protocol additively).
 - Desktop dependencies: zbus 6 (D-Bus), sha2 0.11 and hmac 0.13, prost 0.14
   and protox 0.10. Nothing changes on the bus or on the wire. The tray icon
   still brings zbus 5 with it.
+
+### Fixed
+- In Messages, email addresses with the same digits no longer count as the
+  same recipient. Those digits no longer suggest unrelated phone numbers
+  (#61).
 
 ## [0.6.0] - 2026-12-15
 

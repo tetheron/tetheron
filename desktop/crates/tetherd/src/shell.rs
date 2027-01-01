@@ -817,7 +817,7 @@ async fn run_once(
             .await
             .map_err(|e| format!("pm path failed: {e}"))?;
         let apk = parse_pm_path(&out)
-            .ok_or_else(|| "the Tether app is not installed on this adb device".to_string())?;
+            .ok_or_else(|| "the Tetheron app is not installed on this adb device".to_string())?;
         let mut proc = adb
             .spawn_shell(serial, &helper_command(&apk, &socket))
             .await

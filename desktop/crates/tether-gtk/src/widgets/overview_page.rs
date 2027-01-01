@@ -866,7 +866,7 @@ impl OverviewPage {
                     gettext("Silence notifications on the phone")
                 }
             } else {
-                gettext("Grant Tether notification-policy access on the phone to change this")
+                gettext("Grant Tetheron notification-policy access on the phone to change this")
             });
             imp.dnd_mode_row.set_selected(match d.dnd_filter {
                 DndFilter::Alarms => 1,

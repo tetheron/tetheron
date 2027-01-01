@@ -198,7 +198,7 @@ enabling the daemon to you, and the first step below does it.
 
    The command prints the daemon's name, identity and settings.
 
-If the app shows **Tether service is not running**, click **Start service**.
+If the app shows **Tetheron service is not running**, click **Start service**.
 
 ## Open the firewall
 
@@ -251,7 +251,7 @@ The daemon starts at login by itself. The app does not. Start it at login as
 well if you want the tray icon and clipboard sync without opening the window.
 
 1. Open **Preferences**.
-2. Under **Desktop integration**, switch on **Start Tether in background at
+2. Under **Desktop integration**, switch on **Start Tetheron in background at
    login**.
 
 This adds an autostart entry that runs `tether --background`, which starts
@@ -310,7 +310,7 @@ Pairings and settings are kept. Update the
 1. Unpair each phone first, so that the phone forgets this desktop too: see
    [Pair and unpair devices](pair-devices.md#unpair).
 
-2. If you switched on **Start Tether in background at login**, switch it off
+2. If you switched on **Start Tetheron in background at login**, switch it off
    in **Preferences**. This removes the autostart entry. If a phone stays
    paired, also switch off **Send to phone from the file manager**. This
    removes the entries from the file manager's menu, which the package

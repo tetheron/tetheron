@@ -242,7 +242,7 @@ context.modules = [
             }}
             source.props = {{
                 node.name = "{EC_SOURCE}"
-                node.description = "Tether call microphone (echo cancelled)"
+                node.description = "Tetheron call microphone (echo cancelled)"
                 priority.session = 1
             }}
             sink.props = {{

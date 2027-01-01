@@ -52,7 +52,7 @@ is not focused, the app shows a "Clipboard from" message in its window, or a
 desktop notification when the window is hidden. Click **Copy** on it. While
 the app is closed, the daemon sets the clipboard with `wl-copy` (package
 `wl-clipboard`). To keep the app running in the tray, switch on **Start
-Tether in background at login** in **Preferences**.
+Tetheron in background at login** in **Preferences**.
 
 The **Clipboard sync** row on the phone's **Overview** tab in the desktop app
 shows the last text from the phone, with a button that copies it again.

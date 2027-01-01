@@ -46,7 +46,7 @@ impl AdbState {
     pub fn summary(self, version: &str) -> String {
         match self {
             Self::Unknown => {
-                gettext("This version of the Tether service has no phone screen support")
+                gettext("This version of the Tetheron service has no phone screen support")
             }
             Self::Missing => gettext("The adb tool is not installed on this computer"),
             Self::TooOld if version.is_empty() => {
@@ -116,7 +116,7 @@ impl EnhancedAction {
                 gettext("Set up viewing and controlling the phone's screen from this computer")
             }
             Self::Rearm => gettext("Switch Wireless debugging back on, on the phone"),
-            Self::Restart => gettext("Restart Tether's helper on the phone"),
+            Self::Restart => gettext("Restart Tetheron's helper on the phone"),
             Self::OpenMirror => gettext("Show the phone's screen in a window"),
         }
     }
@@ -277,7 +277,7 @@ pub fn enhanced_status(d: &DeviceSnapshot, adb: AdbState, adb_version: &str) -> 
         EnhancedState::DebuggingOff if d.can_rearm_adb => (
             with_detail(gettext(
                 "The phone switched Wireless debugging off (Samsung phones do this after a \
-                 restart). Tether can turn it back on.",
+                 restart). Tetheron can turn it back on.",
             )),
             Some(EnhancedAction::Rearm),
         ),
@@ -292,14 +292,14 @@ pub fn enhanced_status(d: &DeviceSnapshot, adb: AdbState, adb_version: &str) -> 
         // Also reported while adb is fine but the Tether session is down.
         EnhancedState::Offline if !d.connected => (
             gettext(
-                "The phone is not connected to Tether right now. The phone screen comes back when \
-                 it reconnects.",
+                "The phone is not connected to Tetheron right now. The phone screen comes back \
+                 when it reconnects.",
             ),
             None,
         ),
         EnhancedState::Offline => (
             gettext(
-                "Tether cannot reach the phone for screen sharing. Check that the phone and this \
+                "Tetheron cannot reach the phone for screen sharing. Check that the phone and this \
                  computer are on the same Wi-Fi network, or connect the phone by USB.",
             ),
             Some(EnhancedAction::Restart),
@@ -311,7 +311,7 @@ pub fn enhanced_status(d: &DeviceSnapshot, adb: AdbState, adb_version: &str) -> 
             )),
             Some(EnhancedAction::SetUp),
         ),
-        EnhancedState::Starting => (gettext("Starting Tether's helper on the phone."), None),
+        EnhancedState::Starting => (gettext("Starting Tetheron's helper on the phone."), None),
         EnhancedState::Ready => (
             match d.adb_transport {
                 AdbTransport::Usb => gettext("Connected over USB."),
@@ -322,7 +322,7 @@ pub fn enhanced_status(d: &DeviceSnapshot, adb: AdbState, adb_version: &str) -> 
         ),
         EnhancedState::Error => (
             if d.enhanced_detail.trim().is_empty() {
-                gettext("Tether's helper on the phone stopped unexpectedly.")
+                gettext("Tetheron's helper on the phone stopped unexpectedly.")
             } else {
                 d.enhanced_detail.trim().to_owned()
             },
@@ -427,7 +427,7 @@ pub fn mirror_end_text(reason: &str) -> String {
         "encoder_error" => gettext("The phone could not keep encoding its screen."),
         "display_removed" => gettext("The display that was shown is gone."),
         "socket_closed" | "closed" => gettext("The connection to the phone was lost."),
-        "helper_exited" => gettext("Tether's helper on the phone stopped."),
+        "helper_exited" => gettext("Tetheron's helper on the phone stopped."),
         "app_closed" => gettext("The app was closed on the phone."),
         "busy" => gettext("The phone screen is already shown somewhere else."),
         // Translators: {reason} is a short technical reason from the phone.
@@ -531,36 +531,37 @@ pub fn grant_text(name: &str) -> (String, String) {
         "notification_listener" => (
             gettext("Notification access"),
             gettext(
-                "Lets the Tether app read your notifications so they can appear on this computer.",
+                "Lets the Tetheron app read your notifications so they can appear on this \
+                 computer.",
             ),
         ),
         "battery_whitelist" => (
             gettext("Keep running in the background"),
-            gettext("Stops Android from putting the Tether app to sleep to save battery."),
+            gettext("Stops Android from putting the Tetheron app to sleep to save battery."),
         ),
         "runtime_permissions" => (
             gettext("App permissions"),
             gettext(
-                "Allows everything the Tether app asks for (messages, contacts, call log, photos, \
-                 phone) in one go instead of one prompt each.",
+                "Allows everything the Tetheron app asks for (messages, contacts, call log, \
+                 photos, phone) in one go instead of one prompt each.",
             ),
         ),
         "manage_external_storage" => (
             gettext("All files access"),
             gettext(
-                "Lets the Tether app read and save files anywhere in the phone's shared storage.",
+                "Lets the Tetheron app read and save files anywhere in the phone's shared storage.",
             ),
         ),
         "read_logs" => (
             gettext("Read system logs"),
             gettext(
-                "Lets the Tether app read the phone's log, which helps when reporting problems.",
+                "Lets the Tetheron app read the phone's log, which helps when reporting problems.",
             ),
         ),
         "system_alert_window" => (
             gettext("Display over other apps"),
             gettext(
-                "Lets the Tether app show its own windows on top of other apps, for example when \
+                "Lets the Tetheron app show its own windows on top of other apps, for example when \
                  the phone is being found.",
             ),
         ),
@@ -573,12 +574,14 @@ pub fn grant_text(name: &str) -> (String, String) {
         ),
         "manage_ongoing_calls" => (
             gettext("Call controls"),
-            gettext("Lets the Tether app answer and end calls and switch where their sound plays."),
+            gettext(
+                "Lets the Tetheron app answer and end calls and switch where their sound plays.",
+            ),
         ),
         "write_secure_settings" => (
             gettext("Change protected settings"),
             gettext(
-                "Lets the Tether app switch Wireless debugging back on by itself after the phone \
+                "Lets the Tetheron app switch Wireless debugging back on by itself after the phone \
                  restarts, so the phone screen keeps working.",
             ),
         ),

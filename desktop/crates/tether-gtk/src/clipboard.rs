@@ -48,7 +48,7 @@ impl ClipboardSync {
     /// Tooltip text explaining the platform limitation.
     pub fn send_tooltip() -> String {
         if Self::is_wayland() {
-            gettext("Send the desktop clipboard to the phone. On Wayland the clipboard can only be read while Tether is focused, so automatic sync works when this window is active; use this button otherwise.")
+            gettext("Send the desktop clipboard to the phone. On Wayland the clipboard can only be read while Tetheron is focused, so automatic sync works when this window is active; use this button otherwise.")
         } else {
             gettext("Send the desktop clipboard to the phone now (automatic sync is controlled in Preferences)")
         }

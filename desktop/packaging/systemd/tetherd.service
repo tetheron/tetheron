@@ -2,7 +2,7 @@
 # `tether` package and enabled globally (default.target) by its postinst.
 # Also D-Bus activatable: see ../dbus/org.tether.Daemon.service.
 [Unit]
-Description=Tether daemon (phone link)
+Description=Tetheron daemon (phone link)
 Documentation=https://github.com/tetheron/tetheron
 After=graphical-session.target
 PartOf=graphical-session.target

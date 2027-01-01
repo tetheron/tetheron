@@ -270,8 +270,8 @@ msgstr "Приложение телефона"
 #. Translators: {id} is the device id that was given on the command line.
 #: crates/tether-gtk/src/application.rs
 #, python-brace-format
-msgid "Tether does not know a device “{id}”."
-msgstr "Tether не знает устройство «{id}»."
+msgid "Tetheron does not know a device “{id}”."
+msgstr "Tetheron не знает устройство «{id}»."
 
 #. Translators: {app} is the name of a phone app, {device} the name of the phone.
 #: crates/tether-gtk/src/application.rs
@@ -348,8 +348,8 @@ msgstr "Евгений «kusaida» Мишин"
 
 #: crates/tether-gtk/src/application.rs
 #, python-brace-format
-msgid "Could not start the Tether service: {error}"
-msgstr "Не удалось запустить службу Tether: {error}"
+msgid "Could not start the Tetheron service: {error}"
+msgstr "Не удалось запустить службу Tetheron: {error}"
 
 #: crates/tether-gtk/src/application.rs
 msgid ""
@@ -634,8 +634,8 @@ msgstr "Включается адаптер Bluetooth этого ПК."
 
 #: crates/tether-gtk/src/backend/calls.rs
 msgid ""
-"Keep Bluetooth on and the phone unlocked; Tether is looking for it nearby."
-msgstr "Не выключайте Bluetooth и не блокируйте телефон: Tether ищет его поблизости."
+"Keep Bluetooth on and the phone unlocked; Tetheron is looking for it nearby."
+msgstr "Не выключайте Bluetooth и не блокируйте телефон: Tetheron ищет его поблизости."
 
 #: crates/tether-gtk/src/backend/calls.rs
 msgid "Asking the phone to pair. Watch for a prompt on the phone."
@@ -673,8 +673,8 @@ msgid "This is not available with this phone or computer"
 msgstr "Недоступно с этим телефоном или компьютером"
 
 #: crates/tether-gtk/src/backend/dbus.rs
-msgid "Tether sent a request the service did not accept"
-msgstr "Служба не приняла запрос, отправленный Tether"
+msgid "Tetheron sent a request the service did not accept"
+msgstr "Служба не приняла запрос, отправленный Tetheron"
 
 #: crates/tether-gtk/src/backend/dbus.rs
 msgid "The phone could not do that"
@@ -690,8 +690,8 @@ msgid "At most 10000 items can be downloaded at once. Select fewer items."
 msgstr "За один раз можно скачать не более 10000 объектов. Выберите меньше."
 
 #: crates/tether-gtk/src/backend/enhance.rs
-msgid "This version of the Tether service has no phone screen support"
-msgstr "Эта версия службы Tether не поддерживает экран телефона"
+msgid "This version of the Tetheron service has no phone screen support"
+msgstr "Эта версия службы Tetheron не поддерживает экран телефона"
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "The adb tool is not installed on this computer"
@@ -740,8 +740,8 @@ msgid "Switch Wireless debugging back on, on the phone"
 msgstr "Снова включить отладку по Wi-Fi на телефоне"
 
 #: crates/tether-gtk/src/backend/enhance.rs
-msgid "Restart Tether's helper on the phone"
-msgstr "Перезапустить помощник Tether на телефоне"
+msgid "Restart Tetheron's helper on the phone"
+msgstr "Перезапустить помощник Tetheron на телефоне"
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "Show the phone's screen in a window"
@@ -812,8 +812,8 @@ msgstr "Смотрите на экран телефона и управляйт�
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
 "The phone switched Wireless debugging off (Samsung phones do this after a "
-"restart). Tether can turn it back on."
-msgstr "Телефон выключил отладку по Wi-Fi (телефоны Samsung делают так после перезагрузки). Tether может включить её снова."
+"restart). Tetheron can turn it back on."
+msgstr "Телефон выключил отладку по Wi-Fi (телефоны Samsung делают так после перезагрузки). Tetheron может включить её снова."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
@@ -824,15 +824,15 @@ msgstr "Телефон выключил отладку по Wi-Fi (телефо�
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
-"The phone is not connected to Tether right now. The phone screen comes back "
+"The phone is not connected to Tetheron right now. The phone screen comes back "
 "when it reconnects."
-msgstr "Телефон сейчас не подключён к Tether. Экран телефона вернётся, когда он подключится снова."
+msgstr "Телефон сейчас не подключён к Tetheron. Экран телефона вернётся, когда он подключится снова."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
-"Tether cannot reach the phone for screen sharing. Check that the phone and "
+"Tetheron cannot reach the phone for screen sharing. Check that the phone and "
 "this computer are on the same Wi-Fi network, or connect the phone by USB."
-msgstr "Tether не может связаться с телефоном для показа экрана. Проверьте, что телефон и компьютер находятся в одной сети Wi-Fi, или подключите телефон по USB."
+msgstr "Tetheron не может связаться с телефоном для показа экрана. Проверьте, что телефон и компьютер находятся в одной сети Wi-Fi, или подключите телефон по USB."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
@@ -841,8 +841,8 @@ msgid ""
 msgstr "Разблокируйте телефон и разрешите отладку для этого компьютера, когда появится запрос. Если запроса нет, пройдите настройку заново."
 
 #: crates/tether-gtk/src/backend/enhance.rs
-msgid "Starting Tether's helper on the phone."
-msgstr "Запускается помощник Tether на телефоне."
+msgid "Starting Tetheron's helper on the phone."
+msgstr "Запускается помощник Tetheron на телефоне."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "Connected over USB."
@@ -857,8 +857,8 @@ msgid "Connected."
 msgstr "Подключено."
 
 #: crates/tether-gtk/src/backend/enhance.rs
-msgid "Tether's helper on the phone stopped unexpectedly."
-msgstr "Помощник Tether на телефоне неожиданно остановился."
+msgid "Tetheron's helper on the phone stopped unexpectedly."
+msgstr "Помощник Tetheron на телефоне неожиданно остановился."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "The phone screen was closed."
@@ -877,8 +877,8 @@ msgid "The connection to the phone was lost."
 msgstr "Связь с телефоном потеряна."
 
 #: crates/tether-gtk/src/backend/enhance.rs
-msgid "Tether's helper on the phone stopped."
-msgstr "Помощник Tether на телефоне остановился."
+msgid "Tetheron's helper on the phone stopped."
+msgstr "Помощник Tetheron на телефоне остановился."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "The app was closed on the phone."
@@ -930,17 +930,17 @@ msgstr "Доступ к уведомлениям"
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
-"Lets the Tether app read your notifications so they can appear on this "
+"Lets the Tetheron app read your notifications so they can appear on this "
 "computer."
-msgstr "Позволяет приложению Tether читать ваши уведомления, чтобы они появлялись на этом компьютере."
+msgstr "Позволяет приложению Tetheron читать ваши уведомления, чтобы они появлялись на этом компьютере."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "Keep running in the background"
 msgstr "Работа в фоновом режиме"
 
 #: crates/tether-gtk/src/backend/enhance.rs
-msgid "Stops Android from putting the Tether app to sleep to save battery."
-msgstr "Не даёт Android усыплять приложение Tether ради экономии заряда."
+msgid "Stops Android from putting the Tetheron app to sleep to save battery."
+msgstr "Не даёт Android усыплять приложение Tetheron ради экономии заряда."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "App permissions"
@@ -948,9 +948,9 @@ msgstr "Разрешения приложения"
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
-"Allows everything the Tether app asks for (messages, contacts, call log, "
+"Allows everything the Tetheron app asks for (messages, contacts, call log, "
 "photos, phone) in one go instead of one prompt each."
-msgstr "Разрешает сразу всё, что запрашивает приложение Tether (сообщения, контакты, список звонков, фото, телефон), без отдельных запросов."
+msgstr "Разрешает сразу всё, что запрашивает приложение Tetheron (сообщения, контакты, список звонков, фото, телефон), без отдельных запросов."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "All files access"
@@ -958,9 +958,9 @@ msgstr "Доступ ко всем файлам"
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
-"Lets the Tether app read and save files anywhere in the phone's shared "
+"Lets the Tetheron app read and save files anywhere in the phone's shared "
 "storage."
-msgstr "Позволяет приложению Tether читать и сохранять файлы в любом месте общего хранилища телефона."
+msgstr "Позволяет приложению Tetheron читать и сохранять файлы в любом месте общего хранилища телефона."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "Read system logs"
@@ -968,9 +968,9 @@ msgstr "Чтение системных журналов"
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
-"Lets the Tether app read the phone's log, which helps when reporting "
+"Lets the Tetheron app read the phone's log, which helps when reporting "
 "problems."
-msgstr "Позволяет приложению Tether читать журнал телефона, что помогает при сообщении о проблемах."
+msgstr "Позволяет приложению Tetheron читать журнал телефона, что помогает при сообщении о проблемах."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "Display over other apps"
@@ -978,9 +978,9 @@ msgstr "Показ поверх других приложений"
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
-"Lets the Tether app show its own windows on top of other apps, for example "
+"Lets the Tetheron app show its own windows on top of other apps, for example "
 "when the phone is being found."
-msgstr "Позволяет приложению Tether показывать свои окна поверх других приложений, например при поиске телефона."
+msgstr "Позволяет приложению Tetheron показывать свои окна поверх других приложений, например при поиске телефона."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "Sensitive notifications"
@@ -998,8 +998,8 @@ msgstr "Управление звонками"
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
-"Lets the Tether app answer and end calls and switch where their sound plays."
-msgstr "Позволяет приложению Tether принимать и завершать звонки и переключать вывод их звука."
+"Lets the Tetheron app answer and end calls and switch where their sound plays."
+msgstr "Позволяет приложению Tetheron принимать и завершать звонки и переключать вывод их звука."
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid "Change protected settings"
@@ -1007,17 +1007,17 @@ msgstr "Изменение защищённых настроек"
 
 #: crates/tether-gtk/src/backend/enhance.rs
 msgid ""
-"Lets the Tether app switch Wireless debugging back on by itself after the "
+"Lets the Tetheron app switch Wireless debugging back on by itself after the "
 "phone restarts, so the phone screen keeps working."
-msgstr "Позволяет приложению Tether самому включать отладку по Wi-Fi после перезагрузки телефона, чтобы экран телефона продолжал работать."
+msgstr "Позволяет приложению Tetheron самому включать отладку по Wi-Fi после перезагрузки телефона, чтобы экран телефона продолжал работать."
 
 #: crates/tether-gtk/src/backend/mod.rs
 #: crates/tether-gtk/src/dialogs/preferences.rs crates/tether-gtk/src/tray.rs
 #: crates/tether-gtk/src/window.rs
-msgid "Tether service is not running"
-msgstr "Служба Tether не запущена"
+msgid "Tetheron service is not running"
+msgstr "Служба Tetheron не запущена"
 
-#. Translators: {error} is a technical error message from D-Bus, the system the app uses to talk to the Tether service.
+#. Translators: {error} is a technical error message from D-Bus, the system the app uses to talk to the Tetheron service.
 #: crates/tether-gtk/src/backend/mod.rs
 #, python-brace-format
 msgid "D-Bus error: {error}"
@@ -1284,8 +1284,8 @@ msgstr "Всё необходимое установлено. При настр�
 #: crates/tether-gtk/src/backend/webcam.rs
 msgid ""
 "Another program already uses virtual cameras on this computer, but there is "
-"none for Tether yet. Setting it up asks for your password once and adds one."
-msgstr "Другая программа уже использует виртуальные камеры на этом компьютере, но для Tether камеры пока нет. При настройке один раз потребуется пароль, и камера будет добавлена."
+"none for Tetheron yet. Setting it up asks for your password once and adds one."
+msgstr "Другая программа уже использует виртуальные камеры на этом компьютере, но для Tetheron камеры пока нет. При настройке один раз потребуется пароль, и камера будет добавлена."
 
 #: crates/tether-gtk/src/backend/webcam.rs
 msgid "Not available on this computer"
@@ -1293,9 +1293,9 @@ msgstr "Недоступно на этом компьютере"
 
 #: crates/tether-gtk/src/backend/webcam.rs
 msgid ""
-"The Tether service on this computer was built without webcam support, or a "
+"The Tetheron service on this computer was built without webcam support, or a "
 "part it needs (GStreamer “v4l2sink”) is missing."
-msgstr "Служба Tether на этом компьютере собрана без поддержки веб-камеры, или отсутствует нужный ей компонент (GStreamer «v4l2sink»)."
+msgstr "Служба Tetheron на этом компьютере собрана без поддержки веб-камеры, или отсутствует нужный ей компонент (GStreamer «v4l2sink»)."
 
 #. Translators: in these four, "Ready" is the state of the virtual camera, {device} is a path such as /dev/video42, and the part after the dot says how long the camera exists: created again each time the computer starts, or gone after the next restart.
 #: crates/tether-gtk/src/backend/webcam.rs
@@ -1495,8 +1495,8 @@ msgstr "Звук останется на телефоне."
 #. Translators: "Phone" is the name of the Android permission.
 #: crates/tether-gtk/src/calls/banner.rs
 msgid ""
-"The phone does not allow Tether to answer calls (grant the Phone permission)."
-msgstr "Телефон не разрешает Tether отвечать на звонки (выдайте разрешение в настрйоках)."
+"The phone does not allow Tetheron to answer calls (grant the Phone permission)."
+msgstr "Телефон не разрешает Tetheron отвечать на звонки (выдайте разрешение в настрйоках)."
 
 #: crates/tether-gtk/src/calls/banner.rs
 #, python-brace-format
@@ -1534,13 +1534,13 @@ msgstr "Клавиатура (недоступна, см. почему)"
 
 #: crates/tether-gtk/src/calls/in_call.rs
 msgid ""
-"Android only lets the phone's own dialer send touch tones, so Tether cannot "
+"Android only lets the phone's own dialer send touch tones, so Tetheron cannot "
 "offer an in-call keypad.\n"
 "\n"
 "For menus or PIN codes, use the keypad on the phone."
 msgstr ""
 "Android разрешает отправлять тональные сигналы только штатному приложению "
-"для звонков, поэтому Tether не может предоставить клавиатуру во время "
+"для звонков, поэтому Tetheron не может предоставить клавиатуру во время "
 "звонка.\n"
 "\n"
 "Для взаимодействия с голосовыми меню и ввода PIN-кодов используйте "
@@ -1673,9 +1673,9 @@ msgstr "Разговор: {caller}"
 #: crates/tether-gtk/src/clipboard.rs
 msgid ""
 "Send the desktop clipboard to the phone. On Wayland the clipboard can only "
-"be read while Tether is focused, so automatic sync works when this window is "
+"be read while Tetheron is focused, so automatic sync works when this window is "
 "active; use this button otherwise."
-msgstr "Отправить буфер обмена компьютера на телефон. В Wayland буфер можно прочитать, только пока окно Tether в фокусе, поэтому автоматическая синхронизация работает, когда это окно активно; в остальное время пользуйтесь этой кнопкой."
+msgstr "Отправить буфер обмена компьютера на телефон. В Wayland буфер можно прочитать, только пока окно Tetheron в фокусе, поэтому автоматическая синхронизация работает, когда это окно активно; в остальное время пользуйтесь этой кнопкой."
 
 #: crates/tether-gtk/src/clipboard.rs
 msgid ""
@@ -1740,9 +1740,9 @@ msgstr "Добавление устройства по адресу"
 
 #: crates/tether-gtk/src/dialogs/add_address.rs
 msgid ""
-"Enter the phone's IP address or host name. The port defaults to 7360. Tether "
+"Enter the phone's IP address or host name. The port defaults to 7360. Tetheron "
 "dials it right away and remembers it for later."
-msgstr "Введите IP-адрес или имя хоста телефона. Порт по умолчанию — 7360. Tether сразу подключится по этому адресу и запомнит его."
+msgstr "Введите IP-адрес или имя хоста телефона. Порт по умолчанию — 7360. Tetheron сразу подключится по этому адресу и запомнит его."
 
 #. Translators: network address (IP address or host name) of the phone.
 #: crates/tether-gtk/src/dialogs/add_address.rs
@@ -1813,11 +1813,11 @@ msgstr "Разговор через этот ПК"
 #: crates/tether-gtk/src/dialogs/bt_pairing.rs
 #, python-brace-format
 msgid ""
-"Tether pairs {device} with this computer over Bluetooth once. Afterwards, "
+"Tetheron pairs {device} with this computer over Bluetooth once. Afterwards, "
 "calls you answer here play through the PC's speakers and microphone.\n"
 "\n"
 "Keep Bluetooth on and the phone unlocked and nearby."
-msgstr "Tether один раз выполнит сопряжение «{device}» с этим компьютером по Bluetooth. После этого принятые здесь звонки будут звучать через динамики и микрофон ПК.\n\nНе выключайте Bluetooth, держите телефон разблокированным и рядом."
+msgstr "Tetheron один раз выполнит сопряжение «{device}» с этим компьютером по Bluetooth. После этого принятые здесь звонки будут звучать через динамики и микрофон ПК.\n\nНе выключайте Bluetooth, держите телефон разблокированным и рядом."
 
 #. Translators: button that starts the Bluetooth pairing.
 #: crates/tether-gtk/src/dialogs/bt_pairing.rs
@@ -2052,8 +2052,8 @@ msgid "Accept files from paired phones automatically"
 msgstr "Автоматически принимать файлы от сопряжённых телефонов"
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
-msgid "When off, Tether asks before each incoming transfer"
-msgstr "Если выключено, Tether спрашивает перед каждым входящим файлом"
+msgid "When off, Tetheron asks before each incoming transfer"
+msgstr "Если выключено, Tetheron спрашивает перед каждым входящим файлом"
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid "Send to phone from the file manager"
@@ -2078,8 +2078,8 @@ msgstr "В Wayland текст, скопированный на этом комп
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid ""
 "Text copied on this desktop is pushed to the phone; text the phone shares "
-"via the Tether tile lands on this clipboard."
-msgstr "Текст, скопированный на этом компьютере, отправляется на телефон; текст, которым телефон делится через плитку Tether, попадает в этот буфер обмена."
+"via the Tetheron tile lands on this clipboard."
+msgstr "Текст, скопированный на этом компьютере, отправляется на телефон; текст, которым телефон делится через плитку Tetheron, попадает в этот буфер обмена."
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid "Sync clipboard"
@@ -2106,8 +2106,8 @@ msgid ""
 msgstr "Медленнее, но помогает, если картинка искажена или отсутствует. Вступит в силу при следующем открытии окна с экраном телефона"
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
-msgid "This build of Tether cannot show video"
-msgstr "Эта сборка Tether не может показывать видео"
+msgid "This build of Tetheron cannot show video"
+msgstr "Эта сборка Tetheron не может показывать видео"
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid "Developer connection tool (adb)"
@@ -2118,8 +2118,8 @@ msgid "Desktop integration"
 msgstr "Интеграция с рабочим столом"
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
-msgid "Start Tether in background at login"
-msgstr "Запускать Tether в фоне при входе в систему"
+msgid "Start Tetheron in background at login"
+msgstr "Запускать Tetheron в фоне при входе в систему"
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid "Adds an autostart entry that launches `tether --background`"
@@ -2136,9 +2136,9 @@ msgstr "Показывать значок в трее"
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid ""
-"Status icon with battery and quick actions; keeps Tether running when the "
+"Status icon with battery and quick actions; keeps Tetheron running when the "
 "window is closed"
-msgstr "Значок состояния с зарядом и быстрыми действиями; Tether продолжает работать после закрытия окна"
+msgstr "Значок состояния с зарядом и быстрыми действиями; Tetheron продолжает работать после закрытия окна"
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid "Not available in this build"
@@ -2150,8 +2150,8 @@ msgid "unknown"
 msgstr "неизвестно"
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
-msgid "Start the Tether service to change these settings."
-msgstr "Чтобы изменить эти настройки, запустите службу Tether."
+msgid "Start the Tetheron service to change these settings."
+msgstr "Чтобы изменить эти настройки, запустите службу Tetheron."
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 #, python-brace-format
@@ -2226,9 +2226,9 @@ msgstr "Виртуальная камера"
 #: crates/tether-gtk/src/dialogs/webcam_setup.rs
 msgid ""
 "Video call apps only offer cameras that belong to this computer. A virtual "
-"camera is a stand-in camera that Tether adds to the computer and fills with "
+"camera is a stand-in camera that Tetheron adds to the computer and fills with "
 "the phone's picture, so every app can choose it like an ordinary webcam."
-msgstr "Приложения для видеозвонков предлагают только камеры самого компьютера. Виртуальная камера — это замещающая камера, которую Tether добавляет в компьютер и наполняет изображением с телефона, чтобы любое приложение могло выбрать её как обычную веб-камеру."
+msgstr "Приложения для видеозвонков предлагают только камеры самого компьютера. Виртуальная камера — это замещающая камера, которую Tetheron добавляет в компьютер и наполняет изображением с телефона, чтобы любое приложение могло выбрать её как обычную веб-камеру."
 
 #: crates/tether-gtk/src/dialogs/webcam_setup.rs
 msgid "Copy the command"
@@ -2276,8 +2276,8 @@ msgstr "Только до следующей перезагрузки"
 
 #: crates/tether-gtk/src/dialogs/webcam_setup.rs
 msgid ""
-"Tether can create the virtual camera at every start, so it is always there."
-msgstr "Tether может создавать виртуальную камеру при каждом запуске, чтобы она всегда была на месте."
+"Tetheron can create the virtual camera at every start, so it is always there."
+msgstr "Tetheron может создавать виртуальную камеру при каждом запуске, чтобы она всегда была на месте."
 
 #. Translators: button: create the virtual camera at every start.
 #: crates/tether-gtk/src/dialogs/webcam_setup.rs
@@ -2295,9 +2295,9 @@ msgstr "Создаётся при каждом запуске"
 
 #: crates/tether-gtk/src/dialogs/webcam_setup.rs
 msgid ""
-"Stopping this removes what Tether added to the system. The camera that "
+"Stopping this removes what Tetheron added to the system. The camera that "
 "exists now stays until the next restart."
-msgstr "Отключение уберёт то, что Tether добавил в систему. Существующая сейчас камера останется до следующей перезагрузки."
+msgstr "Отключение уберёт то, что Tetheron добавил в систему. Существующая сейчас камера останется до следующей перезагрузки."
 
 #. Translators: button: stop creating the virtual camera at every start.
 #: crates/tether-gtk/src/dialogs/webcam_setup.rs
@@ -2376,10 +2376,10 @@ msgstr "Смотрите и управляйте телефоном отсюда
 
 #: crates/tether-gtk/src/enhance/wizard.rs
 msgid ""
-"Tether can show your phone's screen in a window on this computer and let you "
+"Tetheron can show your phone's screen in a window on this computer and let you "
 "use it with the mouse and keyboard. It can also turn on the permissions the "
-"Tether app needs, without tapping through Android's settings."
-msgstr "Tether может показывать экран телефона в окне на этом компьютере и позволяет управлять им мышью и клавиатурой. Он также может включить разрешения, нужные приложению Tether, без переходов по настройкам Android."
+"Tetheron app needs, without tapping through Android's settings."
+msgstr "Tetheron может показывать экран телефона в окне на этом компьютере и позволяет управлять им мышью и клавиатурой. Он также может включить разрешения, нужные приложению Tetheron, без переходов по настройкам Android."
 
 #: crates/tether-gtk/src/enhance/wizard.rs
 msgid "What you are allowing"
@@ -2392,9 +2392,9 @@ msgstr "Подключение к телефону для разработчик
 #: crates/tether-gtk/src/enhance/wizard.rs
 msgid ""
 "This uses Android's debugging tool, adb. It gives this computer a command "
-"line (a “shell”) on the phone. Tether uses it to start a small helper that "
+"line (a “shell”) on the phone. Tetheron uses it to start a small helper that "
 "captures the screen and passes on your clicks and typing."
-msgstr "Используется инструмент отладки Android — adb. Он даёт этому компьютеру командную строку («shell») на телефоне. Tether запускает через неё небольшой помощник, который захватывает экран и передаёт ваши нажатия и ввод текста."
+msgstr "Используется инструмент отладки Android — adb. Он даёт этому компьютеру командную строку («shell») на телефоне. Tetheron запускает через неё небольшой помощник, который захватывает экран и передаёт ваши нажатия и ввод текста."
 
 #: crates/tether-gtk/src/enhance/wizard.rs
 msgid "This is a lot of access"
@@ -2492,10 +2492,10 @@ msgstr "После перезагрузки"
 #. Translators: the settings named here ("Developer options", "Wireless debugging", "USB debugging", menu paths, quoted items) are Android's; use Android's wording in your language.
 #: crates/tether-gtk/src/enhance/wizard.rs
 msgid ""
-"Samsung phones switch Wireless debugging off when they restart. Tether tells "
+"Samsung phones switch Wireless debugging off when they restart. Tetheron tells "
 "you when that happens and, once you allow it in the last step, turns it back "
 "on by itself."
-msgstr "Телефоны Samsung выключают отладку по Wi-Fi при перезагрузке. Tether сообщит об этом и, если вы разрешите это на последнем шаге, будет включать её сам."
+msgstr "Телефоны Samsung выключают отладку по Wi-Fi при перезагрузке. Tetheron сообщит об этом и, если вы разрешите это на последнем шаге, будет включать её сам."
 
 #: crates/tether-gtk/src/enhance/wizard.rs
 msgid "Pair over Wi-Fi"
@@ -2619,15 +2619,15 @@ msgid "This takes a few seconds."
 msgstr "Это займёт несколько секунд."
 
 #: crates/tether-gtk/src/enhance/wizard.rs
-msgid "Permissions for the Tether app"
-msgstr "Разрешения для приложения Tether"
+msgid "Permissions for the Tetheron app"
+msgstr "Разрешения для приложения Tetheron"
 
 #: crates/tether-gtk/src/enhance/wizard.rs
 msgid ""
-"The phone is connected. Tether can now switch on the permissions its phone "
+"The phone is connected. Tetheron can now switch on the permissions its phone "
 "app needs, so you do not have to find each one in Android's settings. Turn "
 "on the ones you want; each can be taken back in the phone's settings."
-msgstr "Телефон подключён. Теперь Tether может включить разрешения, нужные его приложению на телефоне, и вам не придётся искать каждое в настройках Android. Включите те, что хотите; любое можно отозвать в настройках телефона."
+msgstr "Телефон подключён. Теперь Tetheron может включить разрешения, нужные его приложению на телефоне, и вам не придётся искать каждое в настройках Android. Включите те, что хотите; любое можно отозвать в настройках телефона."
 
 #. Translators: button: allow all permissions.
 #: crates/tether-gtk/src/enhance/wizard.rs
@@ -2688,10 +2688,10 @@ msgstr "Экран телефона готов"
 
 #: crates/tether-gtk/src/enhance/wizard.rs
 msgid ""
-"Open it any time from the phone's page in Tether. Left click taps, right "
+"Open it any time from the phone's page in Tetheron. Left click taps, right "
 "click goes back, the middle button goes home, and what you type goes to the "
 "phone."
-msgstr "Открыть его можно в любой момент на странице телефона в Tether. Левая кнопка мыши — нажатие, правая — «Назад», средняя — «Главный экран», а набранный текст передаётся на телефон."
+msgstr "Открыть его можно в любой момент на странице телефона в Tetheron. Левая кнопка мыши — нажатие, правая — «Назад», средняя — «Главный экран», а набранный текст передаётся на телефон."
 
 #: crates/tether-gtk/src/enhance/wizard.rs
 msgid "Open phone screen"
@@ -2762,8 +2762,8 @@ msgstr "Связь с телефоном потеряна ({error})."
 #. Translators: {error} is a technical reason in English.
 #: crates/tether-gtk/src/mirror/session.rs
 #, python-brace-format
-msgid "The phone sent data Tether does not understand ({error})."
-msgstr "Телефон прислал данные, непонятные Tether ({error})."
+msgid "The phone sent data Tetheron does not understand ({error})."
+msgstr "Телефон прислал данные, непонятные Tetheron ({error})."
 
 #. Translators: subtitle of an app window; {device} is the name of the phone the app runs on.
 #: crates/tether-gtk/src/mirror/window.rs
@@ -2781,10 +2781,10 @@ msgstr "В этой сборке нет видео"
 
 #: crates/tether-gtk/src/mirror/window.rs
 msgid ""
-"This copy of Tether was built without mirroring, so it cannot show the "
-"phone's screen. The buttons above still work. Install the regular Tether "
+"This copy of Tetheron was built without mirroring, so it cannot show the "
+"phone's screen. The buttons above still work. Install the regular Tetheron "
 "package to see the screen."
-msgstr "Эта копия Tether собрана без трансляции экрана и не может показать экран телефона. Кнопки выше всё равно работают. Чтобы видеть экран, установите обычный пакет Tether."
+msgstr "Эта копия Tetheron собрана без трансляции экрана и не может показать экран телефона. Кнопки выше всё равно работают. Чтобы видеть экран, установите обычный пакет Tetheron."
 
 #: crates/tether-gtk/src/mirror/window.rs
 msgid "Reconnect"
@@ -2988,8 +2988,8 @@ msgid "Return to call — {call}"
 msgstr "Вернуться к звонку — {call}"
 
 #: crates/tether-gtk/src/tray.rs
-msgid "Open Tether"
-msgstr "Открыть Tether"
+msgid "Open Tetheron"
+msgstr "Открыть Tetheron"
 
 #. Translators: tray menu entry that opens the page of a phone.
 #. Translators: button on the banner about a ringing call; it shows the incoming-call window again.
@@ -3406,9 +3406,9 @@ msgstr "Отметки о прочтении не синхронизируютс
 
 #: crates/tether-gtk/src/widgets/conversation_view.rs
 msgid ""
-"Tether is not the default SMS app on the phone, so marking threads as read "
+"Tetheron is not the default SMS app on the phone, so marking threads as read "
 "here does not change the phone (ADR-0011)."
-msgstr "Tether не является приложением для SMS по умолчанию на телефоне, поэтому отметка о прочтении здесь ничего не меняет на телефоне (ADR-0011)."
+msgstr "Tetheron не является приложением для SMS по умолчанию на телефоне, поэтому отметка о прочтении здесь ничего не меняет на телефоне (ADR-0011)."
 
 #: crates/tether-gtk/src/widgets/conversation_view.rs
 msgid "Write a message"
@@ -3516,8 +3516,8 @@ msgstr "SIM-карта для звонка"
 
 #: crates/tether-gtk/src/widgets/dialer.rs
 msgid ""
-"The phone does not allow Tether to place calls (grant the Phone permission)"
-msgstr "Телефон не разрешает Tether совершать звонки (выдайте разрешение «Телефон»)"
+"The phone does not allow Tetheron to place calls (grant the Phone permission)"
+msgstr "Телефон не разрешает Tetheron совершать звонки (выдайте разрешение «Телефон»)"
 
 #: crates/tether-gtk/src/widgets/dialer.rs
 msgid "Enter a number to call"
@@ -3528,8 +3528,8 @@ msgid "Connect the phone to place calls."
 msgstr "Подключите телефон, чтобы звонить."
 
 #: crates/tether-gtk/src/widgets/dialer.rs
-msgid "The phone has not granted Tether permission to place calls."
-msgstr "Телефон не дал Tether разрешения совершать звонки."
+msgid "The phone has not granted Tetheron permission to place calls."
+msgstr "Телефон не дал Tetheron разрешения совершать звонки."
 
 #: crates/tether-gtk/src/widgets/files_view.rs
 msgid "Send files…"
@@ -3952,8 +3952,8 @@ msgstr[1] "{n} непросмотренных звонка — откройте 
 msgstr[2] "{n} непросмотренных звонков — откройте вкладку «Звонки»"
 
 #: crates/tether-gtk/src/widgets/overview_page.rs
-msgid "Grant Tether notification-policy access on the phone to change this"
-msgstr "Чтобы изменить это, выдайте Tether на телефоне доступ к режиму «Не беспокоить»"
+msgid "Grant Tetheron notification-policy access on the phone to change this"
+msgstr "Чтобы изменить это, выдайте Tetheron на телефоне доступ к режиму «Не беспокоить»"
 
 #: crates/tether-gtk/src/widgets/overview_page.rs
 msgid "Stop ringing"
@@ -4438,8 +4438,8 @@ msgid "_Preferences"
 msgstr "_Параметры"
 
 #: crates/tether-gtk/src/window.rs
-msgid "_About Tether"
-msgstr "_О приложении Tether"
+msgid "_About Tetheron"
+msgstr "_О приложении Tetheron"
 
 #: crates/tether-gtk/src/window.rs
 msgid "_Quit"
@@ -4455,9 +4455,9 @@ msgstr "Устройств пока нет"
 
 #: crates/tether-gtk/src/window.rs
 msgid ""
-"Install Tether on your phone and scan the pairing QR, or wait for a phone on "
+"Install Tetheron on your phone and scan the pairing QR, or wait for a phone on "
 "this network to appear here."
-msgstr "Установите Tether на телефон и отсканируйте QR-код сопряжения или подождите, пока здесь появится телефон из этой сети."
+msgstr "Установите Tetheron на телефон и отсканируйте QR-код сопряжения или подождите, пока здесь появится телефон из этой сети."
 
 #: crates/tether-gtk/src/window.rs
 msgid "Select a device"
@@ -4623,8 +4623,8 @@ msgid "adb is not installed on this computer"
 msgstr "adb не установлен на этом компьютере"
 
 #: crates/tetherd/src/features/enhance.rs
-msgid "The phone is not connected to Tether"
-msgstr "Телефон не подключён к Tether"
+msgid "The phone is not connected to Tetheron"
+msgstr "Телефон не подключён к Tetheron"
 
 #: crates/tetherd/src/features/enhance.rs
 msgid "Allow USB debugging in the prompt on the phone"
@@ -4713,9 +4713,9 @@ msgstr "Не удалось прочитать серийный номер те�
 
 #: crates/tetherd/src/features/enhance.rs
 msgid ""
-"Paired with adb, but no paired phone confirmed the link (is the Tether app "
+"Paired with adb, but no paired phone confirmed the link (is the Tetheron app "
 "on that phone connected to this computer?)"
-msgstr "Сопряжение через adb выполнено, но ни один сопряжённый телефон не подтвердил связь (подключено ли приложение Tether на нём к этому компьютеру?)"
+msgstr "Сопряжение через adb выполнено, но ни один сопряжённый телефон не подтвердил связь (подключено ли приложение Tetheron на нём к этому компьютеру?)"
 
 #. Translators: {device} is the name of a phone; title of a notification.
 #: crates/tetherd/src/features/files.rs

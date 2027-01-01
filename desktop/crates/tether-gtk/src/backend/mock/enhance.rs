@@ -56,7 +56,7 @@ const APPS: &[(&str, &str, bool)] = &[
     ("org.wikipedia", "Wikipedia", false),
     ("com.revolut.revolut", "Revolut", false),
     ("net.osmand.plus", "OsmAnd", false),
-    ("org.tether.android", "Tether", false),
+    ("org.tether.android", "Tetheron", false),
     (
         "com.example.averyveryverylongappname",
         "An app with a remarkably long name",
@@ -427,7 +427,7 @@ impl MockBackend {
             st.require_phone(device_id)?;
             if !st.phone().is_some_and(|d| d.can_rearm_adb) {
                 return Err(BackendError::Daemon(
-                    "The Tether app is not allowed to change this setting".into(),
+                    "The Tetheron app is not allowed to change this setting".into(),
                 ));
             }
         }

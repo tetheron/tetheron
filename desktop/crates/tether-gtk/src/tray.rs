@@ -137,7 +137,7 @@ impl Tray for TetherTray {
 
     fn tool_tip(&self) -> ToolTip {
         let description = if !self.daemon_available {
-            gettext("Tether service is not running")
+            gettext("Tetheron service is not running")
         } else {
             let connected: Vec<String> = self
                 .devices
@@ -227,7 +227,7 @@ impl Tray for TetherTray {
         }
         items.push(
             StandardItem {
-                label: gettext("Open Tether"),
+                label: gettext("Open Tetheron"),
                 icon_name: "window-new-symbolic".into(),
                 activate: Box::new(|t: &mut Self| t.send(TrayCommand::Open)),
                 ..Default::default()

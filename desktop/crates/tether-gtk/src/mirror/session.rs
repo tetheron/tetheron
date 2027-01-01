@@ -38,7 +38,7 @@ pub fn end_text(end: &ReadEnd) -> String {
         ),
         // Translators: {error} is a technical reason in English.
         ReadEnd::Framing(e) => gettext_f(
-            "The phone sent data Tether does not understand ({error}).",
+            "The phone sent data Tetheron does not understand ({error}).",
             &[("error", &e)],
         ),
     }

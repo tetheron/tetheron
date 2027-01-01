@@ -337,7 +337,7 @@ impl IncomingCallBanner {
         if !snap.can_control_calls {
             // Translators: "Phone" is the name of the Android permission.
             imp.note.set_text(&gettext(
-                "The phone does not allow Tether to answer calls (grant the Phone permission).",
+                "The phone does not allow Tetheron to answer calls (grant the Phone permission).",
             ));
             imp.note.set_visible(true);
         }

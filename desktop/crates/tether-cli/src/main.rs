@@ -34,7 +34,7 @@ macro_rules! out {
 #[command(
     name = "tether-cli",
     version,
-    about = "Control the Tether daemon (tetherd)",
+    about = "Control the Tetheron daemon (tetherd)",
     after_help = "Device ids may be abbreviated to a unique prefix. Set TETHER_BUS_NAME to talk to a debug daemon."
 )]
 struct Cli {
@@ -1086,7 +1086,7 @@ async fn qr(daemon: &DaemonProxy<'_>, invert: bool) -> anyhow::Result<()> {
     out!("{uri}\n");
     let image = terminal_qr(&uri, invert)?;
     out!("{image}");
-    out!("Scan with the Tether app within 5 minutes. (Use --invert on a light terminal.)");
+    out!("Scan with the Tetheron app within 5 minutes. (Use --invert on a light terminal.)");
     Ok(())
 }
 
@@ -3004,7 +3004,7 @@ async fn enhance(
             out!("done: this phone is linked");
         } else {
             out!(
-                "done, but the phone that paired is another Tether device: {}",
+                "done, but the phone that paired is another Tetheron device: {}",
                 &linked[..linked.len().min(12)]
             );
         }

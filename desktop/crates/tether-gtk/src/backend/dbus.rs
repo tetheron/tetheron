@@ -1228,7 +1228,7 @@ pub fn daemon_error_text(name: &str, message: Option<&str>) -> String {
             gettext("This is not available with this phone or computer")
         }
         "org.tether.Error.InvalidArgs" => {
-            gettext("Tether sent a request the service did not accept")
+            gettext("Tetheron sent a request the service did not accept")
         }
         "org.tether.Error.Failed" => gettext("The phone could not do that"),
         _ => String::new(),

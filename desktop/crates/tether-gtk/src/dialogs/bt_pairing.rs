@@ -185,7 +185,7 @@ impl BtPairingDialog {
         imp.title.set_text(&gettext("Talk through this PC"));
         // Translators: {device} is the name of a phone.
         imp.body.set_text(&gettext_f(
-            "Tether pairs {device} with this computer over Bluetooth once. Afterwards, calls you \
+            "Tetheron pairs {device} with this computer over Bluetooth once. Afterwards, calls you \
              answer here play through the PC's speakers and microphone.\n\nKeep Bluetooth on and \
              the phone unlocked and nearby.",
             &[("device", &name)],

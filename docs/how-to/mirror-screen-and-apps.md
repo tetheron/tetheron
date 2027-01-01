@@ -181,7 +181,7 @@ The line under the switch says what is happening, for example
 **Playing here and on the phone.**, depending on how the phone lets its sound
 be captured. The same switch is in the menu of every phone screen and app
 window. The sound appears in the desktop's volume mixer as a stream named
-"Tether:" followed by the phone's name.
+"Tetheron:" followed by the phone's name.
 
 - The audio does not need an open window.
 - It pauses while a call exists on the phone, ringing included, and resumes

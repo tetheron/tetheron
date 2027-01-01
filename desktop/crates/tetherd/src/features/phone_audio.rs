@@ -229,7 +229,7 @@ impl Features {
             st.gen
         };
         let name = format!(
-            "Tether: {}",
+            "Tetheron: {}",
             self.ctx
                 .core
                 .device(&dev.id)

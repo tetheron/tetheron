@@ -14,7 +14,7 @@ impl AddAddressDialog {
     pub fn build() -> adw::AlertDialog {
         let dialog = adw::AlertDialog::builder()
             .heading(gettext("Add device by address"))
-            .body(gettext("Enter the phone's IP address or host name. The port defaults to 7360. Tether dials it right away and remembers it for later."))
+            .body(gettext("Enter the phone's IP address or host name. The port defaults to 7360. Tetheron dials it right away and remembers it for later."))
             .close_response("cancel")
             .default_response("add")
             .build();

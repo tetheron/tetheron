@@ -144,7 +144,8 @@ To start a new conversation:
 1. Click the **New message** button above the conversation list.
 2. In the **To:** field, type a name or a number. Pick the contact from the
    suggestions, or pick the row marked **Send to this number**. Add several
-   recipients to send a group MMS.
+   recipients to send a group MMS. The **To:** field compares phone numbers
+   by their digits and email addresses by the whole address, ignoring case.
 3. Write the message and press `Enter`.
 
 To attach files, click the paper-clip button (tooltip **Attach files (sent as

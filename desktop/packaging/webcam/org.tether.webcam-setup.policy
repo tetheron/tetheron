@@ -3,7 +3,7 @@
  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <policyconfig>
-  <vendor>Tether</vendor>
+  <vendor>Tetheron</vendor>
   <vendor_url>https://github.com/tetheron/tetheron</vendor_url>
   <!--
     tetherd runs `pkexec /usr/libexec/tether/tether-webcam-setup <action>`
@@ -12,7 +12,7 @@
     (load, persist, remove) and nothing else.
   -->
   <action id="org.tether.webcam-setup">
-    <description>Set up the virtual camera for Tether</description>
+    <description>Set up the virtual camera for Tetheron</description>
     <message>Authentication is required to set up the virtual camera that shows your phone's camera</message>
     <icon_name>org.tether.Tether</icon_name>
     <defaults>

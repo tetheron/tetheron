@@ -92,6 +92,32 @@ types on its **Appearance Conditions** tab.
 tether-cli send-file --notify 5b7a %F
 ```
 
+### Put the send actions directly in the Files menu
+
+With GNOME Files 43 or newer, the optional nautilus-python extension adds
+the same entries to the main right-click menu. The **Scripts** entries
+still work without it.
+
+1. Install the Python bindings for Files (`python3-nautilus` on Debian and
+   Ubuntu). Check that `tether-cli` is on the desktop session's `PATH`.
+2. From the root of the Tetheron source tree, run as your own user:
+
+   ```sh
+   extensions="${XDG_DATA_HOME:-$HOME/.local/share}/nautilus-python/extensions"
+   install -Dm644 desktop/nautilus/tetheron.py "$extensions/tetheron.py"
+   nautilus -q
+   ```
+
+3. Reopen Files, select one or more local files and right-click. Choose the
+   entry for the phone you want. A selection that includes a folder or a
+   remote file has no send actions.
+
+The extension reads the labels and device IDs from Tetheron's entries in
+**Scripts**. It starts `tether-cli send-file --notify` directly, without
+running the scripts. The same preference controls both menus. To uninstall
+only the extension, remove `tetheron.py` from the directory above and restart
+Files with `nautilus -q`.
+
 ## Send files from the phone to the desktop
 
 1. On the phone, select the files in any app and tap **Share**.

@@ -114,7 +114,7 @@ that cannot be parsed is ignored and the defaults apply.
 |---|---|---|
 | `$XDG_CONFIG_HOME/tether/config.toml` | `tetherd` | Settings of the daemon |
 | `$XDG_CONFIG_HOME/tether/gtk.toml` | `tether` | Settings of the app |
-| `$XDG_CONFIG_HOME/autostart/org.tether.Tether.desktop` | `tether` | Autostart entry that runs `tether --background` at login. Present while **Start Tether in background at login** is on in the app's preferences. |
+| `$XDG_CONFIG_HOME/autostart/org.tether.Tether.desktop` | `tether` | Autostart entry that runs `tether --background` at login. Present while **Start Tetheron in background at login** is on in the app's preferences. |
 | `$XDG_DATA_HOME/tether/identity.key` | `tetherd` | Private key of this desktop (PEM, mode 0600) |
 | `$XDG_DATA_HOME/tether/identity.crt` | `tetherd` | Certificate of this desktop (PEM). The device id is derived from it. |
 | `$XDG_DATA_HOME/tether/trusted.toml` | `tetherd` | Paired devices: id, name, kind, certificate, time of pairing (mode 0600) |

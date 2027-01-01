@@ -555,7 +555,7 @@ fn sample_notifications(next_key: &mut u64) -> Vec<Notification> {
             "com.android.vending",
             "Play Store",
             "3 updates available",
-            "Tether, Signal and Firefox were updated.",
+            "Tetheron, Signal and Firefox were updated.",
             60 * 60 * 3,
             false,
             false,

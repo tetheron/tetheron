@@ -302,7 +302,7 @@ impl ConversationView {
         imp.footnote.add_css_class("dim-label");
         imp.footnote.set_margin_top(4);
         imp.footnote.set_tooltip_text(Some(&gettext(
-            "Tether is not the default SMS app on the phone, so marking threads as read here does not change the phone (ADR-0011).",
+            "Tetheron is not the default SMS app on the phone, so marking threads as read here does not change the phone (ADR-0011).",
         )));
         bottom.append(&imp.footnote);
         bottom.append(&imp.composer);
@@ -1156,7 +1156,7 @@ impl ConversationView {
             return;
         }
         self.ensure_contacts();
-        let digits: String = query.chars().filter(|c| c.is_ascii_digit()).collect();
+        let digits = util::phone_digits(&query);
         let chosen: Vec<String> = imp
             .recipients
             .borrow()

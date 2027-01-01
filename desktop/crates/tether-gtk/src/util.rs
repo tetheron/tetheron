@@ -279,9 +279,17 @@ pub fn format_duration(ms: u64) -> String {
     }
 }
 
-/// Digits only, for comparing phone numbers.
+/// Digits for phone matching. Digits in an email address are part of the address.
+pub fn phone_digits(address: &str) -> String {
+    if address.contains('@') {
+        return String::new();
+    }
+    address.chars().filter(|c| c.is_ascii_digit()).collect()
+}
+
+/// Compare phone numbers by digits and other addresses by their full, lower-case text.
 pub fn normalize_address(a: &str) -> String {
-    let digits: String = a.chars().filter(|c| c.is_ascii_digit()).collect();
+    let digits = phone_digits(a);
     if digits.is_empty() {
         a.trim().to_lowercase()
     } else {
@@ -431,6 +439,21 @@ mod tests {
         assert_eq!(initials("Ada Lovelace"), "AL");
         assert_eq!(initials("grace"), "G");
         assert_eq!(initials("+45 12 34"), "#");
+    }
+
+    #[test]
+    fn email_recipients_with_digits_stay_distinct() {
+        let email = normalize_address(" Ada2026@Example.org ");
+        assert_eq!(email, "ada2026@example.org");
+        assert_ne!(email, normalize_address("bob2026@example.net"));
+        assert_ne!(email, normalize_address("2026"));
+    }
+
+    #[test]
+    fn phone_suggestions_ignore_digits_in_email_addresses() {
+        assert!(phone_digits("ada2026@example.org").is_empty());
+        assert!(phone_digits("ada@example2.org").is_empty());
+        assert_eq!(phone_digits("+1 (202) 555-0100"), "12025550100");
     }
 
     #[test]

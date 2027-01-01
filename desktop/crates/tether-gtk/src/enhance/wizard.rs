@@ -273,8 +273,8 @@ impl EnhancedWizard {
         col.append(&icon);
         col.append(&heading(&gettext("See and control your phone from here")));
         col.append(&body(&gettext(
-            "Tether can show your phone's screen in a window on this computer and let you use \
-             it with the mouse and keyboard. It can also turn on the permissions the Tether app \
+            "Tetheron can show your phone's screen in a window on this computer and let you use \
+             it with the mouse and keyboard. It can also turn on the permissions the Tetheron app \
              needs, without tapping through Android's settings.",
         )));
 
@@ -286,7 +286,7 @@ impl EnhancedWizard {
             &gettext("A developer connection to the phone"),
             &gettext(
                 "This uses Android's debugging tool, adb. It gives this computer a command line \
-             (a “shell”) on the phone. Tether uses it to start a small helper that captures \
+             (a “shell”) on the phone. Tetheron uses it to start a small helper that captures \
              the screen and passes on your clicks and typing.",
             ),
         ));
@@ -447,9 +447,9 @@ impl EnhancedWizard {
             // debugging", "USB debugging", menu paths, quoted items) are Android's;
             // use Android's wording in your language.
             &gettext(
-                "Samsung phones switch Wireless debugging off when they restart. Tether tells you \
-             when that happens and, once you allow it in the last step, turns it back on by \
-             itself.",
+                "Samsung phones switch Wireless debugging off when they restart. Tetheron tells \
+             you when that happens and, once you allow it in the last step, turns it back \
+             on by itself.",
             ),
         ));
         col.append(&notes);
@@ -911,9 +911,9 @@ impl EnhancedWizard {
     fn build_grants(&self) -> adw::NavigationPage {
         let imp = self.imp();
         let col = column();
-        col.append(&heading(&gettext("Permissions for the Tether app")));
+        col.append(&heading(&gettext("Permissions for the Tetheron app")));
         col.append(&body(&gettext(
-            "The phone is connected. Tether can now switch on the permissions its phone app \
+            "The phone is connected. Tetheron can now switch on the permissions its phone app \
              needs, so you do not have to find each one in Android's settings. Turn on the \
              ones you want; each can be taken back in the phone's settings.",
         )));
@@ -1103,7 +1103,7 @@ impl EnhancedWizard {
             .icon_name("emblem-ok-symbolic")
             .title(gettext("The phone screen is ready"))
             .description(gettext(
-                "Open it any time from the phone's page in Tether. Left click taps, right \
+                "Open it any time from the phone's page in Tetheron. Left click taps, right \
                  click goes back, the middle button goes home, and what you type goes to the \
                  phone.",
             ))

@@ -407,7 +407,7 @@ Implementation notes (M4.2, `tetherd`):
   the helper becomes ready again. With `auto` the daemon picks the source
   from the abilities. Pipeline: `appsrc ! opusdec ! audioconvert !
   audioresample ! pulsesink` (40 ms buffer; `pipewiresink`, then
-  `autoaudiosink` as fallbacks), stream named `Tether: <phone name>`.
+  `autoaudiosink` as fallbacks), stream named `Tetheron: <phone name>`.
 - **CLI.** `apps <id> [--system]`; `app` and `mirror` start the `tether`
   binary next to `tether-cli` if there is one, else the one on `PATH`
   (`TETHER_APP` overrides).

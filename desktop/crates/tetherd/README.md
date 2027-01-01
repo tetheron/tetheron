@@ -1,6 +1,6 @@
 # tetherd
 
-The Tether daemon. It owns the identity, the TLS transport to your phone,
+The Tetheron daemon. It owns the identity, the TLS transport to your phone,
 discovery (Avahi mDNS + UDP beacons + manual addresses), pairing, the
 notification mirror, the per-phone SQLite cache (messages, contacts, photo
 index, transfers, call log), bulk transfers, the MPRIS player per phone,
@@ -148,7 +148,7 @@ ADR-0016, ADR-0017). It needs `adb` 34.0.0 or newer (`AdbState` on D-Bus).
   helper captures it as Opus; the daemon decodes it with GStreamer (`appsrc !
   opusdec ! audioconvert ! audioresample ! pulsesink`, falling back to
   `pipewiresink`, then `autoaudiosink`). The stream shows up in the mixer as
-  "Tether: <phone name>". `phone_audio_source = "auto"` uses the first source
+  "Tetheron: <phone name>". `phone_audio_source = "auto"` uses the first source
   the phone supports: `output` (everything, the phone goes silent), `playback`
   (app playback, phone silent), `playback_dup` (the phone keeps playing too).
 - The capture is stopped while a call exists on the phone and resumes
@@ -169,7 +169,7 @@ If you run a firewall, allow 7360/tcp and 7360/udp.
 ## Desktop notifications
 
 Phone notifications are mirrored through `org.freedesktop.Notifications`
-(`app_name = "Tether"`, `desktop-entry = org.tether.Tether`). Clicking the
+(`app_name = "Tetheron"`, `desktop-entry = org.tether.Tether`). Clicking the
 notification opens it on the phone, actions are forwarded, dismissing it on the
 desktop dismisses it on the phone, and a removal on the phone closes the
 desktop notification. A "Reply" action emits `ReplyRequested(key)` on the

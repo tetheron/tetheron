@@ -357,8 +357,8 @@ impl MirrorWindow {
                 .icon_name("video-display-symbolic")
                 .title(gettext("No video in this build"))
                 .description(gettext(
-                    "This copy of Tether was built without mirroring, so it cannot show the \
-                     phone's screen. The buttons above still work. Install the regular Tether \
+                    "This copy of Tetheron was built without mirroring, so it cannot show the \
+                     phone's screen. The buttons above still work. Install the regular Tetheron \
                      package to see the screen.",
                 ))
                 .build();

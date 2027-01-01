@@ -217,7 +217,7 @@ pub fn setup_view_for(setup: &WebcamSetup, family: tether_distro::Family) -> Set
             title: gettext("The virtual camera is not set up yet"),
             description: gettext(
                 "Another program already uses virtual cameras on this computer, but \
-                 there is none for Tether yet. Setting it up asks for your password \
+                 there is none for Tetheron yet. Setting it up asks for your password \
                  once and adds one.",
             ),
             show_command: false,
@@ -231,7 +231,7 @@ pub fn setup_view_for(setup: &WebcamSetup, family: tether_distro::Family) -> Set
         WebcamSetupState::Unsupported | WebcamSetupState::Unknown => SetupView {
             title: gettext("Not available on this computer"),
             description: gettext(
-                "The Tether service on this computer was built without webcam \
+                "The Tetheron service on this computer was built without webcam \
                  support, or a part it needs (GStreamer “v4l2sink”) is missing.",
             ),
             show_command: false,

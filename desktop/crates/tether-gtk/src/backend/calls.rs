@@ -628,7 +628,7 @@ impl BtPairingStage {
         match self {
             Self::Powering => gettext("Powering on this PC's Bluetooth adapter."),
             Self::Discovering => gettext(
-                "Keep Bluetooth on and the phone unlocked; Tether is looking for it nearby.",
+                "Keep Bluetooth on and the phone unlocked; Tetheron is looking for it nearby.",
             ),
             Self::Pairing => gettext("Asking the phone to pair. Watch for a prompt on the phone."),
             Self::Confirm => gettext("Confirm the same code on your phone."),

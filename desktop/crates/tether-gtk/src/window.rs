@@ -102,7 +102,7 @@ impl TetherWindow {
         let primary_menu = gio::Menu::new();
         let section = gio::Menu::new();
         section.append(Some(&gettext("_Preferences")), Some("app.preferences"));
-        section.append(Some(&gettext("_About Tether")), Some("app.about"));
+        section.append(Some(&gettext("_About Tetheron")), Some("app.about"));
         primary_menu.append_section(None, &section);
         let quit_section = gio::Menu::new();
         quit_section.append(Some(&gettext("_Quit")), Some("app.quit"));
@@ -132,7 +132,7 @@ impl TetherWindow {
         let placeholder = adw::StatusPage::builder()
             .icon_name("phone-symbolic")
             .title(gettext("No devices yet"))
-            .description(gettext("Install Tether on your phone and scan the pairing QR, or wait for a phone on this network to appear here."))
+            .description(gettext("Install Tetheron on your phone and scan the pairing QR, or wait for a phone on this network to appear here."))
             .build();
         placeholder.add_css_class("compact");
         let qr_button = gtk::Button::builder()
@@ -190,7 +190,7 @@ impl TetherWindow {
         imp.unavailable_page
             .set_icon_name(Some("network-offline-symbolic"));
         imp.unavailable_page
-            .set_title(&gettext("Tether service is not running"));
+            .set_title(&gettext("Tetheron service is not running"));
         imp.unavailable_page.set_description(Some(&gettext(
             "The background service (tetherd) keeps the connection to your phone. \
              Start it to see your devices.",

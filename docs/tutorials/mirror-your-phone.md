@@ -58,7 +58,7 @@ We see a row titled **Not set up** with a **Set up** button.
    press **Try again**.
 
 4. The wizard now shows the page **Permissions**, headed **Permissions for
-   the Tether app**. None of them is needed to mirror the screen. Press
+   the Tetheron app**. None of them is needed to mirror the screen. Press
    **Continue**.
 
 We see the last page, **The phone screen is ready**.

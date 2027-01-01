@@ -177,7 +177,7 @@ const OUTGOING: &[&str] = &[
     "Maybe the HDMI adapter?",
     "I'm in 🍿",
     "Thanks for the reminder.",
-    "Yep, that's me testing Tether.",
+    "Yep, that's me testing Tetheron.",
     "Thank you! 🙏",
     "👌",
     "Got it.",

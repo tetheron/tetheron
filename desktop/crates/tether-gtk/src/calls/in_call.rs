@@ -202,7 +202,7 @@ impl InCallWindow {
         keypad.add_css_class("call-control");
         keypad.set_tooltip_text(Some(&gettext("Keypad (not available, see why)")));
         let pop_label = gtk::Label::new(Some(&gettext(
-            "Android only lets the phone's own dialer send touch tones, so Tether cannot \
+            "Android only lets the phone's own dialer send touch tones, so Tetheron cannot \
              offer an in-call keypad.\n\nFor menus or PIN codes, use the keypad on the phone.",
         )));
         pop_label.set_wrap(true);

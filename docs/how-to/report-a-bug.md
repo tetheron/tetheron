@@ -123,7 +123,7 @@ screenshots, crop or blur names, numbers, messages, photos and notifications.
    | **What happened** | What you did, what you expected, and what happened instead |
    | **Steps to reproduce** | Numbered steps from a known state, such as "phone paired and connected" |
    | **Area** | The feature the problem belongs to |
-   | **Tether versions** | Both versions from above |
+   | **Tetheron versions** | Both versions from above |
    | **Desktop** | Distribution, desktop environment, X11 or Wayland |
    | **Phone** | Model, Android version, manufacturer's version |
    | **Logs** | The cleaned logs |
