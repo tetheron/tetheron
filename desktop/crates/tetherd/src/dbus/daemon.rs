@@ -157,6 +157,25 @@ impl DaemonIface {
         Ok(())
     }
 
+    /// Copy a change of do not disturb between the desktop and the phones.
+    #[zbus(property)]
+    fn dnd_sync(&self) -> bool {
+        self.config.get().dnd_sync
+    }
+
+    #[zbus(property)]
+    fn set_dnd_sync(&mut self, on: bool) {
+        self.config.update(|c| c.dnd_sync = on);
+        self.features.dnd_sync_set_enabled(on);
+    }
+
+    /// The desktop whose do-not-disturb switch `DndSync` uses: `gnome`,
+    /// `cinnamon`, `plasma`, `xfce`, or empty when there is none we know.
+    #[zbus(property)]
+    async fn dnd_sync_desktop(&self) -> String {
+        self.features.dnd_sync_desktop().await.to_string()
+    }
+
     /// Post a desktop notification for new incoming messages.
     #[zbus(property)]
     fn message_notifications(&self) -> bool {

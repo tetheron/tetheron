@@ -453,6 +453,13 @@ pub struct DaemonInfo {
     /// `FileManagerEntries`: the daemon keeps a "Send to <phone> using
     /// Tetheron" entry in the file manager's menu (default true).
     pub file_manager_entries: bool,
+    /// `DndSync`: a change of do not disturb on the desktop is copied to the
+    /// phones and a change on a phone to the desktop (default false).
+    pub dnd_sync: bool,
+    /// `DndSyncDesktop`: the desktop whose do-not-disturb switch the sync
+    /// uses (`gnome`, `cinnamon`, `plasma`, `xfce`), empty when the daemon
+    /// knows none for the running desktop.
+    pub dnd_sync_desktop: String,
     /// Route call audio to the PC automatically on answer.
     pub call_audio_on_pc: bool,
     /// Play a ringtone on the PC for incoming calls.
@@ -1299,6 +1306,7 @@ pub trait Backend: Send + Sync {
     async fn set_message_notifications(&self, enabled: bool) -> Result<()>;
     async fn set_group_notifications_by_app(&self, enabled: bool) -> Result<()>;
     async fn set_file_manager_entries(&self, enabled: bool) -> Result<()>;
+    async fn set_dnd_sync(&self, enabled: bool) -> Result<()>;
     async fn list_devices(&self) -> Result<Vec<DeviceSnapshot>>;
     async fn start_discovery(&self) -> Result<()>;
     async fn add_manual_address(&self, address: &str) -> Result<()>;

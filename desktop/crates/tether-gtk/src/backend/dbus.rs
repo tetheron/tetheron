@@ -89,6 +89,12 @@ pub trait Daemon1 {
     fn message_notifications(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn set_message_notifications(&self, enabled: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn dnd_sync(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_dnd_sync(&self, enabled: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn dnd_sync_desktop(&self) -> zbus::Result<String>;
     // Milestone 3.
     #[zbus(property)]
     fn call_audio_on_pc(&self) -> zbus::Result<bool>;
@@ -1157,6 +1163,9 @@ fn daemon_info_from_props(props: &HashMap<String, OwnedVariant>) -> DaemonInfo {
             .raw(PROP_FILE_MANAGER_ENTRIES)
             .and_then(value_bool)
             .unwrap_or(true),
+        // Off and no desktop when the daemon predates the option.
+        dnd_sync: props.bool("DndSync"),
+        dnd_sync_desktop: props.str("DndSyncDesktop"),
         // M3 defaults per docs when the daemon predates M3.
         call_audio_on_pc: props
             .raw("CallAudioOnPc")
@@ -1469,6 +1478,10 @@ impl Backend for DbusBackend {
             .set_property(PROP_FILE_MANAGER_ENTRIES, enabled)
             .await
             .map_err(|e| map_err(e.into()))
+    }
+
+    async fn set_dnd_sync(&self, enabled: bool) -> Result<()> {
+        self.daemon.set_dnd_sync(enabled).await.map_err(map_err)
     }
 
     async fn list_devices(&self) -> Result<Vec<DeviceSnapshot>> {
@@ -2787,7 +2800,19 @@ mod tests {
         assert!(info.message_notifications);
         assert!(info.group_notifications_by_app);
         assert!(info.file_manager_entries);
+        assert!(!info.dnd_sync);
+        assert!(info.dnd_sync_desktop.is_empty());
         assert_eq!(info.clipboard_sync, ClipboardSyncMode::Both);
+    }
+
+    #[test]
+    fn dnd_sync_is_read_from_its_properties() {
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
+        props.insert("DndSync".into(), OwnedVariant::from(true));
+        props.insert("DndSyncDesktop".into(), s("cinnamon"));
+        let info = daemon_info_from_props(&props);
+        assert!(info.dnd_sync);
+        assert_eq!(info.dnd_sync_desktop, "cinnamon");
     }
 
     #[test]

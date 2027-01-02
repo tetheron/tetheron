@@ -4805,3 +4805,19 @@ msgstr "媒体控制、手机音量、勿扰模式、查找手机和电量显示
 #: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
 msgid "Phone screen, phone apps in windows and phone audio (USB debugging)"
 msgstr "手机屏幕、独立窗口中的手机应用和手机音频（需要 USB 调试）"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Sync do not disturb"
+msgstr "同步勿扰模式"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "A change on this computer or on the phone is copied to the other"
+msgstr "在此电脑或手机上的更改会同步到另一端"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "This desktop has no do-not-disturb switch that Tetheron knows"
+msgstr "此桌面环境没有 Tetheron 可识别的勿扰模式开关"
+
+#: crates/tetherd/src/desktop_dnd.rs
+msgid "The phone is in do not disturb"
+msgstr "手机已开启勿扰模式"

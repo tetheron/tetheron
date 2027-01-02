@@ -25,7 +25,8 @@
 //! `tether-cli clipboard <id> send <word>` triggers test hooks: `share`
 //! (offer the `--share-file`s again), `url`, `text` (share sheet), `clip`,
 //! `call` (incoming call now), `hangup` (the caller hangs up; missed if
-//! still ringing).
+//! still ringing), `dnd-on` and `dnd-off` (do not disturb switched on the
+//! phone).
 //!
 //! Calls (Milestone 3): `--call-in <secs>` rings with an incoming call that
 //! many seconds after each (re)connect; unanswered calls end after 30 s as
@@ -1078,6 +1079,11 @@ async fn main() -> anyhow::Result<()> {
                             }
                             "call" => {
                                 let _ = timer_tx.send(Timer::IncomingCall(device_id.clone()));
+                            }
+                            // Do not disturb switched on the phone itself.
+                            word @ ("dnd-on" | "dnd-off") => {
+                                dnd = if word == "dnd-on" { pb::DndFilter::Priority } else { pb::DndFilter::All };
+                                let _ = core.send(&device_id, Msg::DndState(pb::DndState { filter: dnd as i32, can_change: true }));
                             }
                             "hangup" => {
                                 // The caller hangs up: missed if still ringing.

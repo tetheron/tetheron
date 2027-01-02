@@ -650,6 +650,7 @@ impl MockBackend {
                 message_notifications: true,
                 group_notifications_by_app: true,
                 file_manager_entries: true,
+                dnd_sync_desktop: "gnome".into(),
                 call_audio_on_pc: true,
                 call_ringtone: true,
                 pause_media_on_call: true,
@@ -1519,6 +1520,12 @@ impl Backend for MockBackend {
 
     async fn set_file_manager_entries(&self, enabled: bool) -> Result<()> {
         self.state.lock().await.info.file_manager_entries = enabled;
+        self.emit_daemon().await;
+        Ok(())
+    }
+
+    async fn set_dnd_sync(&self, enabled: bool) -> Result<()> {
+        self.state.lock().await.info.dnd_sync = enabled;
         self.emit_daemon().await;
         Ok(())
     }

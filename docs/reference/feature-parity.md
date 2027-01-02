@@ -92,6 +92,7 @@ but still works on any phone.
 | Signal strength, Wi-Fi, SIM | Shown in header | no | `Connectivity` per SIM + Wi-Fi | normal | M2 | done (verified 2026-11-11) |
 | Media controls | Play/pause/next/prev, volume, album art for active sessions | no | `MediaSessions` → MPRIS player per device so desktop media keys/applets work; volume control | normal | M2 | done (0.2.0; MPRIS verified over D-Bus, not yet with a playing phone) |
 | Do not disturb toggle | Yes | no | `SetDnd` via `NotificationManager.setInterruptionFilter` | normal | M2 | done (verified 2026-11-11) |
+| Do not disturb sync with the desktop | No (not in Phone Link) | no | Daemon copies a change between the desktop's own switch (GNOME, Cinnamon, Plasma, Xfce) and `SetDnd` / `DndState`; setting `DndSync`, off by default (ADR-0022) | normal | after 0.6.0 | done (checked on Cinnamon with a simulated phone, 2027-01-02; other desktops and a real phone open) |
 | Phone volume | Yes | no | `SetPhoneVolume` for music/ring/call streams | normal | M2 | done (verified 2026-11-11) |
 | Find my phone / ring | No (not in Phone Link) | - | `RingPhone`: alarm-stream ringtone + vibrate + stop screen (Tetheron extra) | normal | M2 | done (0.2.0, not yet verified on device) |
 | Wallpaper in header | Phone wallpaper shown as header art | no | Optional; needs storage permission on Android 13+; low priority cosmetic | normal | M2 | planned (deferred from M2) |

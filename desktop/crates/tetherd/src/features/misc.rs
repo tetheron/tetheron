@@ -144,6 +144,7 @@ impl Features {
     pub async fn on_dnd_state(&self, dev: &Arc<DeviceState>, s: &pb::DndState) {
         lock(&dev.misc).dnd = Some(*s);
         device_props_changed!(self, &dev.id, dnd_filter_changed, dnd_can_change_changed);
+        self.dnd_sync_phone_reported(dev, s).await;
     }
 
     /// `Connectivity` push.
@@ -348,6 +349,7 @@ impl Features {
 
     /// Clear volatile status on disconnect.
     pub async fn misc_on_disconnected(&self, dev: &Arc<DeviceState>) {
+        self.dnd_sync_forget(&dev.id);
         let ringing = {
             let mut st = lock(&dev.misc);
             let r = st.ringing;

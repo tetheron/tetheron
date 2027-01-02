@@ -96,6 +96,38 @@ tether-cli dnd 5b7a all
 The values are `all` (Do Not Disturb off), `priority`, `alarms` and `none`
 (total silence). Without a value, the command prints the current state.
 
+## Keep Do Not Disturb in step
+
+Tetheron can copy Do Not Disturb between the desktop and the phone: switch it
+on or off on one, and the other follows. This is off until you turn it on.
+
+1. Give the phone **Do Not Disturb access**, as in the section above.
+   Without it the desktop still follows the phone, but the phone does not
+   follow the desktop.
+2. In the desktop app, open **Preferences** and switch **Sync do not
+   disturb** on. Or:
+
+   ```sh
+   tether-cli config dnd-sync true
+   ```
+
+What to expect:
+
+- Only a change is copied, and only while the phone is connected. If the two
+  differ when the phone connects, both stay as they are until you switch one.
+- The desktop has one switch. On the phone, **Priority only**, **Alarms
+  only** and **Total silence** all count as on; the desktop turns the phone's
+  Do Not Disturb on as **Priority only**.
+- A schedule on the phone (a bedtime mode, for example) is a change like any
+  other, so the desktop follows it.
+- With several phones connected, all of them follow.
+
+It works with the switch of GNOME, Cinnamon, KDE Plasma and Xfce.
+`tether-cli self` shows which one was found on the line `dnd sync`. On
+Plasma, Tetheron can end only the Do Not Disturb that it started: if you
+switched it on in Plasma yourself, switching it off on the phone leaves the
+desktop as it is.
+
 ## Find the phone
 
 1. On the **Overview** tab, under **Phone**, click **Ring phone** on the

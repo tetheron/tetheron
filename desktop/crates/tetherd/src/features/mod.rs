@@ -10,6 +10,7 @@ pub mod bt;
 pub mod calllog;
 pub mod calls;
 pub mod contacts;
+pub mod dnd_sync;
 pub mod enhance;
 pub mod files;
 pub mod media;
@@ -127,6 +128,8 @@ pub struct Features {
     pub enhance: enhance::Enhance,
     /// The machine's virtual camera (phone as webcam).
     pub webcam: webcam::Machine,
+    /// Do-not-disturb sync with the desktop's own switch.
+    pub dnd_sync: dnd_sync::DndSync,
     me: Weak<Features>,
 }
 
@@ -160,6 +163,7 @@ pub(crate) use device_props_changed;
 impl Features {
     /// Create the feature layer.
     pub fn new(ctx: FeatureCtx) -> Arc<Self> {
+        let dnd_sync = dnd_sync::DndSync::new(ctx.conn.clone(), ctx.config.get().dnd_sync);
         Arc::new_cyclic(|me| Self {
             ctx,
             devices: Mutex::new(HashMap::new()),
@@ -167,6 +171,7 @@ impl Features {
             call_ui: tokio::sync::Mutex::new(calls::CallUi::default()),
             enhance: enhance::Enhance::default(),
             webcam: webcam::Machine::default(),
+            dnd_sync,
             me: me.clone(),
         })
     }

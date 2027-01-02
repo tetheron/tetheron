@@ -90,6 +90,9 @@ pub struct Config {
     pub auto_accept_files: bool,
     /// `off` / `to_phone` / `from_phone` / `both`.
     pub clipboard_sync: String,
+    /// Copy a change of do not disturb from the desktop to the phones and
+    /// from a phone to the desktop.
+    pub dnd_sync: bool,
     /// Post a desktop notification for new incoming messages.
     pub message_notifications: bool,
     /// Show the notifications of one phone app as one desktop notification
@@ -137,6 +140,7 @@ impl Default for Config {
             download_dir: String::new(),
             auto_accept_files: true,
             clipboard_sync: "both".into(),
+            dnd_sync: false,
             message_notifications: true,
             group_notifications_by_app: true,
             file_manager_entries: true,

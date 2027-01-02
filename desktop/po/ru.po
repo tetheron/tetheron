@@ -5142,3 +5142,19 @@ msgstr "Управление мультимедиа, громкость теле
 #: crates/tether-gtk/data/org.tether.Tether.metainfo.xml
 msgid "Phone screen, phone apps in windows and phone audio (USB debugging)"
 msgstr "Экран телефона, его приложения в окнах и звук телефона (отладка по USB)"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Sync do not disturb"
+msgstr "Синхронизировать «Не беспокоить»"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "A change on this computer or on the phone is copied to the other"
+msgstr "Изменение на этом компьютере или на телефоне переносится на другое устройство"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "This desktop has no do-not-disturb switch that Tetheron knows"
+msgstr "В этой среде рабочего стола нет переключателя «Не беспокоить», известного Tetheron"
+
+#: crates/tetherd/src/desktop_dnd.rs
+msgid "The phone is in do not disturb"
+msgstr "На телефоне включён режим «Не беспокоить»"

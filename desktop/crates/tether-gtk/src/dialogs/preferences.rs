@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Preferences: daemon settings (name, discoverable, desktop notifications,
-//! message notifications, download folder, auto-accept, clipboard sync,
-//! calls) and desktop integration (autostart, tray).
+//! message notifications, do not disturb sync, download folder, auto-accept,
+//! clipboard sync, calls) and desktop integration (autostart, tray).
 
 use std::cell::Cell;
 
@@ -26,6 +26,7 @@ mod imp {
         pub desktop_notifications_row: adw::SwitchRow,
         pub message_notifications_row: adw::SwitchRow,
         pub group_notifications_row: adw::SwitchRow,
+        pub dnd_sync_row: adw::SwitchRow,
         pub file_manager_row: adw::SwitchRow,
         pub download_dir_row: adw::ActionRow,
         pub download_dir_button: gtk::Button,
@@ -186,6 +187,18 @@ impl PreferencesDialog {
                 });
             });
         imp.notifications_group.add(&imp.group_notifications_row);
+
+        // The subtitle is set in `refresh`: it depends on the desktop.
+        imp.dnd_sync_row.set_title(&gettext("Sync do not disturb"));
+        let dialog = self.clone();
+        imp.dnd_sync_row.connect_active_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let v = row.is_active();
+            dialog.call(move |b| Box::pin(async move { b.set_dnd_sync(v).await }));
+        });
+        imp.notifications_group.add(&imp.dnd_sync_row);
         page.add(&imp.notifications_group);
 
         // --- Calls -------------------------------------------------------------
@@ -453,6 +466,15 @@ impl PreferencesDialog {
                     .set_active(info.message_notifications);
                 imp.group_notifications_row
                     .set_active(info.group_notifications_by_app);
+                imp.dnd_sync_row.set_active(info.dnd_sync);
+                // Without a switch on this desktop there is nothing to sync.
+                let has_dnd_switch = !info.dnd_sync_desktop.is_empty();
+                imp.dnd_sync_row.set_sensitive(has_dnd_switch);
+                imp.dnd_sync_row.set_subtitle(&if has_dnd_switch {
+                    gettext("A change on this computer or on the phone is copied to the other")
+                } else {
+                    gettext("This desktop has no do-not-disturb switch that Tetheron knows")
+                });
                 imp.file_manager_row.set_active(info.file_manager_entries);
                 imp.download_dir_row
                     .set_subtitle(&if info.download_dir.is_empty() {
