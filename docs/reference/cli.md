@@ -242,6 +242,7 @@ after a change. The change takes effect at once and is written to
 | `auto-accept-files` | Switch | `true` |
 | `file-manager-entries` | Switch | `true` |
 | `clipboard-sync` | `off`, `to_phone`, `from_phone`, `both` | `both` |
+| `dnd-sync` | Switch | `false` |
 | `call-audio-on-pc` | Switch | `true` |
 | `call-ringtone` | Switch | `true` |
 | `pause-media-on-call` | Switch | `true` |

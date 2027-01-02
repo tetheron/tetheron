@@ -9,6 +9,14 @@ major feature release and may change the wire protocol additively).
 ## [Unreleased]
 
 ### Added
+- **Do Not Disturb sync** between the desktop and the phone: switch it on or
+  off on one, and the other follows. Off by default; turn it on in
+  Preferences (**Sync do not disturb**) or with
+  `tether-cli config dnd-sync true`. It uses the desktop's own switch on
+  GNOME, Cinnamon, KDE Plasma and Xfce, and needs no new version of the
+  Android app. Checked on Cinnamon with a simulated phone; not yet on the
+  other desktops or with a real phone. Requested by giaaaacomo (#20,
+  ADR-0022).
 - An optional nautilus-python extension puts each paired phone directly in
   the right-click menu of GNOME Files 43 and newer (#41). Underscores in
   phone names are shown literally.

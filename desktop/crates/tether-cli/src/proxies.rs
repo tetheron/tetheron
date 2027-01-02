@@ -47,6 +47,12 @@ pub trait Daemon {
     #[zbus(property)]
     fn set_clipboard_sync(&self, mode: &str) -> zbus::Result<()>;
     #[zbus(property)]
+    fn dnd_sync(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_dnd_sync(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn dnd_sync_desktop(&self) -> zbus::Result<String>;
+    #[zbus(property)]
     fn message_notifications(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn set_message_notifications(&self, on: bool) -> zbus::Result<()>;

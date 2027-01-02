@@ -1880,6 +1880,10 @@ msgstr ""
 msgid "One pop-up for each phone app. Dismissing it dismisses all of that app's notifications on the phone."
 msgstr ""
 
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Sync do not disturb"
+msgstr ""
+
 #: crates/tether-gtk/src/dialogs/preferences.rs crates/tether-gtk/src/tray.rs
 #: crates/tether-gtk/src/widgets/device_page.rs
 #: crates/tether-gtk/src/widgets/overview_page.rs
@@ -2010,6 +2014,14 @@ msgstr ""
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid "Not available in this build"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "A change on this computer or on the phone is copied to the other"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "This desktop has no do-not-disturb switch that Tetheron knows"
 msgstr ""
 
 #. Translators: shown in place of a version number.
@@ -4325,6 +4337,10 @@ msgstr ""
 #: crates/tetherd/src/dbus/mod.rs
 #, python-brace-format
 msgid "{percent}% remaining"
+msgstr ""
+
+#: crates/tetherd/src/desktop_dnd.rs
+msgid "The phone is in do not disturb"
 msgstr ""
 
 #: crates/tetherd/src/features/bt.rs

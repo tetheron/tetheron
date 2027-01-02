@@ -164,6 +164,8 @@ Properties
 | `DownloadDir` | `s` | read/write | where received files land, default `~/Downloads/Tether` |
 | `AutoAcceptFiles` | `b` | read/write | accept `FileOffer`s from paired devices without asking (default true) |
 | `ClipboardSync` | `s` | read/write | `off` / `to_phone` / `from_phone` / `both` (default `both`) |
+| `DndSync` | `b` | read/write | copy a change of do not disturb from the desktop to the connected phones and from a phone to the desktop (default false); see "Do-not-disturb sync" |
+| `DndSyncDesktop` | `s` | read | the desktop whose do-not-disturb switch `DndSync` uses: `gnome`, `cinnamon`, `plasma`, `xfce`, or empty when the running desktop has none the daemon knows. Looked up at each read, without a change signal |
 | `MessageNotifications` | `b` | read/write | post a desktop notification for new incoming messages (default true) |
 | `GroupNotificationsByApp` | `b` | read/write | show the notifications of one phone app as one desktop notification (default true); see "Desktop notifications of the daemon" |
 | `FileManagerEntries` | `b` | read/write | keep a "Send to *phone* using Tetheron" entry in the file manager's right-click menu for each paired phone (default true); `false` removes the entries at once. The files are listed in [Configuration and files](configuration.md#file-manager-entries) |
@@ -266,6 +268,31 @@ Methods
 Signals
 - `ClipboardReceived(s text)` — the GTK app sets the desktop clipboard; when the app is not on the bus the daemon sets it itself with `wl-copy`/`xclip` (ADR-0013 amendment).
 - `ShareReceived(s text, s url, b open)`
+
+#### Do-not-disturb sync
+
+While `DndSync` (on `org.tether.Daemon1`) is true, the daemon watches the
+desktop's own switch and the `DndState` of each connected phone (ADR-0022):
+
+- A change of the desktop's switch is sent to every connected phone with the
+  `dnd` capability and `DndCanChange`, as `SetDnd{PRIORITY}` (on) or
+  `SetDnd{ALL}` (off).
+- A `DndState` whose on/off value differs from the phone's last one sets the
+  desktop's switch. `PRIORITY`, `ALARMS` and `NONE` are on.
+- The first `DndState` of a connection and the first reading of the desktop
+  are recorded and not copied. A `DndState` that answers the daemon's own
+  `SetDnd` within 10 s is not copied back.
+
+| Desktop | Switch |
+|---|---|
+| GNOME | GSettings `org.gnome.desktop.notifications` `show-banners` |
+| Cinnamon | GSettings `org.cinnamon.desktop.notifications` `display-notifications` |
+| KDE Plasma | `org.freedesktop.Notifications`: property `Inhibited`, methods `Inhibit` and `UnInhibit` |
+| Xfce | Xfconf channel `xfce4-notifyd`, property `/do-not-disturb` |
+
+The desktop is recognised by a name on the session bus (`org.gnome.Shell`,
+`org.Cinnamon`, `org.kde.plasmashell`, `org.xfce.SessionManager`). GSettings
+is read, set and watched with the `gsettings` program.
 
 ### `org.tether.Device1` — files (`files`)
 

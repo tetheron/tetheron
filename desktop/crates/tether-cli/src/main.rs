@@ -143,7 +143,7 @@ enum Cmd {
     /// Show the daemon's own identity and settings.
     #[command(name = "self")]
     SelfInfo,
-    /// Read or change a daemon setting (download-dir, auto-accept-files, clipboard-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call).
+    /// Read or change a daemon setting (download-dir, auto-accept-files, clipboard-sync, dnd-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call).
     Config {
         /// Setting name.
         key: String,
@@ -967,6 +967,16 @@ async fn self_info(daemon: &DaemonProxy<'_>) -> anyhow::Result<()> {
         "clipboard sync:             {}",
         daemon.clipboard_sync().await?
     );
+    let dnd_desktop = daemon.dnd_sync_desktop().await?;
+    out!(
+        "dnd sync:                   {} ({})",
+        daemon.dnd_sync().await?,
+        if dnd_desktop.is_empty() {
+            "no desktop switch found"
+        } else {
+            dnd_desktop.as_str()
+        }
+    );
     out!(
         "message notifications:      {}",
         daemon.message_notifications().await?
@@ -1013,6 +1023,11 @@ async fn config(daemon: &DaemonProxy<'_>, key: &str, value: Option<&str>) -> any
             .map_err(into_anyhow)?,
         ("clipboard-sync", None) => out!("{}", daemon.clipboard_sync().await?),
         ("clipboard-sync", Some(v)) => daemon.set_clipboard_sync(v).await.map_err(into_anyhow)?,
+        ("dnd-sync", None) => out!("{}", daemon.dnd_sync().await?),
+        ("dnd-sync", Some(v)) => daemon
+            .set_dnd_sync(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
         ("message-notifications", None) => out!("{}", daemon.message_notifications().await?),
         ("message-notifications", Some(v)) => daemon
             .set_message_notifications(parse_bool(v)?)
@@ -1058,7 +1073,7 @@ async fn config(daemon: &DaemonProxy<'_>, key: &str, value: Option<&str>) -> any
             .await
             .map_err(into_anyhow)?,
         _ => bail!(
-            "unknown setting {key:?}; one of download-dir, auto-accept-files, clipboard-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call"
+            "unknown setting {key:?}; one of download-dir, auto-accept-files, clipboard-sync, dnd-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call"
         ),
     }
     Ok(())

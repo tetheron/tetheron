@@ -67,6 +67,7 @@
     - [ADR-0019: Phone as webcam](adr/0019-phone-as-webcam.md)
     - [ADR-0020: Pairing commitment and limits](adr/0020-pairing-commitment-and-limits.md)
     - [ADR-0021: Localisation](adr/0021-localisation.md)
+    - [ADR-0022: Do-not-disturb sync](adr/0022-dnd-sync.md)
 
 # Contributor guide
 

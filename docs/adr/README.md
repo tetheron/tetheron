@@ -35,6 +35,7 @@ typo fixes and cross-links. See [Submit a pull request](../contributing/pull-req
 | [0019](0019-phone-as-webcam.md) | Phone as webcam: shell-helper camera into a v4l2loopback device owned by the daemon | accepted |
 | [0020](0020-pairing-commitment-and-limits.md) | Code pairing commits before it reveals; limits for peers that are not paired | accepted |
 | [0021](0021-localisation.md) | Localisation of the desktop app and the daemon with gettext | accepted |
+| [0022](0022-dnd-sync.md) | Do-not-disturb sync: done by the daemon, changes only, no new protocol message | accepted |
 
 The project was called Tether until December 2026. Records written before
 the change keep that name, as do the programs and identifiers they describe.

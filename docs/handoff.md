@@ -87,6 +87,17 @@
 > not errors and were left. On the development machine the Gradle wrapper
 > cannot download its distribution (timeout of 10 s); the Gradle 9.9.4
 > under `~/.gradle/wrapper/dists` was run directly.
+> **2027-01-02:** Do Not Disturb sync (issue 20, ADR-0022) is on branch
+> `feat/dnd-sync`: the daemon copies a change between the desktop's own
+> switch and the phone, setting `DndSync`, off by default, no protocol
+> change. Checked on Cinnamon (X11) with a debug daemon and the fake phone
+> (its new hooks `dnd-on` and `dnd-off`), both directions. Not checked:
+> GNOME, Plasma, Xfce, a real phone, the Preferences row in the running
+> app. The four new strings were translated into Russian and Simplified
+> Chinese by the maintainer's side and wait for the translators' look.
+> Issue 73 (U+0000 in a string from the phone makes the bus drop the
+> daemon) is confirmed and the reporter was asked whether he wants to fix
+> it; every phone string that goes onto D-Bus is exposed, not only SMS.
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,
