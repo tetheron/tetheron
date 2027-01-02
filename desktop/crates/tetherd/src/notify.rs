@@ -87,6 +87,8 @@ enum Kind {
     Call { call_id: String },
     /// A missed call (`key` = `missed:<call_id>`).
     MissedCall { number: String },
+    /// A newer release (`key` = `update`); `url` is its page.
+    Update { url: String },
 }
 
 /// A call-related action the user took on a desktop notification; handled
@@ -375,6 +377,27 @@ impl NotificationMirror {
             &["default", &gettext("Open"), "reply", &gettext("Reply")],
             hints,
             0,
+        )
+        .await;
+    }
+
+    /// A release newer than this daemon exists (once for each version).
+    pub async fn post_update_available(&self, version: &str, url: &str) {
+        let hints: HashMap<&str, Variant<'_>> = HashMap::new();
+        // Translators: {version} is a version number such as 0.7.0; title of a notification.
+        let summary = gettext_f("Tetheron {version} is available", &[("version", &version)]);
+        self.post_keyed(
+            "",
+            "update",
+            Kind::Update {
+                url: url.to_string(),
+            },
+            "software-update-available",
+            &summary,
+            &gettext("Open the release page to see what is new and to download it"),
+            &["default", &gettext("Release notes")],
+            hints,
+            -1,
         )
         .await;
     }
@@ -709,6 +732,10 @@ impl NotificationMirror {
                     }
                     _ => {}
                 }
+            }
+            Kind::Update { url } => {
+                self.consume(id);
+                open_with_xdg(Path::new(url));
             }
             Kind::MissedCall { number } => {
                 self.consume(id);

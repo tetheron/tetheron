@@ -5,13 +5,16 @@
 ### Does it need an account or the internet?
 
 Neither. The phone and the desktop talk directly over your local network,
-and that works with no internet connection. See
+and that works with no internet connection. With one, Tetheron asks GitHub
+once a day whether a newer release exists, which you can
+[switch off](../how-to/check-for-updates.md). See
 [About the security model](security-model.md).
 
 ### Is my data sent anywhere?
 
 Only to the device you paired with. Tetheron has no server, no telemetry and
-no push service. Synced messages, contacts and thumbnails are cached on the
+no push service. The daily update check sends the version of Tetheron to
+GitHub and none of your data. Synced messages, contacts and thumbnails are cached on the
 desktop, in your home directory. See
 ["What leaves your devices"](security-model.md#what-leaves-your-devices).
 

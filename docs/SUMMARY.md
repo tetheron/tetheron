@@ -23,6 +23,7 @@
   - [Mirror the screen and open phone apps](how-to/mirror-screen-and-apps.md)
   - [Use the phone as a webcam](how-to/use-phone-as-webcam.md)
   - [Script Tetheron from the command line](how-to/use-the-command-line.md)
+  - [Check for updates](how-to/check-for-updates.md)
   - [Troubleshoot](how-to/troubleshoot.md)
   - [Report a bug](how-to/report-a-bug.md)
 - [Reference](reference/index.md)
@@ -68,6 +69,7 @@
     - [ADR-0020: Pairing commitment and limits](adr/0020-pairing-commitment-and-limits.md)
     - [ADR-0021: Localisation](adr/0021-localisation.md)
     - [ADR-0022: Do-not-disturb sync](adr/0022-dnd-sync.md)
+    - [ADR-0023: Update check](adr/0023-update-check.md)
 
 # Contributor guide
 

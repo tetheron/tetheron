@@ -134,6 +134,7 @@ async fn run(locale_dir: Option<std::path::PathBuf>) -> anyhow::Result<()> {
     });
     features.spawn_clipboard_poller();
     features.spawn_dnd_sync();
+    features.spawn_update_check();
     features.spawn_bt_events(bt_rx);
     let (call_tx, call_rx) = tokio::sync::mpsc::unbounded_channel();
     if let Some(m) = &mirror {

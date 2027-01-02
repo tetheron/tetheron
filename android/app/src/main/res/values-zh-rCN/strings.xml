@@ -473,4 +473,15 @@
     <string name="bt_turn_on_text">%1$s 需要通过蓝牙播放通话音频。点击即可开启蓝牙。</string>
     <string name="bt_connect_title">将通话音频连接到 %1$s</string>
     <string name="bt_connect_text">打开蓝牙设置，点击 %1$s 进行连接，即可通过电脑播放通话音频。</string>
+    <string name="channel_updates_name">更新</string>
+    <string name="channel_updates_desc">有新版 Tetheron 时提示一次</string>
+    <string name="settings_update_check">检查更新</string>
+    <string name="settings_update_check_desc">每天向 GitHub 查询一次是否有新版 Tetheron</string>
+    <string name="update_available">Tetheron %1$s 已发布</string>
+    <string name="update_open_release">点击打开发布页面</string>
+    <string name="settings_update_check_now">立即检查</string>
+    <string name="settings_update_check_now_desc">现在向 GitHub 查询</string>
+    <string name="settings_update_checking">正在检查…</string>
+    <string name="settings_update_up_to_date">Tetheron 已是最新版本</string>
+    <string name="settings_update_failed">无法连接 GitHub</string>
 </resources>

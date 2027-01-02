@@ -36,6 +36,7 @@ typo fixes and cross-links. See [Submit a pull request](../contributing/pull-req
 | [0020](0020-pairing-commitment-and-limits.md) | Code pairing commits before it reveals; limits for peers that are not paired | accepted |
 | [0021](0021-localisation.md) | Localisation of the desktop app and the daemon with gettext | accepted |
 | [0022](0022-dnd-sync.md) | Do-not-disturb sync: done by the daemon, changes only, no new protocol message | accepted |
+| [0023](0023-update-check.md) | Update check against GitHub releases, on by default with a switch; installing depends on how Tetheron was installed | accepted |
 
 The project was called Tether until December 2026. Records written before
 the change keep that name, as do the programs and identifiers they describe.

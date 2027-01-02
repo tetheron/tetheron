@@ -53,6 +53,7 @@ import org.tether.android.AppGraph
 import org.tether.android.BuildConfig
 import org.tether.android.R
 import org.tether.android.core.Permissions
+import org.tether.android.features.update.UpdateOutcome
 import org.tether.android.service.TetherService
 import org.tether.android.transport.Protocol
 import org.tether.android.ui.rememberResumeTick
@@ -64,6 +65,11 @@ fun SettingsScreen(onBack: () -> Unit) {
     val settings by AppGraph.settings.state.collectAsStateWithLifecycle()
     val identity by AppGraph.identityFlow.collectAsStateWithLifecycle()
     val running by AppGraph.engine.running.collectAsStateWithLifecycle()
+    val updateState by AppGraph.settings.updateState.collectAsStateWithLifecycle()
+    val updateCheck = settings?.updateCheck ?: true
+    val update = AppGraph.updates.available(updateCheck, updateState)
+    var checking by remember { mutableStateOf(false) }
+    var checked by remember { mutableStateOf<UpdateOutcome?>(null) }
     val tick = rememberResumeTick()
     var name by remember { mutableStateOf("") }
     LaunchedEffect(settings?.deviceName) { settings?.deviceName?.let { if (name.isEmpty()) name = it } }
@@ -141,6 +147,40 @@ fun SettingsScreen(onBack: () -> Unit) {
                 subtitle = stringResource(R.string.settings_include_ongoing_desc),
                 checked = settings?.includeOngoing ?: false,
             ) { v -> scope.launch { AppGraph.settings.setIncludeOngoing(v) } }
+            SwitchRow(
+                title = stringResource(R.string.settings_update_check),
+                subtitle = stringResource(R.string.settings_update_check_desc),
+                checked = updateCheck,
+            ) { v -> scope.launch { AppGraph.settings.setUpdateCheck(v) } }
+            if (update != null) {
+                LinkRow(
+                    title = stringResource(R.string.update_available, update.version),
+                    subtitle = stringResource(R.string.update_open_release),
+                ) { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, update.url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            }
+            if (updateCheck) {
+                LinkRow(
+                    title = stringResource(R.string.settings_update_check_now),
+                    subtitle = if (checking) stringResource(R.string.settings_update_checking) else when (val outcome = checked) {
+                        is UpdateOutcome.Available -> stringResource(R.string.update_available, outcome.version)
+                        UpdateOutcome.UpToDate -> stringResource(R.string.settings_update_up_to_date)
+                        UpdateOutcome.Failed -> stringResource(R.string.settings_update_failed)
+                        null -> stringResource(R.string.settings_update_check_now_desc)
+                    },
+                    external = false,
+                ) {
+                    if (!checking) {
+                        checking = true
+                        scope.launch {
+                            try {
+                                checked = AppGraph.updates.checkNow()
+                            } finally {
+                                checking = false
+                            }
+                        }
+                    }
+                }
+            }
 
             HorizontalDivider()
             Spacer(Modifier.height(12.dp))
@@ -291,12 +331,12 @@ private fun SwitchRow(title: String, subtitle: String, checked: Boolean, onTap: 
 }
 
 @Composable
-private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
+private fun LinkRow(title: String, subtitle: String, external: Boolean = true, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (external) Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

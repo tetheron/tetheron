@@ -98,6 +98,16 @@
 > Issue 73 (U+0000 in a string from the phone makes the bus drop the
 > daemon) is confirmed and the reporter was asked whether he wants to fix
 > it; every phone string that goes onto D-Bus is exposed, not only SMS.
+> **2027-01-02:** The update check (ADR-0023, `docs/roadmap.md` "Updates")
+> is decided through phase 3 and phase 1 is on branch `feat/update-check`,
+> which is stacked on `feat/dnd-sync`: on by default with a switch, the
+> daemon and the Android app each ask GitHub's `releases/latest` once a day,
+> notice only. Checked: the daemon against GitHub. Not checked: the desktop
+> app's banner and the whole Android side on a phone. The new strings of
+> both apps were translated into Russian and Simplified Chinese on the
+> maintainer's side and wait for the translators. Next: phase 2 (CI signs
+> `SHA256SUMS`, public key in the daemon), then phase 3 (AppImage
+> self-update, Android in-app install).
 
 Read this first in a new session, then `docs/roadmap.md` (plan and status of
 every milestone), `docs/adr/` (decisions), `docs/reference/protocol.md`,

@@ -143,7 +143,9 @@ enum Cmd {
     /// Show the daemon's own identity and settings.
     #[command(name = "self")]
     SelfInfo,
-    /// Read or change a daemon setting (download-dir, auto-accept-files, clipboard-sync, dnd-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call).
+    /// Ask GitHub now whether a newer Tetheron exists.
+    Update,
+    /// Read or change a daemon setting (download-dir, auto-accept-files, clipboard-sync, dnd-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call, update-check).
     Config {
         /// Setting name.
         key: String,
@@ -595,6 +597,18 @@ async fn main() -> anyhow::Result<()> {
             .await
             .map_err(into_anyhow),
         Cmd::SelfInfo => self_info(&daemon).await,
+        Cmd::Update => {
+            let newer = daemon.check_for_updates().await.map_err(into_anyhow)?;
+            if newer.is_empty() {
+                out!("Tetheron {} is the latest release", daemon.version().await?);
+            } else {
+                out!(
+                    "Tetheron {newer} is available: {}",
+                    daemon.update_url().await?
+                );
+            }
+            Ok(())
+        }
         Cmd::Config { key, value } => config(&daemon, &key, value.as_deref()).await,
         Cmd::Conversations { id, limit, refresh } => {
             conversations(&conn, &daemon, &id, limit, refresh).await
@@ -1001,6 +1015,23 @@ async fn self_info(daemon: &DaemonProxy<'_>) -> anyhow::Result<()> {
         "pause media on call:        {}",
         daemon.pause_media_on_call().await?
     );
+    out!(
+        "installed as:               {}",
+        daemon.install_kind().await?
+    );
+    let available = daemon.update_available().await?;
+    out!(
+        "update check:               {}{}",
+        daemon.update_check().await?,
+        if available.is_empty() {
+            String::new()
+        } else {
+            format!(
+                " ({available} is available: {})",
+                daemon.update_url().await?
+            )
+        }
+    );
     Ok(())
 }
 
@@ -1072,8 +1103,13 @@ async fn config(daemon: &DaemonProxy<'_>, key: &str, value: Option<&str>) -> any
             .set_pause_media_on_call(parse_bool(v)?)
             .await
             .map_err(into_anyhow)?,
+        ("update-check", None) => out!("{}", daemon.update_check().await?),
+        ("update-check", Some(v)) => daemon
+            .set_update_check(parse_bool(v)?)
+            .await
+            .map_err(into_anyhow)?,
         _ => bail!(
-            "unknown setting {key:?}; one of download-dir, auto-accept-files, clipboard-sync, dnd-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call"
+            "unknown setting {key:?}; one of download-dir, auto-accept-files, clipboard-sync, dnd-sync, message-notifications, group-notifications-by-app, file-manager-entries, name, discoverable, desktop-notifications, call-audio-on-pc, call-ringtone, pause-media-on-call, update-check"
         ),
     }
     Ok(())

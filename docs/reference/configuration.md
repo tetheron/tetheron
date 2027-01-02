@@ -35,6 +35,7 @@ file only, or through the place named in the description.
 | `file_manager_entries` | `file-manager-entries` | boolean | `true` | Keep an entry **Send to** *phone* **using Tetheron** in the file manager's right-click menu for each paired phone. See "File manager entries" below. `false` removes the entries. |
 | `clipboard_sync` | `clipboard-sync` | string | `"both"` | Direction of clipboard sync: `off`, `to_phone`, `from_phone` or `both`. |
 | `dnd_sync` | `dnd-sync` | boolean | `false` | Copy a change of Do Not Disturb from this desktop to the connected phones and from a phone to this desktop. Works on GNOME, Cinnamon, KDE Plasma and Xfce. See [Keep Do Not Disturb in step](../how-to/control-media-and-phone.md#keep-do-not-disturb-in-step). |
+| `update_check` | `update-check` | boolean | `true` | Ask GitHub once a day whether a newer release of Tetheron exists. `false` makes no request. See [Check for updates](../how-to/check-for-updates.md). |
 | `call_audio_on_pc` | `call-audio-on-pc` | boolean | `true` | Move call audio to the desktop when a call connects and the Bluetooth hands-free link is up. |
 | `call_echo_cancel` | | boolean | `true` | Run PipeWire's echo canceller while call audio uses the desktop's default speakers and microphone. |
 | `call_ringtone` | `call-ringtone` | boolean | `true` | Play a ringtone on the desktop for incoming calls. |

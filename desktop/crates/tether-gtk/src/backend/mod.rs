@@ -460,6 +460,17 @@ pub struct DaemonInfo {
     /// uses (`gnome`, `cinnamon`, `plasma`, `xfce`), empty when the daemon
     /// knows none for the running desktop.
     pub dnd_sync_desktop: String,
+    /// `UpdateCheck`: the daemon asks GitHub once a day whether a newer
+    /// Tetheron exists (default true; false on a daemon without the check).
+    pub update_check: bool,
+    /// `UpdateAvailable`: the newer version (`0.7.0`), empty when there is
+    /// none or the check is off.
+    pub update_available: String,
+    /// `UpdateUrl`: the release page of `update_available`, else empty.
+    pub update_url: String,
+    /// `InstallKind`: `appimage`, `deb`, `tarball` or `other`; empty on a
+    /// daemon without the check.
+    pub install_kind: String,
     /// Route call audio to the PC automatically on answer.
     pub call_audio_on_pc: bool,
     /// Play a ringtone on the PC for incoming calls.
@@ -1307,6 +1318,11 @@ pub trait Backend: Send + Sync {
     async fn set_group_notifications_by_app(&self, enabled: bool) -> Result<()>;
     async fn set_file_manager_entries(&self, enabled: bool) -> Result<()>;
     async fn set_dnd_sync(&self, enabled: bool) -> Result<()>;
+    async fn set_update_check(&self, enabled: bool) -> Result<()>;
+    /// `CheckForUpdates`: ask GitHub now. The newer version, or `""` when
+    /// this one is the latest; an error when GitHub cannot be reached or the
+    /// check is switched off.
+    async fn check_for_updates(&self) -> Result<String>;
     async fn list_devices(&self) -> Result<Vec<DeviceSnapshot>>;
     async fn start_discovery(&self) -> Result<()>;
     async fn add_manual_address(&self, address: &str) -> Result<()>;

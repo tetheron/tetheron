@@ -51,6 +51,8 @@ explains what that connection allows.
 
 - [Script Tetheron from the command line](use-the-command-line.md): drive every
   feature with `tether-cli`.
+- [Check for updates](check-for-updates.md): how Tetheron learns about a new
+  release, and how to switch that off.
 - [Troubleshoot](troubleshoot.md): find the cause of a problem from its
   symptom and fix it.
 - [Report a bug](report-a-bug.md): collect versions and logs, remove personal

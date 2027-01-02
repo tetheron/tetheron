@@ -221,6 +221,18 @@ Android requires for it.
 
 ### Settings
 
+#### `update`
+
+```text
+tether-cli update
+```
+
+Asks GitHub now whether a newer release of Tetheron exists and prints the
+answer: the newer version with its release page, or that the daemon is the
+latest release. Fails when `update-check` is off or GitHub cannot be reached.
+Nothing is downloaded. See
+[Check for updates](../how-to/check-for-updates.md).
+
 #### `config`
 
 ```text
@@ -243,6 +255,7 @@ after a change. The change takes effect at once and is written to
 | `file-manager-entries` | Switch | `true` |
 | `clipboard-sync` | `off`, `to_phone`, `from_phone`, `both` | `both` |
 | `dnd-sync` | Switch | `false` |
+| `update-check` | Switch | `true` |
 | `call-audio-on-pc` | Switch | `true` |
 | `call-ringtone` | Switch | `true` |
 | `pause-media-on-call` | Switch | `true` |
@@ -854,6 +867,7 @@ describes what the fake daemon does.
 | Variable | Values | Effect |
 |---|---|---|
 | `TETHER_MOCK_QUIET` | any | No scripted pairing request or reply requests |
+| `TETHER_MOCK_UPDATE` | a version, for example `9.9.9` | The mock daemon reports this version as available, so the update banner shows |
 | `TETHER_MOCK_BT` | `off`, `unavailable`, `unpaired` (default), `paired`, `connected` | Initial Bluetooth state |
 | `TETHER_MOCK_FIRST_CALL` | seconds (default 12) | Delay of the first fake incoming call |
 | `TETHER_MOCK_ENHANCED` | an enhanced state (default `ready`) | Initial state of the enhanced tier |

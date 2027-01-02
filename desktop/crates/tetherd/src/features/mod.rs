@@ -18,6 +18,7 @@ pub mod messages;
 pub mod misc;
 pub mod phone_audio;
 pub mod photos;
+pub mod update;
 pub mod vcard;
 pub mod webcam;
 
@@ -130,6 +131,8 @@ pub struct Features {
     pub webcam: webcam::Machine,
     /// Do-not-disturb sync with the desktop's own switch.
     pub dnd_sync: dnd_sync::DndSync,
+    /// Update check.
+    pub update: update::Updater,
     me: Weak<Features>,
 }
 
@@ -164,6 +167,7 @@ impl Features {
     /// Create the feature layer.
     pub fn new(ctx: FeatureCtx) -> Arc<Self> {
         let dnd_sync = dnd_sync::DndSync::new(ctx.conn.clone(), ctx.config.get().dnd_sync);
+        let update = update::Updater::new(&ctx.paths.cache_dir, ctx.config.get().update_check);
         Arc::new_cyclic(|me| Self {
             ctx,
             devices: Mutex::new(HashMap::new()),
@@ -172,6 +176,7 @@ impl Features {
             enhance: enhance::Enhance::default(),
             webcam: webcam::Machine::default(),
             dnd_sync,
+            update,
             me: me.clone(),
         })
     }

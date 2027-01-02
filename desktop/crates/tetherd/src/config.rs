@@ -93,6 +93,8 @@ pub struct Config {
     /// Copy a change of do not disturb from the desktop to the phones and
     /// from a phone to the desktop.
     pub dnd_sync: bool,
+    /// Ask GitHub once a day whether a newer release exists (ADR-0023).
+    pub update_check: bool,
     /// Post a desktop notification for new incoming messages.
     pub message_notifications: bool,
     /// Show the notifications of one phone app as one desktop notification
@@ -141,6 +143,7 @@ impl Default for Config {
             auto_accept_files: true,
             clipboard_sync: "both".into(),
             dnd_sync: false,
+            update_check: true,
             message_notifications: true,
             group_notifications_by_app: true,
             file_manager_entries: true,

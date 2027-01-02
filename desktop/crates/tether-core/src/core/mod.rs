@@ -407,6 +407,14 @@ impl Core {
             .is_some_and(|s| s.has_capability(capability))
     }
 
+    /// `Hello.app_version` of the connected peer `id`; informational.
+    pub fn peer_app_version(&self, id: &str) -> Option<String> {
+        self.inner
+            .lock()
+            .session_for(id)
+            .map(|s| s.peer.app_version.clone())
+    }
+
     /// Send a frame to a connected device. Fails with [`Error::Unsupported`]
     /// when the peer did not announce the capability the frame needs.
     pub fn send(&self, id: &str, msg: Msg) -> Result<()> {

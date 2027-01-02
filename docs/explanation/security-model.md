@@ -126,11 +126,17 @@ which is also what makes it hard to steal.
 
 ## What leaves your devices
 
-Nothing goes to any server. Tetheron has no account, no telemetry and no
-push service, and the Android app contains no Google Play Services or
+None of your data goes to any server. Tetheron has no account, no telemetry
+and no push service, and the Android app contains no Google Play Services or
 Firebase code. Data travels only between the paired devices, over the path
 you gave them: your local network, or a VPN or mesh network if you entered a
 manual address.
+
+There is one request to the internet: once a day the daemon and the Android
+app each ask GitHub for the latest release of Tetheron. The request carries
+the version of Tetheron and nothing about you or your devices; GitHub sees
+the address it comes from, as any website does. Each side has a switch for
+it. See [Check for updates](../how-to/check-for-updates.md).
 
 A relay for use across the internet is planned. By design it forwards the
 encrypted TLS bytes between two paired devices and never ends the TLS

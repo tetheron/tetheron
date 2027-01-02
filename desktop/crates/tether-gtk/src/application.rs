@@ -1681,6 +1681,7 @@ impl TetherApplication {
     /// an open wizard depend on `AdbState`.
     fn daemon_info_changed(&self) {
         self.refresh_preferences();
+        self.with_window(|w| w.refresh_update_banner());
         self.enhance_ui().daemon_changed();
         if let Some(d) = self.webcam_dialog() {
             d.refresh();

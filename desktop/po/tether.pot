@@ -191,7 +191,7 @@ msgid "Open"
 msgstr ""
 
 #. Translators: {url} is a web address shared by the phone.
-#: crates/tether-gtk/src/application.rs
+#: crates/tether-gtk/src/application.rs crates/tether-gtk/src/window.rs
 #, python-brace-format
 msgid "Could not open {url}: {error}"
 msgstr ""
@@ -1852,6 +1852,18 @@ msgid "Service version"
 msgstr ""
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Check for updates"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Once a day, ask GitHub whether a newer Tetheron exists"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Check now"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
 #: crates/tether-gtk/src/widgets/overview_page.rs
 msgid "Notifications"
 msgstr ""
@@ -2014,6 +2026,18 @@ msgstr ""
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
 msgid "Not available in this build"
+msgstr ""
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Tetheron is up to date"
+msgstr ""
+
+#. Translators: {version} is a version number such as 0.7.0.
+#. Translators: {version} is a version number such as 0.7.0; title of a notification.
+#: crates/tether-gtk/src/dialogs/preferences.rs crates/tether-gtk/src/window.rs
+#: crates/tetherd/src/notify.rs
+#, python-brace-format
+msgid "Tetheron {version} is available"
 msgstr ""
 
 #: crates/tether-gtk/src/dialogs/preferences.rs
@@ -4244,6 +4268,11 @@ msgstr ""
 msgid "Runs: {command}"
 msgstr ""
 
+#. Translators: button of the banner that announces a newer Tetheron; opens the web page of that release.
+#: crates/tether-gtk/src/window.rs crates/tetherd/src/notify.rs
+msgid "Release notes"
+msgstr ""
+
 #: crates/tether-gtk/src/window.rs
 msgid "Pairing did not finish"
 msgstr ""
@@ -4603,6 +4632,10 @@ msgstr ""
 
 #: crates/tetherd/src/notify.rs crates/tetherd/src/notify_group.rs
 msgid "Reply"
+msgstr ""
+
+#: crates/tetherd/src/notify.rs
+msgid "Open the release page to see what is new and to download it"
 msgstr ""
 
 #. Translators: {code} is the six-digit pairing code, {device} the name of a phone.

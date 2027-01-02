@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Preferences: daemon settings (name, discoverable, desktop notifications,
 //! message notifications, do not disturb sync, download folder, auto-accept,
-//! clipboard sync, calls) and desktop integration (autostart, tray).
+//! clipboard sync, calls, update check) and desktop integration (autostart,
+//! tray).
 
 use std::cell::Cell;
 
@@ -43,6 +44,9 @@ mod imp {
         pub ringtone_row: adw::SwitchRow,
         pub pause_media_row: adw::SwitchRow,
         pub version_row: adw::ActionRow,
+        pub update_check_row: adw::SwitchRow,
+        pub check_now_row: adw::ActionRow,
+        pub check_now_button: gtk::Button,
         pub screen_off_row: adw::SwitchRow,
         pub software_decoding_row: adw::SwitchRow,
         pub adb_row: adw::ActionRow,
@@ -132,6 +136,37 @@ impl PreferencesDialog {
         imp.version_row.set_title(&gettext("Service version"));
         imp.version_row.add_css_class("property");
         imp.daemon_group.add(&imp.version_row);
+
+        imp.update_check_row
+            .set_title(&gettext("Check for updates"));
+        imp.update_check_row.set_subtitle(&gettext(
+            "Once a day, ask GitHub whether a newer Tetheron exists",
+        ));
+        let dialog = self.clone();
+        imp.update_check_row.connect_active_notify(move |row| {
+            if dialog.imp().updating.get() {
+                return;
+            }
+            let v = row.is_active();
+            dialog.call(move |b| Box::pin(async move { b.set_update_check(v).await }));
+        });
+        imp.daemon_group.add(&imp.update_check_row);
+
+        // The subtitle shows the outcome of the last "Check now".
+        imp.check_now_row.set_title(&gettext("Check now"));
+        imp.check_now_row.set_subtitle_lines(0);
+        imp.check_now_button.set_icon_name("view-refresh-symbolic");
+        imp.check_now_button.add_css_class("flat");
+        imp.check_now_button.set_valign(gtk::Align::Center);
+        imp.check_now_button
+            .set_tooltip_text(Some(&gettext("Check now")));
+        let dialog = self.clone();
+        imp.check_now_button
+            .connect_clicked(move |_| dialog.check_for_updates());
+        imp.check_now_row.add_suffix(&imp.check_now_button);
+        imp.check_now_row
+            .set_activatable_widget(Some(&imp.check_now_button));
+        imp.daemon_group.add(&imp.check_now_row);
         page.add(&imp.daemon_group);
 
         // --- Notifications -------------------------------------------------
@@ -442,6 +477,33 @@ impl PreferencesDialog {
         });
     }
 
+    /// "Check now": ask the daemon to look for a newer Tetheron and show the
+    /// outcome in the row. A newer version also reaches the window's banner
+    /// through the daemon's properties.
+    fn check_for_updates(&self) {
+        let imp = self.imp();
+        imp.check_now_button.set_sensitive(false);
+        let backend = TetherApplication::default().backend();
+        let dialog = self.clone();
+        glib::spawn_future_local(async move {
+            let outcome = match backend.check_for_updates().await {
+                Ok(version) if version.is_empty() => gettext("Tetheron is up to date"),
+                // Translators: {version} is a version number such as 0.7.0.
+                Ok(version) => {
+                    gettext_f("Tetheron {version} is available", &[("version", &version)])
+                }
+                Err(e) => {
+                    warn!("update check: {e}");
+                    e.to_string()
+                }
+            };
+            let imp = dialog.imp();
+            imp.check_now_row
+                .set_subtitle(&glib::markup_escape_text(&outcome));
+            imp.check_now_button.set_sensitive(true);
+        });
+    }
+
     /// Pull current values from the app (daemon info + gtk.toml).
     pub fn refresh(&self) {
         let imp = self.imp();
@@ -475,6 +537,8 @@ impl PreferencesDialog {
                 } else {
                     gettext("This desktop has no do-not-disturb switch that Tetheron knows")
                 });
+                imp.update_check_row.set_active(info.update_check);
+                imp.check_now_row.set_sensitive(info.update_check);
                 imp.file_manager_row.set_active(info.file_manager_entries);
                 imp.download_dir_row
                     .set_subtitle(&if info.download_dir.is_empty() {

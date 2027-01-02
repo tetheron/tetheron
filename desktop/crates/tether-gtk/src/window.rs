@@ -28,6 +28,8 @@ mod imp {
     #[derive(Default)]
     pub struct TetherWindow {
         pub toast_overlay: adw::ToastOverlay,
+        /// "Tetheron {version} is available", above everything else.
+        pub update_banner: adw::Banner,
         pub main_stack: gtk::Stack,
         pub unavailable_page: adw::StatusPage,
         pub retry_button: gtk::Button,
@@ -235,7 +237,21 @@ impl TetherWindow {
         imp.main_stack
             .set_transition_type(gtk::StackTransitionType::Crossfade);
         imp.toast_overlay.set_child(Some(&imp.main_stack));
-        self.set_content(Some(&imp.toast_overlay));
+        imp.toast_overlay.set_vexpand(true);
+
+        // --- Update banner -------------------------------------------------
+        // Translators: button of the banner that announces a newer Tetheron;
+        // opens the web page of that release.
+        imp.update_banner
+            .set_button_label(Some(&gettext("Release notes")));
+        let win = self.clone();
+        imp.update_banner
+            .connect_button_clicked(move |_| win.open_release_page());
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.append(&imp.update_banner);
+        root.append(&imp.toast_overlay);
+        self.set_content(Some(&root));
+        self.refresh_update_banner();
 
         // Collapse the split view below 700 px.
         let bp = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
@@ -301,6 +317,7 @@ impl TetherWindow {
             PAGE_UNAVAILABLE
         });
         imp.add_button.set_sensitive(available);
+        self.refresh_update_banner();
         if !available {
             for (_, (_, dialog)) in imp.pair_prompts.borrow_mut().drain() {
                 dialog.close();
@@ -310,6 +327,53 @@ impl TetherWindow {
                 self.select_device(&first);
             }
         }
+    }
+
+    /// Show the update banner while the daemon knows a newer Tetheron
+    /// (`UpdateAvailable`), hide it otherwise.
+    pub fn refresh_update_banner(&self) {
+        let banner = &self.imp().update_banner;
+        let version = self
+            .app()
+            .daemon_info()
+            .map(|i| i.update_available)
+            .unwrap_or_default();
+        if !version.is_empty() {
+            // Translators: {version} is a version number such as 0.7.0.
+            banner.set_title(&gettext_f(
+                "Tetheron {version} is available",
+                &[("version", &version)],
+            ));
+        }
+        banner.set_revealed(!version.is_empty());
+    }
+
+    /// The banner's button: open the release page in the browser. Only a
+    /// page of the Tetheron repository is opened.
+    fn open_release_page(&self) {
+        let url = self
+            .app()
+            .daemon_info()
+            .map(|i| i.update_url)
+            .unwrap_or_default();
+        if !is_release_page(&url) {
+            warn!(
+                url,
+                "not opening an update URL outside the Tetheron repository"
+            );
+            return;
+        }
+        let launcher = gtk::UriLauncher::new(&url);
+        let win = self.clone();
+        glib::spawn_future_local(async move {
+            if let Err(e) = launcher.launch_future(Some(&win)).await {
+                warn!(url, "cannot open the release page: {e}");
+                win.toast(&gettext_f(
+                    "Could not open {url}: {error}",
+                    &[("url", &url), ("error", &e)],
+                ));
+            }
+        });
     }
 
     pub fn set_retrying(&self, retrying: bool) {
@@ -589,5 +653,36 @@ impl TetherWindow {
             .borrow_mut()
             .insert(dev.id(), (sas.to_owned(), dialog.clone()));
         dialog.present(Some(self));
+    }
+}
+
+/// The repository whose release pages the update banner may open.
+const RELEASE_PAGE_PREFIX: &str = "https://github.com/tetheron/tetheron/";
+
+/// Is `url` (the daemon's `UpdateUrl`) a page of the Tetheron repository?
+fn is_release_page(url: &str) -> bool {
+    url.starts_with(RELEASE_PAGE_PREFIX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_pages_of_the_repository_are_release_pages() {
+        assert!(is_release_page(
+            "https://github.com/tetheron/tetheron/releases/tag/v0.7.0"
+        ));
+        assert!(is_release_page(
+            "https://github.com/tetheron/tetheron/releases/latest"
+        ));
+        assert!(!is_release_page(""));
+        assert!(!is_release_page("http://github.com/tetheron/tetheron/"));
+        assert!(!is_release_page("https://github.com/tetheron/tetheron"));
+        assert!(!is_release_page(
+            "https://github.com/tetheron/tetheron.evil.example/"
+        ));
+        assert!(!is_release_page("https://github.com/someone/tetheron/"));
+        assert!(!is_release_page("file:///etc/passwd"));
     }
 }

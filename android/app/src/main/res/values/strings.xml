@@ -37,6 +37,8 @@
     <string name="channel_transfers_desc">Incoming file offers, transfer progress and confirmations requested by your PC</string>
     <string name="channel_ring_name">Find my phone</string>
     <string name="channel_ring_desc">Full-screen alert when your PC rings this phone</string>
+    <string name="channel_updates_name">Updates</string>
+    <string name="channel_updates_desc">Shown once when a newer Tetheron is available</string>
 
     <!-- ===== Status notification of the background service ===== -->
     <string name="status_disconnected">Not connected to any PC</string>
@@ -309,6 +311,17 @@
     <string name="settings_run_on_boot_desc">Start the background service after the phone restarts or Tetheron is updated</string>
     <string name="settings_include_ongoing">Include ongoing notifications</string>
     <string name="settings_include_ongoing_desc">Also mirror persistent notifications such as downloads, navigation and running services</string>
+    <string name="settings_update_check">Check for updates</string>
+    <string name="settings_update_check_desc">Once a day, ask GitHub whether a newer Tetheron exists</string>
+    <!-- %1$s: version number, for example 0.7.0. Title of a settings row and of a notification. -->
+    <string name="update_available">Tetheron %1$s is available</string>
+    <string name="update_open_release">Tap to open the release page</string>
+    <string name="settings_update_check_now">Check now</string>
+    <string name="settings_update_check_now_desc">Ask GitHub now</string>
+    <!-- Shown under "Check now" while GitHub is being asked, and then one of the two results. -->
+    <string name="settings_update_checking">Checking…</string>
+    <string name="settings_update_up_to_date">Tetheron is up to date</string>
+    <string name="settings_update_failed">Could not reach GitHub</string>
     <string name="settings_features_title">Features synced to your PC</string>
     <string name="settings_features_hint">A switch that is off hides the feature from the PC on the next connection.</string>
     <string name="settings_permission_missing">Permission missing – tap to grant</string>
