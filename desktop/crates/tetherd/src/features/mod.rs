@@ -135,7 +135,7 @@ macro_rules! device_signal {
     ($features:expr, $id:expr, $method:ident ( $($arg:expr),* $(,)? )) => {{
         if let Some(iface) = $features.iface($id).await {
             use crate::dbus::device::DeviceIfaceSignals;
-            if let Err(e) = iface.$method($($arg),*).await {
+            if let Err(e) = iface.$method($(crate::dbus::BusSignalArg::for_bus($arg)),*).await {
                 tracing::warn!("{} signal: {e}", stringify!($method));
             }
         }

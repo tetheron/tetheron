@@ -6,10 +6,10 @@ use std::sync::Arc;
 
 use tether_core::{Core, Device, Notification};
 use zbus::object_server::SignalEmitter;
-use zbus::{OwnedVariant, Variant};
+use zbus::OwnedVariant;
 
-use super::dicts::{contact_dict, Dict};
-use super::{KnownPackages, TetherError};
+use super::dicts::{contact_dict, put, Dict};
+use super::{dbus_string, dbus_text, BusSignalArg, KnownPackages, TetherError};
 use crate::config::ConfigStore;
 use crate::features::calls::DialError;
 use crate::features::misc::{dnd_filter_str, sim_tuples};
@@ -55,7 +55,7 @@ impl DeviceIface {
     fn enhance_state(&self) -> Result<Arc<DeviceState>, TetherError> {
         self.features
             .device(&self.id)
-            .map_err(|e| TetherError::Failed(e.to_string()))
+            .map_err(|e| TetherError::Failed(dbus_string(e.to_string())))
     }
 
     /// Feature state only if already open (property getters must stay cheap).
@@ -68,7 +68,7 @@ impl DeviceIface {
 /// failed with and adds `org.tether.Error.ChooseSim` and `.UnknownSim`.
 impl zbus::DBusError for DialError {
     fn create_reply(&self, call: &zbus::message::Header<'_>) -> zbus::Result<zbus::Message> {
-        zbus::Message::error(call, self.name()).build(&(self.message(),))
+        zbus::Message::error(call, self.name()).build(&(dbus_text(self.message()).as_ref(),))
     }
 
     fn name(&self) -> zbus::names::ErrorName<'_> {
@@ -85,13 +85,7 @@ impl zbus::DBusError for DialError {
 }
 
 fn failed(e: impl std::fmt::Display) -> zbus::fdo::Error {
-    zbus::fdo::Error::Failed(e.to_string())
-}
-
-fn put<'a>(map: &mut HashMap<String, OwnedVariant>, key: &str, value: impl Into<Variant<'a>>) {
-    if let Ok(v) = OwnedVariant::try_from(value.into()) {
-        map.insert(key.to_string(), v);
-    }
+    zbus::fdo::Error::Failed(dbus_string(e.to_string()))
 }
 
 fn path_string(p: &Option<std::path::PathBuf>) -> String {
@@ -154,7 +148,7 @@ impl DeviceIface {
 
     #[zbus(property)]
     fn name(&self) -> String {
-        self.dev().map(|d| d.name).unwrap_or_default()
+        self.dev().map(|d| dbus_string(d.name)).unwrap_or_default()
     }
 
     #[zbus(property)]
@@ -217,7 +211,7 @@ impl DeviceIface {
     fn model(&self) -> String {
         self.dev()
             .and_then(|d| d.info)
-            .map(|i| i.model)
+            .map(|i| dbus_string(i.model))
             .unwrap_or_default()
     }
 
@@ -225,7 +219,7 @@ impl DeviceIface {
     fn manufacturer(&self) -> String {
         self.dev()
             .and_then(|d| d.info)
-            .map(|i| i.manufacturer)
+            .map(|i| dbus_string(i.manufacturer))
             .unwrap_or_default()
     }
 
@@ -233,13 +227,15 @@ impl DeviceIface {
     fn os_version(&self) -> String {
         self.dev()
             .and_then(|d| d.info)
-            .map(|i| i.os_version)
+            .map(|i| dbus_string(i.os_version))
             .unwrap_or_default()
     }
 
     #[zbus(property)]
     fn capabilities(&self) -> Vec<String> {
-        self.dev().map(|d| d.capabilities).unwrap_or_default()
+        self.dev()
+            .map(|d| d.capabilities.into_iter().map(dbus_string).collect())
+            .unwrap_or_default()
     }
 
     #[zbus(property)]
@@ -324,13 +320,13 @@ impl DeviceIface {
         if let Ok(p) = self.packages.lock() {
             if let Some(set) = p.get(&self.id) {
                 for pkg in set {
-                    out.insert(pkg.clone(), !cfg.is_blocked(&self.id, pkg));
+                    out.insert(dbus_text(pkg).into_owned(), !cfg.is_blocked(&self.id, pkg));
                 }
             }
         }
         if let Some(dc) = cfg.devices.get(&self.id) {
             for pkg in &dc.blocked_packages {
-                out.insert(pkg.clone(), false);
+                out.insert(dbus_text(pkg).into_owned(), false);
             }
         }
         out
@@ -403,6 +399,7 @@ impl DeviceIface {
         self.features
             .request_attachment(&st, &part_id)
             .await
+            .map(dbus_string)
             .map_err(failed)
     }
 
@@ -485,7 +482,7 @@ impl DeviceIface {
     /// `(stream, level, max, muted)`.
     fn get_volumes(&self) -> Vec<(String, u32, u32, bool)> {
         self.state_if_open()
-            .map(|st| self.features.volumes(&st))
+            .map(|st| self.features.volumes(&st).for_bus())
             .unwrap_or_default()
     }
 
@@ -521,7 +518,14 @@ impl DeviceIface {
     #[zbus(property)]
     fn sims(&self) -> Vec<(i32, String, String, u32, bool)> {
         self.state_if_open()
-            .map(|st| sim_tuples(&lock(&st.misc).connectivity))
+            .map(|st| {
+                sim_tuples(&lock(&st.misc).connectivity)
+                    .into_iter()
+                    .map(|(id, name, number, slot, default)| {
+                        (id, dbus_string(name), dbus_string(number), slot, default)
+                    })
+                    .collect()
+            })
             .unwrap_or_default()
     }
 
@@ -532,7 +536,7 @@ impl DeviceIface {
                 lock(&st.misc)
                     .connectivity
                     .as_ref()
-                    .map(|c| c.wifi_ssid.clone())
+                    .map(|c| dbus_text(&c.wifi_ssid).into_owned())
             })
             .unwrap_or_default()
     }
@@ -568,7 +572,7 @@ impl DeviceIface {
     #[zbus(property)]
     fn last_clipboard(&self) -> String {
         self.state_if_open()
-            .map(|st| lock(&st.misc).last_clipboard.clone())
+            .map(|st| dbus_text(&lock(&st.misc).last_clipboard).into_owned())
             .unwrap_or_default()
     }
 
@@ -634,6 +638,7 @@ impl DeviceIface {
         let st = self.state()?;
         self.features
             .request_thumbnail(&st, &id, max_px)
+            .map(dbus_string)
             .map_err(failed)
     }
 
@@ -677,7 +682,12 @@ impl DeviceIface {
     /// Album names in the index.
     fn get_albums(&self) -> zbus::fdo::Result<Vec<String>> {
         let st = self.state()?;
-        Ok(self.features.albums(&st))
+        Ok(self
+            .features
+            .albums(&st)
+            .into_iter()
+            .map(dbus_string)
+            .collect())
     }
 
     // ----- calls (M3) --------------------------------------------------------
@@ -783,7 +793,7 @@ impl DeviceIface {
         let st = self
             .features
             .device(&self.id)
-            .map_err(|e| DialError::Failed(e.to_string()))?;
+            .map_err(|e| DialError::Failed(dbus_string(e.to_string())))?;
         self.features.dial(&st, &number, sub_id)
     }
 
@@ -851,19 +861,24 @@ impl DeviceIface {
     /// Human-readable reason for `error`, `unauthorized`, `debugging_off`, ...
     #[zbus(property)]
     fn enhanced_detail(&self) -> String {
-        self.features.enhance_published(&self.id).detail
+        dbus_string(self.features.enhance_published(&self.id).detail)
     }
 
     /// `ShellHello.abilities` while `ready`.
     #[zbus(property)]
     fn enhanced_abilities(&self) -> Vec<String> {
-        self.features.enhance_published(&self.id).abilities
+        self.features
+            .enhance_published(&self.id)
+            .abilities
+            .into_iter()
+            .map(dbus_string)
+            .collect()
     }
 
     /// Linked adb serial, empty if none.
     #[zbus(property)]
     fn adb_serial(&self) -> String {
-        self.features.enhance_published(&self.id).serial
+        dbus_string(self.features.enhance_published(&self.id).serial)
     }
 
     /// `usb`, `wifi` or empty.
@@ -936,7 +951,13 @@ impl DeviceIface {
     /// Name, granted, detail for every grant item.
     async fn get_grants(&self) -> Result<Vec<(String, bool, String)>, TetherError> {
         let st = self.enhance_state()?;
-        Ok(self.features.grants(&st, Vec::new(), false).await?)
+        Ok(self
+            .features
+            .grants(&st, Vec::new(), false)
+            .await?
+            .into_iter()
+            .map(|(name, granted, detail)| (dbus_string(name), granted, dbus_string(detail)))
+            .collect())
     }
 
     /// Apply grants (empty list = all) and report their state.
@@ -945,7 +966,13 @@ impl DeviceIface {
         items: Vec<String>,
     ) -> Result<Vec<(String, bool, String)>, TetherError> {
         let st = self.enhance_state()?;
-        Ok(self.features.grants(&st, items, true).await?)
+        Ok(self
+            .features
+            .grants(&st, items, true)
+            .await?
+            .into_iter()
+            .map(|(name, granted, detail)| (dbus_string(name), granted, dbus_string(detail)))
+            .collect())
     }
 
     /// Phone panel on or off (outside a mirror).
@@ -996,7 +1023,7 @@ impl DeviceIface {
     /// Reason for `error`/`unsupported`; the source while `playing`.
     #[zbus(property)]
     fn phone_audio_detail(&self) -> String {
-        self.features.phone_audio_published(&self.id).1
+        dbus_string(self.features.phone_audio_published(&self.id).1)
     }
 
     // ----- phone as webcam (M4.3) -------------------------------------------
@@ -1024,7 +1051,7 @@ impl DeviceIface {
     /// Reason for `error`/`unsupported`, or why nothing is streaming.
     #[zbus(property)]
     fn webcam_detail(&self) -> String {
-        self.features.webcam_published(&self.id).1
+        dbus_string(self.features.webcam_published(&self.id).1)
     }
 
     /// While `streaming`: what the phone sends and what the device shows.

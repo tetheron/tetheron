@@ -6,6 +6,7 @@ pub mod daemon;
 pub mod device;
 pub mod dicts;
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
@@ -22,6 +23,55 @@ use crate::file_manager::{FileManagerEntries, Phone};
 use crate::notify::NotificationMirror;
 use daemon::{DaemonIface, DaemonIfaceSignals};
 use device::{DeviceIface, DeviceIfaceSignals};
+
+/// Convert untrusted text to a valid D-Bus string, without changing cached data.
+pub(crate) fn dbus_text(text: &str) -> Cow<'_, str> {
+    if text.contains('\0') {
+        Cow::Owned(text.replace('\0', "\u{fffd}"))
+    } else {
+        Cow::Borrowed(text)
+    }
+}
+
+pub(crate) fn dbus_string(text: String) -> String {
+    if text.contains('\0') {
+        dbus_text(&text).into_owned()
+    } else {
+        text
+    }
+}
+
+/// Typed signal arguments. Dictionary builders already sanitize nested values.
+pub(crate) trait BusSignalArg {
+    fn for_bus(self) -> Self;
+}
+
+impl BusSignalArg for String {
+    fn for_bus(self) -> Self {
+        dbus_string(self)
+    }
+}
+
+impl<T: BusSignalArg> BusSignalArg for Vec<T> {
+    fn for_bus(self) -> Self {
+        self.into_iter().map(BusSignalArg::for_bus).collect()
+    }
+}
+
+impl BusSignalArg for (String, u32, u32, bool) {
+    fn for_bus(self) -> Self {
+        (dbus_string(self.0), self.1, self.2, self.3)
+    }
+}
+
+macro_rules! unchanged_signal_arg {
+    ($($ty:ty),* $(,)?) => {
+        $(impl BusSignalArg for $ty {
+            fn for_bus(self) -> Self { self }
+        })*
+    };
+}
+unchanged_signal_arg!(bool, u32, u64, dicts::Dict);
 
 /// Well-known bus name.
 pub const BUS_NAME: &str = "org.tether.Daemon";
@@ -64,10 +114,10 @@ impl From<crate::features::enhance::EnhanceError> for TetherError {
     fn from(e: crate::features::enhance::EnhanceError) -> Self {
         use crate::features::enhance::EnhanceError as E;
         match e {
-            E::NotReady(s) => TetherError::NotReady(s),
-            E::NotSupported(s) => TetherError::NotSupported(s),
-            E::InvalidArgs(s) => TetherError::InvalidArgs(s),
-            E::Failed(s) => TetherError::Failed(s),
+            E::NotReady(s) => TetherError::NotReady(dbus_string(s)),
+            E::NotSupported(s) => TetherError::NotSupported(dbus_string(s)),
+            E::InvalidArgs(s) => TetherError::InvalidArgs(dbus_string(s)),
+            E::Failed(s) => TetherError::Failed(dbus_string(s)),
         }
     }
 }
@@ -280,7 +330,7 @@ impl Bridge {
                     .interface::<_, DeviceIface>(device_path(&device_id))
                     .await
                 {
-                    if let Err(e) = iface.pairing_finished(success, reason).await {
+                    if let Err(e) = iface.pairing_finished(success, dbus_string(reason)).await {
                         warn!("PairingFinished signal: {e}");
                     }
                 }
@@ -351,7 +401,7 @@ impl Bridge {
                     .interface::<_, DeviceIface>(device_path(&device_id))
                     .await
                 {
-                    if let Err(e) = iface.notification_removed(key.clone()).await {
+                    if let Err(e) = iface.notification_removed(dbus_string(key.clone())).await {
                         warn!("NotificationRemoved signal: {e}");
                     }
                 }

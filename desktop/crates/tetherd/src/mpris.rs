@@ -77,11 +77,7 @@ impl PlayerState {
 
     fn metadata(&self) -> HashMap<String, OwnedVariant> {
         let mut m = HashMap::new();
-        let mut put = |k: &str, v: Variant<'_>| {
-            if let Ok(v) = OwnedVariant::try_from(v) {
-                m.insert(k.to_string(), v);
-            }
-        };
+        let mut put = |k: &str, v: Variant<'_>| crate::dbus::dicts::put(&mut m, k, v);
         let track = self.track_id();
         if let Ok(p) = ObjectPath::try_from(track.as_str()) {
             put("mpris:trackid", Variant::ObjectPath(p));
@@ -141,7 +137,7 @@ impl RootIface {
     }
     #[zbus(property)]
     fn identity(&self) -> String {
-        self.shared.lock().identity.clone()
+        crate::dbus::dbus_text(&self.shared.lock().identity).into_owned()
     }
     #[zbus(property)]
     fn desktop_entry(&self) -> String {

@@ -2,7 +2,10 @@
 
 Normative contract between `tetherd` and its clients (`tether` GTK app,
 `tether-cli`, future shell extensions). Bus name **`org.tether.Daemon`**.
-All strings UTF-8. Timestamps are Unix milliseconds (`t`).
+All strings UTF-8. D-Bus strings cannot contain NUL (U+0000). The daemon
+replaces embedded NUL with U+FFFD in outbound text, including nested values,
+without altering the underlying phone data or cache. Binary byte arrays are
+unchanged. Timestamps are Unix milliseconds (`t`).
 
 ## `/org/tether/Daemon` — interface `org.tether.Daemon1`
 
