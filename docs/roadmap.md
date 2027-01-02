@@ -315,6 +315,36 @@ Localization (gettext + Android string resources), accessibility (GTK a11y label
 8. Resilience: phone screen off 15 min → still connected or reconnects within 10 s of screen-on; toggle phone Wi-Fi → reconnects; restart `tetherd` → phone reconnects; reboot phone → service auto-starts and reconnects.
 9. GNOME Wayland session: log in, confirm notifications, tray fallback behaviour, app renders.
 
+## Updates (ADR-0023, decided 2027-01-02)
+
+Tetheron learns about new releases from GitHub and, where the installation
+allows it, installs them. On by default, one switch on each side.
+
+- **Phase 1: check and notice.** Daemon: `update_check`, one request a day
+  to `releases/latest` with the stored `ETag`, result in `update.json`,
+  D-Bus `UpdateCheck`, `UpdateAvailable`, `UpdateUrl`, `InstallKind`,
+  `CheckForUpdates()`, one notification for each version; "phone app is
+  older" from `Hello.app_version`. Desktop app: banner and a Preferences
+  switch. `tether-cli`: `config update-check`, `self`, `update`. Android:
+  the same check in the foreground service, a settings switch and row, one
+  notification for each version. Documentation: the pages that promise
+  "nothing leaves the network" name the exception.
+- **Phase 2: signed checksums.** `release-checksums.yml` signs `SHA256SUMS`
+  (Ed25519, minisign format, key in a repository secret); public key in the
+  daemon; `docs/contributing/release-process.md` and the verification page
+  for users updated.
+- **Phase 3: installing.** AppImage: download on click (zsync when the tool
+  is there, else the whole file), signature and checksum, rename over the
+  old file with one `.old` copy, daemon restart when idle. Android: download
+  on click, system installer (`REQUEST_INSTALL_PACKAGES`). `.deb` and
+  tarball stay "told only".
+
+Status (2027-01-02): phase 1 is built on branch `feat/update-check`. Checked:
+unit tests on both sides, and the daemon against GitHub with `tether-cli`
+(first answer, `304` on the second request, a newer version, the switch).
+Not checked: the banner and the Preferences rows in the running desktop app,
+and everything in the Android app on a phone. Phases 2 and 3 are not started.
+
 ## Later: finish the rename to Tetheron
 
 Since December 2026 the project, its documentation and the app titles say

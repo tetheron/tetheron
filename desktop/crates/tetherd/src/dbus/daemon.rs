@@ -176,6 +176,43 @@ impl DaemonIface {
         self.features.dnd_sync_desktop().await.to_string()
     }
 
+    /// Ask GitHub once a day whether a newer release exists (ADR-0023).
+    #[zbus(property)]
+    fn update_check(&self) -> bool {
+        self.config.get().update_check
+    }
+
+    #[zbus(property)]
+    fn set_update_check(&mut self, on: bool) {
+        self.config.update(|c| c.update_check = on);
+        self.features.update_set_enabled(on);
+    }
+
+    /// Version of a release newer than this daemon, or empty.
+    #[zbus(property)]
+    fn update_available(&self) -> String {
+        self.features.update_available().0
+    }
+
+    /// Page of that release, or empty.
+    #[zbus(property)]
+    fn update_url(&self) -> String {
+        self.features.update_available().1
+    }
+
+    /// Unix seconds of the last update check that succeeded, 0 = never.
+    #[zbus(property)]
+    fn update_checked_at(&self) -> u64 {
+        self.features.update_checked_at()
+    }
+
+    /// How this daemon was installed: `appimage`, `deb`, `tarball` or
+    /// `other`.
+    #[zbus(property)]
+    fn install_kind(&self) -> String {
+        crate::features::update::install_kind().to_string()
+    }
+
     /// Post a desktop notification for new incoming messages.
     #[zbus(property)]
     fn message_notifications(&self) -> bool {
@@ -256,6 +293,16 @@ impl DaemonIface {
     /// Burst UDP beacons for a few seconds.
     fn start_discovery(&self) {
         self.core.start_discovery();
+    }
+
+    /// Ask GitHub now whether a newer release exists. Returns its version,
+    /// or "" when this daemon is the latest. Fails when `UpdateCheck` is off
+    /// or GitHub cannot be reached.
+    async fn check_for_updates(&self) -> zbus::fdo::Result<String> {
+        self.features
+            .update_check_now()
+            .await
+            .map_err(|e| failed(format!("{e:#}")))
     }
 
     /// End a beacon burst.

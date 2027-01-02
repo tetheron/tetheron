@@ -4821,3 +4821,36 @@ msgstr "此桌面环境没有 Tetheron 可识别的勿扰模式开关"
 #: crates/tetherd/src/desktop_dnd.rs
 msgid "The phone is in do not disturb"
 msgstr "手机已开启勿扰模式"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Check for updates"
+msgstr "检查更新"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Once a day, ask GitHub whether a newer Tetheron exists"
+msgstr "每天向 GitHub 查询一次是否有新版 Tetheron"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Check now"
+msgstr "立即检查"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Tetheron is up to date"
+msgstr "Tetheron 已是最新版本"
+
+#. Translators: {version} is a version number such as 0.7.0.
+#. Translators: {version} is a version number such as 0.7.0; title of a notification.
+#: crates/tether-gtk/src/dialogs/preferences.rs crates/tether-gtk/src/window.rs
+#: crates/tetherd/src/notify.rs
+#, python-brace-format
+msgid "Tetheron {version} is available"
+msgstr "Tetheron {version} 已发布"
+
+#. Translators: button of the banner that announces a newer Tetheron; opens the web page of that release.
+#: crates/tether-gtk/src/window.rs crates/tetherd/src/notify.rs
+msgid "Release notes"
+msgstr "发布说明"
+
+#: crates/tetherd/src/notify.rs
+msgid "Open the release page to see what is new and to download it"
+msgstr "打开发布页面，查看更新内容并下载"

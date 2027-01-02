@@ -514,4 +514,15 @@
     <string name="bt_turn_on_text">%1$s: для звука звонков нужен Bluetooth. Нажмите, чтобы включить.</string>
     <string name="bt_connect_title">Подключите звук звонков к %1$s</string>
     <string name="bt_connect_text">Откройте настройки Bluetooth и нажмите на %1$s, чтобы звонки шли через ПК.</string>
+    <string name="channel_updates_name">Обновления</string>
+    <string name="channel_updates_desc">Показывается один раз, когда доступна новая версия Tetheron</string>
+    <string name="settings_update_check">Проверять обновления</string>
+    <string name="settings_update_check_desc">Раз в день спрашивать GitHub, есть ли новая версия Tetheron</string>
+    <string name="update_available">Доступен Tetheron %1$s</string>
+    <string name="update_open_release">Нажмите, чтобы открыть страницу выпуска</string>
+    <string name="settings_update_check_now">Проверить сейчас</string>
+    <string name="settings_update_check_now_desc">Спросить GitHub сейчас</string>
+    <string name="settings_update_checking">Проверка…</string>
+    <string name="settings_update_up_to_date">Установлена последняя версия Tetheron</string>
+    <string name="settings_update_failed">Не удалось связаться с GitHub</string>
 </resources>

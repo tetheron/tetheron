@@ -5158,3 +5158,36 @@ msgstr "В этой среде рабочего стола нет переклю
 #: crates/tetherd/src/desktop_dnd.rs
 msgid "The phone is in do not disturb"
 msgstr "На телефоне включён режим «Не беспокоить»"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Check for updates"
+msgstr "Проверять обновления"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Once a day, ask GitHub whether a newer Tetheron exists"
+msgstr "Раз в день спрашивать GitHub, есть ли новая версия Tetheron"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Check now"
+msgstr "Проверить сейчас"
+
+#: crates/tether-gtk/src/dialogs/preferences.rs
+msgid "Tetheron is up to date"
+msgstr "Установлена последняя версия Tetheron"
+
+#. Translators: {version} is a version number such as 0.7.0.
+#. Translators: {version} is a version number such as 0.7.0; title of a notification.
+#: crates/tether-gtk/src/dialogs/preferences.rs crates/tether-gtk/src/window.rs
+#: crates/tetherd/src/notify.rs
+#, python-brace-format
+msgid "Tetheron {version} is available"
+msgstr "Доступен Tetheron {version}"
+
+#. Translators: button of the banner that announces a newer Tetheron; opens the web page of that release.
+#: crates/tether-gtk/src/window.rs crates/tetherd/src/notify.rs
+msgid "Release notes"
+msgstr "Примечания к выпуску"
+
+#: crates/tetherd/src/notify.rs
+msgid "Open the release page to see what is new and to download it"
+msgstr "Откройте страницу выпуска, чтобы узнать, что нового, и скачать его"

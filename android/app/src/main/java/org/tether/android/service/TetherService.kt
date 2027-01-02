@@ -66,6 +66,7 @@ class TetherService : Service() {
             AppGraph.nsd.start()
             network.start()
             observeStateForNotification()
+            scope.launch { AppGraph.updates.runSchedule() }
         }
         return START_STICKY
     }

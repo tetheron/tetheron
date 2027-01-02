@@ -8,6 +8,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -15,6 +16,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -44,6 +46,20 @@ data class Settings(
     val syncCalls: Boolean = true,
     val syncCallLog: Boolean = true,
     val bluetoothEnabled: Boolean = true,
+    /** Ask GitHub once a day whether a newer release exists (ADR-0023). Off: no request is made. */
+    val updateCheck: Boolean = true,
+)
+
+/** What the update check remembers between runs (ADR-0023). Times are epoch milliseconds. */
+data class UpdateState(
+    val etag: String? = null,
+    /** Version of the latest release GitHub named, for example `0.7.0`. */
+    val latestVersion: String? = null,
+    val releaseUrl: String? = null,
+    val lastSuccess: Long? = null,
+    val lastFailure: Long? = null,
+    /** The last version the user was told about, so that each one is announced once. */
+    val notifiedVersion: String? = null,
 )
 
 class SettingsRepository(private val context: Context, scope: CoroutineScope) {
@@ -66,6 +82,13 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
         val syncCalls = booleanPreferencesKey("sync_calls")
         val syncCallLog = booleanPreferencesKey("sync_call_log")
         val bluetoothEnabled = booleanPreferencesKey("bluetooth_enabled")
+        val updateCheck = booleanPreferencesKey("update_check")
+        val updateEtag = stringPreferencesKey("update_etag")
+        val updateLatestVersion = stringPreferencesKey("update_latest_version")
+        val updateReleaseUrl = stringPreferencesKey("update_release_url")
+        val updateLastSuccess = longPreferencesKey("update_last_success")
+        val updateLastFailure = longPreferencesKey("update_last_failure")
+        val updateNotifiedVersion = stringPreferencesKey("update_notified_version")
     }
 
     private val defaultName: String by lazy { defaultDeviceName(context) }
@@ -88,6 +111,7 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
             syncCalls = p[Keys.syncCalls] ?: true,
             syncCallLog = p[Keys.syncCallLog] ?: true,
             bluetoothEnabled = p[Keys.bluetoothEnabled] ?: true,
+            updateCheck = p[Keys.updateCheck] ?: true,
         )
     }
 
@@ -95,6 +119,22 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     val state: StateFlow<Settings?> = flow.stateIn(scope, SharingStarted.Eagerly, null)
 
     suspend fun current(): Settings = state.value ?: flow.first()
+
+    private val updateFlow: Flow<UpdateState> = store.data.map { p ->
+        UpdateState(
+            etag = p[Keys.updateEtag],
+            latestVersion = p[Keys.updateLatestVersion],
+            releaseUrl = p[Keys.updateReleaseUrl],
+            lastSuccess = p[Keys.updateLastSuccess],
+            lastFailure = p[Keys.updateLastFailure],
+            notifiedVersion = p[Keys.updateNotifiedVersion],
+        )
+    }.distinctUntilChanged()
+
+    /** Hot copy of the update check's state for the settings screen. Null until the first read completes. */
+    val updateState: StateFlow<UpdateState?> = updateFlow.stateIn(scope, SharingStarted.Eagerly, null)
+
+    suspend fun currentUpdateState(): UpdateState = updateFlow.first()
 
     suspend fun setDeviceName(name: String) = store.edit { it[Keys.deviceName] = name.trim() }
     suspend fun setRunOnBoot(v: Boolean) = store.edit { it[Keys.runOnBoot] = v }
@@ -110,6 +150,20 @@ class SettingsRepository(private val context: Context, scope: CoroutineScope) {
     suspend fun setSyncCalls(v: Boolean) = store.edit { it[Keys.syncCalls] = v }
     suspend fun setSyncCallLog(v: Boolean) = store.edit { it[Keys.syncCallLog] = v }
     suspend fun setBluetoothEnabled(v: Boolean) = store.edit { it[Keys.bluetoothEnabled] = v }
+    suspend fun setUpdateCheck(v: Boolean) = store.edit { it[Keys.updateCheck] = v }
+
+    /** GitHub answered with a release: keep it with its ETag. */
+    suspend fun setUpdateResult(etag: String?, version: String, releaseUrl: String, now: Long) = store.edit { p ->
+        if (etag != null) p[Keys.updateEtag] = etag else p.remove(Keys.updateEtag)
+        p[Keys.updateLatestVersion] = version
+        p[Keys.updateReleaseUrl] = releaseUrl
+        p[Keys.updateLastSuccess] = now
+    }
+
+    /** GitHub answered "not modified": the stored release still stands. */
+    suspend fun setUpdateUnchanged(now: Long) = store.edit { it[Keys.updateLastSuccess] = now }
+    suspend fun setUpdateFailed(now: Long) = store.edit { it[Keys.updateLastFailure] = now }
+    suspend fun setUpdateNotifiedVersion(version: String) = store.edit { it[Keys.updateNotifiedVersion] = version }
 
     suspend fun setPackageEnabled(pkg: String, enabled: Boolean) = store.edit { p ->
         val cur = p[Keys.blockedPackages] ?: emptySet()

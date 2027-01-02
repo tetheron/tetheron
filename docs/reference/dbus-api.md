@@ -166,6 +166,11 @@ Properties
 | `ClipboardSync` | `s` | read/write | `off` / `to_phone` / `from_phone` / `both` (default `both`) |
 | `DndSync` | `b` | read/write | copy a change of do not disturb from the desktop to the connected phones and from a phone to the desktop (default false); see "Do-not-disturb sync" |
 | `DndSyncDesktop` | `s` | read | the desktop whose do-not-disturb switch `DndSync` uses: `gnome`, `cinnamon`, `plasma`, `xfce`, or empty when the running desktop has none the daemon knows. Looked up at each read, without a change signal |
+| `UpdateCheck` | `b` | read/write | ask GitHub once a day whether a newer release exists (default true; ADR-0023). False makes no request |
+| `UpdateAvailable` | `s` | read | version of a release newer than this daemon, for example `0.7.0`; empty when there is none or `UpdateCheck` is false |
+| `UpdateUrl` | `s` | read | page of that release, always under `https://github.com/tetheron/tetheron/releases/`; empty with `UpdateAvailable` |
+| `UpdateCheckedAt` | `t` | read | Unix seconds of the last check that succeeded, 0 = never |
+| `InstallKind` | `s` | read | how the daemon was installed: `appimage`, `deb`, `tarball` or `other` |
 | `MessageNotifications` | `b` | read/write | post a desktop notification for new incoming messages (default true) |
 | `GroupNotificationsByApp` | `b` | read/write | show the notifications of one phone app as one desktop notification (default true); see "Desktop notifications of the daemon" |
 | `FileManagerEntries` | `b` | read/write | keep a "Send to *phone* using Tetheron" entry in the file manager's right-click menu for each paired phone (default true); `false` removes the entries at once. The files are listed in [Configuration and files](configuration.md#file-manager-entries) |
@@ -182,6 +187,8 @@ Methods
 Properties
 | Name | Type | Meaning |
 |---|---|---|
+| `AppVersion` | `s` | version of the phone's app from its `Hello`; empty while it is not connected |
+| `AppUpdateAvailable` | `b` | the phone's app is older than the latest release the update check knows; false while `UpdateCheck` is false |
 | `Held` | `b` | auto-reconnect paused after a Disconnect (either side); `Connect()` clears it |
 
 Method semantics change: `Disconnect()` now sends `Disconnect{hold_seconds = 0}`

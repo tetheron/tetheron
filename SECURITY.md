@@ -41,9 +41,15 @@ without any account or cloud service.
 - **Before pairing** a peer gets little: a few connections per address, frames
   of at most 64 KiB, one pairing prompt at a time, and a growing wait after a
   rejected request (`docs/reference/protocol.md`, "Limits before pairing").
-- **No cloud, no telemetry.** Nothing leaves the LAN unless the user adds a
+- **No cloud, no telemetry.** No user data leaves the LAN unless the user adds a
   manual address or, in a future milestone, configures a relay; a relay forwards
   opaque TLS bytes and cannot read content.
+- **One request to the internet**, the update check (ADR-0023): once a day the
+  daemon and the Android app each ask `api.github.com` for the latest release.
+  The request carries the Tetheron version and no identifier, follows no
+  redirect, and its answer is used only to compare version numbers and to show
+  a release page under `github.com/tetheron/tetheron/releases/`. Nothing is
+  downloaded or installed from it. It can be switched off on each side.
 - The desktop daemon runs as the logged-in user, never root. It exposes a D-Bus
   API on the **session** bus, so other processes of the same user can control it
   (the same trust level as any user process).

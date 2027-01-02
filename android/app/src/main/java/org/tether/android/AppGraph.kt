@@ -51,6 +51,7 @@ import org.tether.android.features.notifications.NotificationBridge
 import org.tether.android.features.notifications.NotificationFeature
 import org.tether.android.features.photos.PhotosFeature
 import org.tether.android.features.photos.PhotosRepository
+import org.tether.android.features.update.UpdateChecker
 import org.tether.android.pairing.PairingManager
 import org.tether.android.service.NotificationChannels
 import org.tether.android.transport.Protocol
@@ -119,6 +120,9 @@ object AppGraph {
     // ---- M4 (ADR-0016): app side of the enhanced tier -------------------------------------------
     val enhance: EnhanceFeature by lazy { EnhanceFeature(app, scope) }
     val apps: AppsFeature by lazy { AppsFeature(app, blobs, scope) }
+
+    // ---- Update check (ADR-0023) ------------------------------------------------------------------
+    val updates: UpdateChecker by lazy { UpdateChecker(app, settings, BuildConfig.VERSION_NAME) }
 
     val pairing: PairingManager by lazy {
         PairingManager(

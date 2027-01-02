@@ -12,6 +12,8 @@
 //! waiting while a call is active), an outgoing dial flow, mute/audio routing
 //! and a scripted Bluetooth pairing (`TETHER_MOCK_BT=off|unavailable|paired|
 //! connected` picks the initial `BtState`, default `unpaired`).
+//! `TETHER_MOCK_UPDATE=<version>` announces a newer Tetheron (the update
+//! banner and "Check now").
 //!
 //! Generated PNGs live under `$TMPDIR/tether-mock-<pid>/`.
 
@@ -41,6 +43,18 @@ use super::{
     MirrorOptions, Notification, NotificationAction, NotificationMessage, OfferedFile, PairState,
     Result, SimInfo, Transfer, TransferDirection, TransferFile, TransferState, Volume,
 };
+
+/// The release page the mock announces with `TETHER_MOCK_UPDATE`.
+const MOCK_UPDATE_URL: &str = "https://github.com/tetheron/tetheron/releases/latest";
+
+/// `TETHER_MOCK_UPDATE=<version>` (e.g. `9.9.9`): a newer Tetheron exists, so
+/// the window shows its banner and "Check now" finds that version. Unset:
+/// Tetheron is up to date.
+fn mock_update() -> Option<String> {
+    std::env::var("TETHER_MOCK_UPDATE")
+        .ok()
+        .filter(|v| !v.is_empty())
+}
 
 const PHONE_ID: &str = "5b7ad2d123b4cbc97dddc13b75f67df2f68a9150930c9476d059ea53e9b0c915";
 const TABLET_ID: &str = "ad75ecdda3a53bf1323b6f6ab6c3ba3c74acf0effb7fc6402e521ab36868a837";
@@ -651,6 +665,12 @@ impl MockBackend {
                 group_notifications_by_app: true,
                 file_manager_entries: true,
                 dnd_sync_desktop: "gnome".into(),
+                update_check: true,
+                update_available: mock_update().unwrap_or_default(),
+                update_url: mock_update()
+                    .map(|_| MOCK_UPDATE_URL.into())
+                    .unwrap_or_default(),
+                install_kind: "tarball".into(),
                 call_audio_on_pc: true,
                 call_ringtone: true,
                 pause_media_on_call: true,
@@ -1528,6 +1548,39 @@ impl Backend for MockBackend {
         self.state.lock().await.info.dnd_sync = enabled;
         self.emit_daemon().await;
         Ok(())
+    }
+
+    async fn set_update_check(&self, enabled: bool) -> Result<()> {
+        {
+            let mut st = self.state.lock().await;
+            st.info.update_check = enabled;
+            if !enabled {
+                st.info.update_available.clear();
+                st.info.update_url.clear();
+            }
+        }
+        self.emit_daemon().await;
+        Ok(())
+    }
+
+    async fn check_for_updates(&self) -> Result<String> {
+        let latest = mock_update().unwrap_or_default();
+        {
+            let mut st = self.state.lock().await;
+            if !st.info.update_check {
+                return Err(BackendError::Daemon(
+                    "the update check is switched off".into(),
+                ));
+            }
+            st.info.update_url = if latest.is_empty() {
+                String::new()
+            } else {
+                MOCK_UPDATE_URL.into()
+            };
+            st.info.update_available = latest.clone();
+        }
+        self.emit_daemon().await;
+        Ok(latest)
     }
 
     async fn list_devices(&self) -> Result<Vec<DeviceSnapshot>> {
@@ -3088,5 +3141,38 @@ impl Backend for MockBackend {
 
     async fn start_service(&self) -> Result<DaemonInfo> {
         self.daemon_info().await
+    }
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    // One test: it is the only one that touches `TETHER_MOCK_UPDATE`.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn update_follows_the_setting_and_the_switch() {
+        std::env::remove_var("TETHER_MOCK_UPDATE");
+        let (tx, _rx) = async_channel::unbounded();
+        let b = MockBackend::new(tx);
+        let info = b.daemon_info().await.unwrap();
+        assert!(info.update_check);
+        assert!(info.update_available.is_empty());
+        assert!(info.update_url.is_empty());
+        assert_eq!(b.check_for_updates().await.unwrap(), "");
+
+        std::env::set_var("TETHER_MOCK_UPDATE", "9.9.9");
+        assert_eq!(b.check_for_updates().await.unwrap(), "9.9.9");
+        let info = b.daemon_info().await.unwrap();
+        assert_eq!(info.update_available, "9.9.9");
+        assert_eq!(info.update_url, MOCK_UPDATE_URL);
+
+        // Switched off: nothing is announced and a check is refused.
+        b.set_update_check(false).await.unwrap();
+        let info = b.daemon_info().await.unwrap();
+        assert!(!info.update_check);
+        assert!(info.update_available.is_empty());
+        assert!(info.update_url.is_empty());
+        assert!(b.check_for_updates().await.is_err());
+        std::env::remove_var("TETHER_MOCK_UPDATE");
     }
 }

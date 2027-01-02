@@ -93,6 +93,8 @@ org.tether.android
 ├── service/                    TetherService (FGS connectedDevice, START_STICKY), BootReceiver,
 │                               NetworkMonitor, NotificationChannels
 ├── features/
+│   ├── update/                 UpdateChecker (daily request to GitHub's releases/latest, ADR-0023)
+│   │                           + UpdateLogic (versions, schedule; pure)
 │   ├── battery/                BatteryReporter (ACTION_BATTERY_CHANGED)
 │   ├── deviceinfo/             DeviceInfoFeature
 │   ├── notifications/          NotificationListener (NLS) → NotificationBridge (filter, debounce,

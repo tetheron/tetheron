@@ -95,6 +95,13 @@ pub trait Daemon1 {
     fn set_dnd_sync(&self, enabled: bool) -> zbus::Result<()>;
     #[zbus(property)]
     fn dnd_sync_desktop(&self) -> zbus::Result<String>;
+    // Update check (`UpdateAvailable`, `UpdateUrl` and `InstallKind` are read
+    // via GetAll).
+    #[zbus(property)]
+    fn update_check(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_update_check(&self, enabled: bool) -> zbus::Result<()>;
+    fn check_for_updates(&self) -> zbus::Result<String>;
     // Milestone 3.
     #[zbus(property)]
     fn call_audio_on_pc(&self) -> zbus::Result<bool>;
@@ -1166,6 +1173,11 @@ fn daemon_info_from_props(props: &HashMap<String, OwnedVariant>) -> DaemonInfo {
         // Off and no desktop when the daemon predates the option.
         dnd_sync: props.bool("DndSync"),
         dnd_sync_desktop: props.str("DndSyncDesktop"),
+        // Off and no update when the daemon predates the update check.
+        update_check: props.bool("UpdateCheck"),
+        update_available: props.str("UpdateAvailable"),
+        update_url: props.str("UpdateUrl"),
+        install_kind: props.str("InstallKind"),
         // M3 defaults per docs when the daemon predates M3.
         call_audio_on_pc: props
             .raw("CallAudioOnPc")
@@ -1482,6 +1494,14 @@ impl Backend for DbusBackend {
 
     async fn set_dnd_sync(&self, enabled: bool) -> Result<()> {
         self.daemon.set_dnd_sync(enabled).await.map_err(map_err)
+    }
+
+    async fn set_update_check(&self, enabled: bool) -> Result<()> {
+        self.daemon.set_update_check(enabled).await.map_err(map_err)
+    }
+
+    async fn check_for_updates(&self) -> Result<String> {
+        self.daemon.check_for_updates().await.map_err(map_err)
     }
 
     async fn list_devices(&self) -> Result<Vec<DeviceSnapshot>> {
@@ -2803,6 +2823,32 @@ mod tests {
         assert!(!info.dnd_sync);
         assert!(info.dnd_sync_desktop.is_empty());
         assert_eq!(info.clipboard_sync, ClipboardSyncMode::Both);
+        // A daemon without the update check: off, and nothing to announce.
+        assert!(!info.update_check);
+        assert!(info.update_available.is_empty());
+        assert!(info.update_url.is_empty());
+        assert!(info.install_kind.is_empty());
+    }
+
+    #[test]
+    fn update_check_is_read_from_its_properties() {
+        let mut props: HashMap<String, OwnedVariant> = HashMap::new();
+        props.insert("UpdateCheck".into(), OwnedVariant::from(true));
+        props.insert("UpdateAvailable".into(), s("0.7.0"));
+        props.insert(
+            "UpdateUrl".into(),
+            s("https://github.com/tetheron/tetheron/releases/tag/v0.7.0"),
+        );
+        props.insert("InstallKind".into(), s("appimage"));
+        props.insert("UpdateCheckedAt".into(), ov(Variant::U64(1_800_000_000)));
+        let info = daemon_info_from_props(&props);
+        assert!(info.update_check);
+        assert_eq!(info.update_available, "0.7.0");
+        assert_eq!(
+            info.update_url,
+            "https://github.com/tetheron/tetheron/releases/tag/v0.7.0"
+        );
+        assert_eq!(info.install_kind, "appimage");
     }
 
     #[test]

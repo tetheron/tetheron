@@ -53,6 +53,19 @@ pub trait Daemon {
     #[zbus(property)]
     fn dnd_sync_desktop(&self) -> zbus::Result<String>;
     #[zbus(property)]
+    fn update_check(&self) -> zbus::Result<bool>;
+    #[zbus(property)]
+    fn set_update_check(&self, on: bool) -> zbus::Result<()>;
+    #[zbus(property)]
+    fn update_available(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn update_url(&self) -> zbus::Result<String>;
+    #[zbus(property)]
+    fn update_checked_at(&self) -> zbus::Result<u64>;
+    #[zbus(property)]
+    fn install_kind(&self) -> zbus::Result<String>;
+    fn check_for_updates(&self) -> zbus::Result<String>;
+    #[zbus(property)]
     fn message_notifications(&self) -> zbus::Result<bool>;
     #[zbus(property)]
     fn set_message_notifications(&self, on: bool) -> zbus::Result<()>;

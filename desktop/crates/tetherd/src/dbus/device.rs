@@ -247,6 +247,22 @@ impl DeviceIface {
         self.dev().map(|d| d.last_seen).unwrap_or(0)
     }
 
+    /// Version of the phone's app as told in its `Hello`; empty while it is
+    /// not connected.
+    #[zbus(property)]
+    fn app_version(&self) -> String {
+        self.core.peer_app_version(&self.id).unwrap_or_default()
+    }
+
+    /// The phone's app is older than the latest release the update check
+    /// knows (always false while `UpdateCheck` is off).
+    #[zbus(property)]
+    fn app_update_available(&self) -> bool {
+        self.core
+            .peer_app_version(&self.id)
+            .is_some_and(|v| self.features.update_for_app(&v))
+    }
+
     /// Auto-reconnect paused after a Disconnect from either side (ADR-0012).
     #[zbus(property)]
     fn held(&self) -> bool {

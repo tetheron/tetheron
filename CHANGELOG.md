@@ -9,6 +9,15 @@ major feature release and may change the wire protocol additively).
 ## [Unreleased]
 
 ### Added
+- **Update check.** Once a day the daemon and the Android app each ask
+  GitHub whether a newer release of Tetheron exists. The desktop app shows a
+  banner, the phone a row in Settings, and each side one notification for a
+  version; `tether-cli update` looks at once. Nothing is downloaded or
+  installed. The request carries the Tetheron version and nothing about you
+  or your devices. On by default; switch it off in Preferences, in the
+  phone's Settings, or with `tether-cli config update-check false`. This is
+  the first and only request Tetheron makes to the internet
+  (`docs/how-to/check-for-updates.md`, ADR-0023).
 - **Do Not Disturb sync** between the desktop and the phone: switch it on or
   off on one, and the other follows. Off by default; turn it on in
   Preferences (**Sync do not disturb**) or with

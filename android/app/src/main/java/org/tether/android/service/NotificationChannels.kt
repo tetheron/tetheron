@@ -11,6 +11,7 @@ object NotificationChannels {
     const val PAIRING = "pairing"
     const val TRANSFERS = "transfers"
     const val RING = "ring"
+    const val UPDATES = "updates"
 
     fun create(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -36,6 +37,12 @@ object NotificationChannels {
                 setSound(null, null)
                 enableVibration(false)
                 setBypassDnd(true)
+            },
+        )
+        nm.createNotificationChannel(
+            NotificationChannel(UPDATES, context.getString(R.string.channel_updates_name), NotificationManager.IMPORTANCE_LOW).apply {
+                description = context.getString(R.string.channel_updates_desc)
+                setShowBadge(false)
             },
         )
     }

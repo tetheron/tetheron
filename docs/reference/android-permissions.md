@@ -11,7 +11,7 @@ Android grants these without asking.
 
 | Permission | Used for |
 |---|---|
-| `INTERNET` | The TLS connection to the desktop |
+| `INTERNET` | The TLS connection to the desktop, and the daily [update check](../how-to/check-for-updates.md) |
 | `ACCESS_NETWORK_STATE` | Reconnecting when the network changes; Wi-Fi status for the desktop |
 | `ACCESS_WIFI_STATE` | Wi-Fi signal level for the desktop |
 | `CHANGE_WIFI_MULTICAST_STATE` | Receiving the desktop's UDP discovery beacon |
