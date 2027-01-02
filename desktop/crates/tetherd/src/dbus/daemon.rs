@@ -41,7 +41,7 @@ impl DaemonIface {
 }
 
 fn failed(e: impl std::fmt::Display) -> zbus::fdo::Error {
-    zbus::fdo::Error::Failed(e.to_string())
+    zbus::fdo::Error::Failed(super::dbus_string(e.to_string()))
 }
 
 /// Device id from `/org/tether/Devices/<id>`.
@@ -62,7 +62,7 @@ impl DaemonIface {
 
     #[zbus(property)]
     fn self_name(&self) -> String {
-        self.core.name()
+        super::dbus_string(self.core.name())
     }
 
     #[zbus(property)]
@@ -309,7 +309,7 @@ impl DaemonIface {
     /// e.g. `34.0.4`; empty when missing.
     #[zbus(property)]
     fn adb_version(&self) -> String {
-        self.features.enhance.adb_version()
+        super::dbus_string(self.features.enhance.adb_version())
     }
 
     /// Begin Wireless debugging pairing: the QR payload
@@ -341,7 +341,7 @@ impl DaemonIface {
     /// Reason or next step (install command, Secure Boot, last set-up error).
     #[zbus(property)]
     fn webcam_setup_detail(&self) -> String {
-        self.features.webcam.status().detail
+        super::dbus_string(self.features.webcam.status().detail)
     }
 
     /// Device node in use, e.g. `/dev/video42`; empty unless `ready`.

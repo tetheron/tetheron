@@ -4,7 +4,10 @@
 use std::collections::HashMap;
 
 use tether_proto::v1::{self as pb};
+use zbus::wire::{Array, Dict as WireDict, Signature, Structure};
 use zbus::{OwnedVariant, Variant};
+
+use super::dbus_text;
 
 use crate::db::{ContactRow, MediaRow, MessageRow, ThreadRow};
 use crate::features::files::Transfer;
@@ -14,9 +17,60 @@ pub type Dict = HashMap<String, OwnedVariant>;
 
 /// Insert a value (silently skipping the rare conversion failure).
 pub fn put<'a>(map: &mut Dict, key: &str, value: impl Into<Variant<'a>>) {
-    if let Ok(v) = OwnedVariant::try_from(value.into()) {
-        map.insert(key.to_string(), v);
+    if let Ok(v) = sanitize_variant(value.into()).and_then(OwnedVariant::try_from) {
+        map.insert(dbus_text(key).into_owned(), v);
     }
+}
+
+/// D-Bus strings cannot contain NUL, even inside nested variants.
+fn contains_nul(value: &Variant<'_>) -> bool {
+    match value {
+        Variant::Str(s) => s.as_str().contains('\0'),
+        Variant::Variant(v) => contains_nul(v),
+        Variant::Array(a) => {
+            // Byte arrays are valid binary data and should not be expanded.
+            a.element_signature() != &Signature::U8 && a.inner().iter().any(contains_nul)
+        }
+        Variant::Dict(d) => d.iter().any(|(k, v)| contains_nul(k) || contains_nul(v)),
+        Variant::Structure(s) => s.fields().iter().any(contains_nul),
+        _ => false,
+    }
+}
+
+/// Preserve types and binary payloads; only replace NUL on the bus boundary.
+pub(crate) fn sanitize_variant(value: Variant<'_>) -> zbus::Result<Variant<'_>> {
+    if !contains_nul(&value) {
+        return Ok(value);
+    }
+    Ok(match value {
+        Variant::Str(s) => Variant::from(dbus_text(s.as_str()).into_owned()),
+        Variant::Variant(v) => Variant::Variant(Box::new(sanitize_variant(*v)?)),
+        Variant::Array(a) => {
+            let mut out = Array::new(a.element_signature());
+            for item in a.inner() {
+                out.append(sanitize_variant(item.try_clone()?)?)?;
+            }
+            Variant::Array(out)
+        }
+        Variant::Dict(d) => {
+            let Signature::Dict { key, value } = d.signature() else {
+                return Ok(Variant::Dict(d));
+            };
+            let mut out = WireDict::new(key.signature(), value.signature());
+            for (k, v) in d {
+                out.append(sanitize_variant(k)?, sanitize_variant(v)?)?;
+            }
+            Variant::Dict(out)
+        }
+        Variant::Structure(s) => {
+            let mut out = Structure::builder();
+            for field in s.into_fields() {
+                out.push_value(sanitize_variant(field)?);
+            }
+            Variant::Structure(out.build()?)
+        }
+        other => other,
+    })
 }
 
 /// Conversation dict; `sub_id` is the SIM a reply goes out on by default
@@ -241,4 +295,243 @@ pub fn call_log_dict(e: &pb::CallLogEntry, name: &str, photo_path: &str) -> Dict
     put(&mut m, "sub_id", e.sub_id);
     put(&mut m, "new", e.new);
     m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::AttachmentRow;
+    use std::borrow::Cow;
+
+    #[test]
+    fn valid_text_is_borrowed_and_nul_is_replaced() {
+        let valid = "hello 世界 שלום 🌍";
+        assert!(matches!(dbus_text(valid), Cow::Borrowed(_)));
+        assert_eq!(dbus_text(valid), valid);
+        assert_eq!(dbus_text("\0hello\0world\0"), "�hello�world�");
+    }
+
+    #[test]
+    fn nested_values_and_binary_data_keep_their_types() -> zbus::Result<()> {
+        let mut nested = Dict::new();
+        // Bypass put here to simulate an unsanitized nested variant.
+        nested.insert(
+            "key\0".into(),
+            OwnedVariant::try_from(Variant::from(vec![(
+                "one\0two".to_string(),
+                7_u32,
+                "three\0four".to_string(),
+            )]))?,
+        );
+        let raw = Variant::from(vec![nested]);
+        let expected_sig = raw.value_signature().clone();
+        let clean = sanitize_variant(raw)?;
+        assert_eq!(clean.value_signature(), &expected_sig);
+        assert!(!contains_nul(&clean));
+        let decoded: Vec<Dict> = OwnedVariant::try_from(clean)?.try_into()?;
+        let tuple: Vec<(String, u32, String)> = decoded[0]["key�"].try_clone()?.try_into()?;
+        assert_eq!(
+            tuple,
+            vec![("one�two".to_string(), 7, "three�four".to_string())]
+        );
+
+        let bytes = Variant::from(vec![0_u8, 1, 0, 255]);
+        let clean = sanitize_variant(bytes.try_clone()?)?;
+        assert_eq!(clean, bytes);
+        Ok(())
+    }
+
+    #[test]
+    fn conversation_and_message_keep_raw_source_data() -> zbus::Result<()> {
+        let t = ThreadRow {
+            thread_id: "synthetic".into(),
+            addresses: vec!["addr\0ess".into()],
+            snippet: "hello\0world".into(),
+            date_ms: 42,
+            message_count: 1,
+            archived: false,
+            last_message_id: "message".into(),
+            unread_count: 1,
+        };
+        let m = MessageRow {
+            id: "message".into(),
+            thread_id: t.thread_id.clone(),
+            addresses: t.addresses.clone(),
+            body: t.snippet.clone(),
+            date_ms: 42,
+            kind: "inbox".into(),
+            read: false,
+            sub_id: 0,
+            mms: true,
+            subject: "sub\0ject".into(),
+            pending: false,
+            attachments: vec![AttachmentRow {
+                part_id: "part".into(),
+                message_id: "message".into(),
+                mime: "text/plain".into(),
+                size: 10,
+                name: "file\0name".into(),
+                width: 0,
+                height: 0,
+                path: "synthetic".into(),
+            }],
+        };
+        let conv = conversation_dict(&t, "display\0name", "", 0);
+        let msg = message_dict(&m, "sender\0name");
+        assert!(!contains_nul(&Variant::from(vec![conv.clone()])));
+        assert!(!contains_nul(&Variant::from(vec![msg.clone()])));
+        assert_eq!(
+            String::try_from(conv["snippet"].try_clone()?)?,
+            "hello�world"
+        );
+        assert_eq!(String::try_from(msg["body"].try_clone()?)?, "hello�world");
+        let addresses: Vec<String> = msg["addresses"].try_clone()?.try_into()?;
+        assert_eq!(addresses, vec!["addr�ess"]);
+        let attachments: Vec<Dict> = msg["attachments"].try_clone()?.try_into()?;
+        assert_eq!(
+            String::try_from(attachments[0]["name"].try_clone()?)?,
+            "file�name"
+        );
+        assert_eq!(t.snippet, "hello\0world");
+        assert_eq!(m.body, "hello\0world");
+        assert_eq!(m.attachments[0].name, "file\0name");
+        Ok(())
+    }
+
+    #[test]
+    fn contact_and_media_fields_are_sanitized() -> zbus::Result<()> {
+        let contact = ContactRow {
+            display_name: "display\0name".into(),
+            phones: vec![("type\0label".into(), "synthetic".into())],
+            emails: vec![("type".into(), "mail\0address".into())],
+            ..Default::default()
+        };
+        let dict = contact_dict(&contact);
+        assert!(!contains_nul(&Variant::from(dict)));
+        assert_eq!(contact.display_name, "display\0name");
+        let media = pb::MediaSession {
+            title: "track\0title".into(),
+            artist: "ar\0tist".into(),
+            ..Default::default()
+        };
+        let dict = media_session_dict(&media, "");
+        assert_eq!(String::try_from(dict["title"].try_clone()?)?, "track�title");
+        assert_eq!(media.title, "track\0title");
+        Ok(())
+    }
+
+    #[test]
+    fn notification_and_call_text_are_sanitized() {
+        let notification = tether_core::Notification {
+            posted: pb::NotificationPosted {
+                title: "noti\0fication".into(),
+                actions: vec![pb::NotificationAction {
+                    title: "act\0ion".into(),
+                    placeholder: "place\0holder".into(),
+                    ..Default::default()
+                }],
+                messages: vec![pb::NotificationMessage {
+                    sender: "sen\0der".into(),
+                    text: "tex\0t".into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            icon_path: None,
+            app_icon_path: None,
+        };
+        let dict = super::super::device::notification_dict(&notification);
+        assert!(!contains_nul(&Variant::from(dict)));
+        assert_eq!(notification.posted.messages[0].text, "tex\0t");
+        let call = pb::Call {
+            number: "synthe\0tic".into(),
+            ..Default::default()
+        };
+        let dict = call_dict(&call, "dis\0play", "", false);
+        assert!(!contains_nul(&Variant::from(dict)));
+        assert_eq!(call.number, "synthe\0tic");
+    }
+
+    // Same method and reply signature as Device1.GetConversations, using
+    // synthetic rows rather than the real daemon or its message cache.
+    struct SyntheticDevice;
+
+    #[zbus::interface(name = "org.tether.Device1")]
+    impl SyntheticDevice {
+        #[zbus(property)]
+        fn last_clipboard(&self) -> String {
+            super::super::dbus_text("clip\0board").into_owned()
+        }
+
+        #[zbus(signal)]
+        async fn clipboard_received(
+            emitter: &zbus::object_server::SignalEmitter<'_>,
+            text: String,
+        ) -> zbus::Result<()>;
+
+        fn get_conversations(&self, _limit: u32, _offset: u32) -> Vec<Dict> {
+            vec![conversation_dict(
+                &ThreadRow {
+                    thread_id: "synthetic".into(),
+                    addresses: vec!["synthetic".into()],
+                    snippet: "hello\0world".into(),
+                    date_ms: 42,
+                    message_count: 1,
+                    archived: false,
+                    last_message_id: "message".into(),
+                    unread_count: 0,
+                },
+                "synthetic",
+                "",
+                0,
+            )]
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires an isolated session bus: dbus-run-session -- cargo test -p tetherd conversation_reply_on_session_bus -- --ignored"]
+    async fn conversation_reply_on_session_bus() -> zbus::Result<()> {
+        let service = zbus::connection::Builder::session()
+            .name("org.tether.SyntheticTest")
+            .serve_at("/org/tether/Devices/Synthetic", SyntheticDevice)
+            .build()
+            .await?;
+        let client = zbus::Connection::session().await?;
+        let proxy = zbus::Proxy::new(
+            &client,
+            "org.tether.SyntheticTest",
+            "/org/tether/Devices/Synthetic",
+            "org.tether.Device1",
+        )
+        .await?;
+        for _ in 0..2 {
+            let reply: Vec<Dict> = proxy.call("GetConversations", &(0_u32, 0_u32)).await?;
+            assert_eq!(
+                String::try_from(reply[0]["snippet"].try_clone()?)?,
+                "hello�world"
+            );
+        }
+        use super::super::BusSignalArg;
+        use futures::StreamExt;
+        let property: String = proxy.get_property("LastClipboard").await?;
+        assert_eq!(property, "clip�board");
+        let mut signals = proxy.receive_signal("ClipboardReceived").await?;
+        let iface = service
+            .object_server()
+            .interface::<_, SyntheticDevice>("/org/tether/Devices/Synthetic")
+            .await?;
+        SyntheticDevice::clipboard_received(
+            iface.signal_emitter(),
+            "clip\0board".to_string().for_bus(),
+        )
+        .await?;
+        let message = tokio::time::timeout(std::time::Duration::from_secs(2), signals.next())
+            .await
+            .map_err(|_| zbus::Error::Failure("clipboard signal timed out".into()))?
+            .ok_or_else(|| zbus::Error::Failure("clipboard stream ended".into()))?;
+        let text: String = message.body().deserialize()?;
+        assert_eq!(text, "clip�board");
+        drop(service);
+        Ok(())
+    }
 }

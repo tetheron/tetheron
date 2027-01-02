@@ -131,6 +131,45 @@ pub struct NotificationMirror {
     call_actions: OnceLock<mpsc::UnboundedSender<CallNotifAction>>,
 }
 
+// All desktop notifications use the same D-Bus text boundary.
+#[allow(clippy::too_many_arguments)]
+async fn notify_dbus(
+    proxy: &NotificationsProxy<'_>,
+    app_name: &str,
+    replaces_id: u32,
+    app_icon: &str,
+    summary: &str,
+    body: &str,
+    actions: &[&str],
+    hints: HashMap<&str, Variant<'_>>,
+    expire_timeout: i32,
+) -> zbus::Result<u32> {
+    use crate::dbus::{dbus_text, dicts::sanitize_variant};
+    let app_name = dbus_text(app_name);
+    let app_icon = dbus_text(app_icon);
+    let summary = dbus_text(summary);
+    let body = dbus_text(body);
+    let actions: Vec<_> = actions.iter().map(|a| dbus_text(a)).collect();
+    let action_refs: Vec<_> = actions.iter().map(|a| a.as_ref()).collect();
+    // Hint keys are constants; sanitize every nested value.
+    let hints = hints
+        .into_iter()
+        .map(|(key, value)| Ok((key, sanitize_variant(value)?)))
+        .collect::<zbus::Result<HashMap<_, _>>>()?;
+    proxy
+        .notify(
+            &app_name,
+            replaces_id,
+            &app_icon,
+            &summary,
+            &body,
+            &action_refs,
+            hints,
+            expire_timeout,
+        )
+        .await
+}
+
 impl NotificationMirror {
     /// Connect to the notification server on the session bus and start
     /// listening for its signals.
@@ -270,7 +309,8 @@ impl NotificationMirror {
         let timeout = if view.conversation { 0 } else { -1 };
         let action_refs: Vec<&str> = view.actions.iter().map(String::as_str).collect();
         let body = self.body_text(&view.body);
-        match capped(self.proxy.notify(
+        match capped(notify_dbus(
+            &self.proxy,
             APP_NAME,
             r.replaces,
             &view.icon,
@@ -318,8 +358,16 @@ impl NotificationMirror {
             .copied()
             .unwrap_or(0);
         hints.insert("desktop-entry", Variant::from(DESKTOP_ENTRY));
-        match capped(self.proxy.notify(
-            APP_NAME, replaces, icon, summary, body, actions, hints, timeout,
+        match capped(notify_dbus(
+            &self.proxy,
+            APP_NAME,
+            replaces,
+            icon,
+            summary,
+            body,
+            actions,
+            hints,
+            timeout,
         ))
         .await
         {
@@ -579,10 +627,17 @@ impl NotificationMirror {
     pub async fn simple(&self, icon: &str, summary: &str, body: &str) {
         let mut hints: HashMap<&str, Variant<'_>> = HashMap::new();
         hints.insert("desktop-entry", Variant::from(DESKTOP_ENTRY));
-        if let Err(e) = capped(
-            self.proxy
-                .notify(APP_NAME, 0, icon, summary, body, &[], hints, -1),
-        )
+        if let Err(e) = capped(notify_dbus(
+            &self.proxy,
+            APP_NAME,
+            0,
+            icon,
+            summary,
+            body,
+            &[],
+            hints,
+            -1,
+        ))
         .await
         {
             warn!("desktop Notify failed: {e}");
@@ -799,7 +854,10 @@ impl NotificationMirror {
         {
             Ok(iface) => {
                 use crate::dbus::device::DeviceIfaceSignals;
-                if let Err(e) = iface.reply_requested(key.to_string()).await {
+                if let Err(e) = iface
+                    .reply_requested(crate::dbus::dbus_text(key).into_owned())
+                    .await
+                {
                     warn!("ReplyRequested signal failed: {e}");
                 }
             }
@@ -823,5 +881,74 @@ fn open_with_xdg(path: &Path) {
             });
         }
         Err(e) => warn!("xdg-open {}: {e}", path.display()),
+    }
+}
+
+#[cfg(test)]
+mod dbus_tests {
+    use super::*;
+    use zbus::OwnedVariant;
+
+    struct SyntheticNotifications;
+
+    #[zbus::interface(name = "org.freedesktop.Notifications")]
+    impl SyntheticNotifications {
+        #[allow(clippy::too_many_arguments)]
+        fn notify(
+            &self,
+            app_name: String,
+            replaces_id: u32,
+            app_icon: String,
+            summary: String,
+            body: String,
+            actions: Vec<String>,
+            hints: HashMap<String, OwnedVariant>,
+            expire_timeout: i32,
+        ) -> u32 {
+            let hint = hints
+                .get("x-synthetic")
+                .and_then(|h| <&str>::try_from(h).ok());
+            if app_name == "app�name"
+                && replaces_id == 0
+                && app_icon == "i�con"
+                && summary == "sum�mary"
+                && body == "bo�dy"
+                && actions == ["default", "act�ion"]
+                && hint == Some("hi�nt")
+                && expire_timeout == -1
+            {
+                42
+            } else {
+                0
+            }
+        }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires an isolated session bus: dbus-run-session -- cargo test -p tetherd external_notify_on_session_bus -- --ignored"]
+    async fn external_notify_on_session_bus() -> zbus::Result<()> {
+        let service = zbus::connection::Builder::session()
+            .name("org.freedesktop.Notifications")
+            .serve_at("/org/freedesktop/Notifications", SyntheticNotifications)
+            .build()
+            .await?;
+        let client = Connection::session().await?;
+        let proxy = NotificationsProxy::new(&client).await?;
+        let hints = HashMap::from([("x-synthetic", Variant::from("hi\0nt"))]);
+        let id = notify_dbus(
+            &proxy,
+            "app\0name",
+            0,
+            "i\0con",
+            "sum\0mary",
+            "bo\0dy",
+            &["default", "act\0ion"],
+            hints,
+            -1,
+        )
+        .await?;
+        assert_eq!(id, 42);
+        drop(service);
+        Ok(())
     }
 }

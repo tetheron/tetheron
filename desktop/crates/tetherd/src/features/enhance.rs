@@ -1264,7 +1264,10 @@ impl Features {
         if let Some(iface) = self.daemon_iface().await {
             use crate::dbus::daemon::DaemonIfaceSignals;
             if let Err(e) = iface
-                .adb_pairing_changed(stage.to_string(), detail.to_string())
+                .adb_pairing_changed(
+                    crate::dbus::dbus_text(stage).into_owned(),
+                    crate::dbus::dbus_text(detail).into_owned(),
+                )
                 .await
             {
                 warn!("AdbPairingChanged signal: {e}");

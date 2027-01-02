@@ -59,6 +59,9 @@ major feature release and may change the wire protocol additively).
   still brings zbus 5 with it.
 
 ### Fixed
+- The desktop daemon no longer disconnects from D-Bus when an SMS or other
+  phone text contains NUL. Invalid D-Bus string characters are shown as
+  replacement characters; the underlying phone data and cache are unchanged (#73).
 - `tether-cli photos` and `save-photos` reject unknown media kinds. A typo
   in `--kind` could select the whole gallery. `save-photos --since` also
   rejects dates such as 31 April that used to roll into the next month.
